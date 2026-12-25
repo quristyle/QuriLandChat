@@ -27,7 +27,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.10.3"
+version = "0.10.4"
 edition = "2021"
 rust-version = "1.82"          # MSRV 잠정(ADR-0001 §8) — M0 진행 중 확정
 authors = ["Sangyong Bae <kiros33@gmail.com>"]
