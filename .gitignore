@@ -1,0 +1,26 @@
+# 빌드 산출물 (Rust)
+/target/
+/build/
+/dist/
+/out/
+**/*.rs.bk
+*.pdb
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 에디터
+.vscode/
+.idea/
+*.swp
+
+# 로컬 실행 및 멀티 테스트 데이터
+/data/
+/dev-multi/
+*.log
+/.docker-target
+
+# 서버 신원 키(로컬 실행 잔재 — 배포·커밋 금지)
+/landchatd.key

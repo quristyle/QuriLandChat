@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
+  <metadata>
+    <id>landchat-portable</id>
+    <version>@VERSION@</version>
+    <packageSourceUrl>https://github.com/SosomLab/landchat/tree/main/packaging/choco/portable</packageSourceUrl>
+    <owners>SosomLab</owners>
+    <title>LandChat (Portable)</title>
+    <authors>Sangyong Bae</authors>
+    <copyright>Copyright (c) 2026 SosomLab - LandChat</copyright>
+    <projectUrl>https://github.com/SosomLab/landchat</projectUrl>
+    <iconUrl>https://cdn.jsdelivr.net/gh/SosomLab/landchat@v@VERSION@/packaging/branding/landchat-256.png</iconUrl>
+    <projectSourceUrl>https://github.com/SosomLab/landchat</projectSourceUrl>
+    <bugTrackerUrl>https://github.com/SosomLab/landchat/issues</bugTrackerUrl>
+    <releaseNotes>https://github.com/SosomLab/landchat/releases/tag/v@VERSION@</releaseNotes>
+    <tags>chat lan messenger p2p zero-config</tags>
+    <summary>Zero-config local network messenger</summary>
+    <description>
+No server address, no account, no contact registration. Launch it and everyone
+running LandChat on the same local network shows up in your list — pick one
+and start talking immediately.
+
+Messages are end-to-end encrypted between devices, and every received file must
+pass a sanitization gate before it materializes on disk. A single executable
+with no runtime dependencies.
+
+    </description>
+  </metadata>
+  <files>
+    <file src="tools\**" target="tools" />
+  </files>
+</package>

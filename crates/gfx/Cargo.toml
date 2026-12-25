@@ -1,0 +1,19 @@
+[package]
+name = "gfx"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "UI 렌더 기반 — CPU 래스터라이저·텍스트 스택 (플랫폼 중립)"
+
+[lints]
+workspace = true
+
+[dependencies]
+ab_glyph = "0.2"
+# ★ T-11 셰이핑 스파이크(sql D-383 · 10-29): UI 텍스트 한정 · 선택 feature `shaping` — 끄면 종전 글리프 단위 경로 그대로(외부 crate 원장 docs/10 §3).
+rustybuzz = { version = "0.20", optional = true }
+
+[features]
+shaping = ["dep:rustybuzz"]

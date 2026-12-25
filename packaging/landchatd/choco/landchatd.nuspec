@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
+  <metadata>
+    <id>landchatd</id>
+    <version>@VERSION@</version>
+    <packageSourceUrl>https://github.com/SosomLab/landchat/tree/main/packaging/landchatd/choco</packageSourceUrl>
+    <owners>SosomLab</owners>
+    <title>landchatd (Relay Server)</title>
+    <authors>Sangyong Bae</authors>
+    <copyright>Copyright (c) 2026 SosomLab - LandChat</copyright>
+    <projectUrl>https://github.com/SosomLab/landchat</projectUrl>
+    <iconUrl>https://cdn.jsdelivr.net/gh/SosomLab/landchat@landchatd-v@VERSION@/packaging/branding/landchat-256.png</iconUrl>
+    <projectSourceUrl>https://github.com/SosomLab/landchat</projectSourceUrl>
+    <bugTrackerUrl>https://github.com/SosomLab/landchat/issues</bugTrackerUrl>
+    <docsUrl>https://github.com/SosomLab/landchat/blob/main/docs/41-landchatd-ops-guide.md</docsUrl>
+    <releaseNotes>https://github.com/SosomLab/landchat/releases/tag/landchatd-v@VERSION@</releaseNotes>
+    <tags>relay server messenger p2p rendezvous</tags>
+    <summary>LandChat relay server (rendezvous, hole punching, relay fallback)</summary>
+    <description>
+The relay server for the LandChat messenger. It only does presence (rotating
+RIDs), rendezvous / hole-punching observation, and blind relaying — conversation
+content is end-to-end encrypted, so the server cannot read it, and nothing is
+stored (it is a pipe, not a buffer).
+
+- Single executable, no runtime dependencies
+- Firewall: open TCP and UDP on the same port (47300 by default)
+- The first run creates the server identity key (landchatd.key) and prints the
+  fingerprint that clients pin
+- Operations guide: docs/41-landchatd-ops-guide.md
+- How it works: docs/42-relay-rendezvous-walkthrough.md
+
+    </description>
+  </metadata>
+  <files>
+    <file src="tools\**" target="tools" />
+  </files>
+</package>
