@@ -1,0 +1,178 @@
+name: release
+
+# 태그(v*)를 푸시하면 Windows · Linux 배포 파일을 만들어 GitHub Release 에 올리고,
+# 소개 사이트(jsini.co.kr/ko/downloads)에 새 버전 배포를 알린다.
+#
+# 생성 자산 (Funeralv2 의 landchat_manifest.py 와 1:1 일치):
+#   QuriLandChat-<ver>-windows-x64.exe     NSIS 설치본
+#   QuriLandChat-<ver>-windows-x64.zip     무설치 포터블
+#   QuriLandChat-<ver>-linux-x64.tar.gz    Linux x64
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 태그와 Cargo.toml 버전 대조
+        id: check
+        shell: bash
+        run: |
+          version="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml","rb"))["workspace"]["package"]["version"])')"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+          if [ "$GITHUB_REF_TYPE" != "tag" ]; then
+            echo "수동 실행: Cargo.toml 버전 $version 으로 빌드 검증만 수행합니다."
+            exit 0
+          fi
+
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::태그 $GITHUB_REF_NAME 와 Cargo.toml 의 $version 이 다릅니다."
+            exit 1
+          fi
+          echo "태그 $GITHUB_REF_NAME 와 Cargo.toml 버전($version)이 일치합니다."
+
+  windows:
+    needs: version
+    runs-on: windows-latest
+    env:
+      VER: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Release 빌드 (landchat + nbeep-imgdec)
+        run: cargo build --release -p landchat -p nbeep-imgdec
+
+      - name: Windows 포터블 ZIP 및 NSIS 설치본 패키징
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ver = $env:VER
+          $stage = Join-Path $env:RUNNER_TEMP "landchat-win-stage"
+          $dist  = Join-Path $env:GITHUB_WORKSPACE "dist"
+          New-Item -ItemType Directory -Force -Path $stage, $dist | Out-Null
+
+          Copy-Item "target\release\landchat.exe" "$stage\landchat.exe"
+          Copy-Item "target\release\nbeep-imgdec.exe" "$stage\nbeep-imgdec.exe"
+          Copy-Item "packaging\branding\landchat.ico" "$stage\landchat.ico"
+          Copy-Item "README.md" "$stage\README.md"
+
+          # 1. 포터블 ZIP
+          $zipPath = Join-Path $dist "QuriLandChat-$ver-windows-x64.zip"
+          Compress-Archive -Path "$stage\landchat.exe", "$stage\nbeep-imgdec.exe", "$stage\README.md" -DestinationPath $zipPath -Force
+
+          # 2. NSIS 설치본
+          $nsi = (Get-Content "packaging\windows\installer.nsi" -Raw -Encoding UTF8) `
+            -replace '@VERSION@', $ver `
+            -replace '@SLUG@', 'windows-x64'
+          Set-Content -Path "$stage\installer.nsi" -Value $nsi -Encoding UTF8
+
+          $makensis = Get-Command makensis -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+          if (-not $makensis -and (Test-Path "C:\Program Files (x86)\NSIS\makensis.exe")) {
+            $makensis = "C:\Program Files (x86)\NSIS\makensis.exe"
+          }
+          if (-not $makensis) {
+            choco install nsis -y --no-progress
+            $makensis = "C:\Program Files (x86)\NSIS\makensis.exe"
+          }
+          & $makensis "$stage\installer.nsi"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $setupSrc = Join-Path $stage "landchat-$ver-windows-x64-setup.exe"
+          $setupDst = Join-Path $dist "QuriLandChat-$ver-windows-x64.exe"
+          Move-Item $setupSrc $setupDst -Force
+          Get-ChildItem $dist | Format-Table Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: dist/*
+          if-no-files-found: error
+
+  linux:
+    needs: version
+    runs-on: ubuntu-latest
+    env:
+      VER: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: 시스템 의존 라이브러리 설치
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libx11-dev libxkbcommon-dev libwayland-dev
+
+      - name: Release 빌드 (landchat + nbeep-imgdec)
+        run: cargo build --release -p landchat -p nbeep-imgdec
+
+      - name: Linux tar.gz 패키징
+        run: |
+          set -euo pipefail
+          stage="$RUNNER_TEMP/landchat-linux-stage"
+          rm -rf "$stage" && mkdir -p "$stage/QuriLandChat" dist
+          cp target/release/landchat "$stage/QuriLandChat/landchat"
+          cp target/release/nbeep-imgdec "$stage/QuriLandChat/nbeep-imgdec"
+          cp README.md "$stage/QuriLandChat/README.md"
+          tar -czf "$GITHUB_WORKSPACE/dist/QuriLandChat-$VER-linux-x64.tar.gz" -C "$stage" QuriLandChat
+          ls -lh dist/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-x64
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    needs: [version, windows, linux]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: GitHub Release 업로드
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          ls -lh dist/
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" \
+              --title "$TAG" --generate-notes
+          fi
+
+      - name: jsini.co.kr 자료실 갱신 알림
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.SITE_DISPATCH_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [ -z "${GH_TOKEN:-}" ]; then
+            echo "SITE_DISPATCH_TOKEN 이 없어 자료실 갱신 알림을 건너뜁니다."
+            exit 0
+          fi
+          gh api repos/quristyle/Funeralv2/dispatches \
+            -f event_type=qurilandchat-released \
+            -f "client_payload[tag]=$TAG"
