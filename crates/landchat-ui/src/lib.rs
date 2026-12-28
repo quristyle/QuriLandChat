@@ -1,13 +1,13 @@
-//! `nbeep-ui` — 화면 (컨트롤 · 레이아웃 · 3단계 이벤트).
+//! `landchat-ui` — 화면 (컨트롤 · 레이아웃 · 3단계 이벤트).
 //!
 //! `WidgetBase` 컴포지션 + 트레이트 기본 메서드 전파([docs/14]). 시각=macOS 통일.
-//! [`nbeep_core`] 상태를 읽어 [`gfx`]로 그린다. 플랫폼 API를 직접 부르지 않는다.
+//! [`landchat_core`] 상태를 읽어 [`gfx`]로 그린다. 플랫폼 API를 직접 부르지 않는다.
 #![forbid(unsafe_op_in_unsafe_fn)]
 // 테스트 코드는 unwrap 허용(docs/13 §9 — 금지는 프로덕션 경로 한정).
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
 /// 앱 브랜딩 아이콘 — raw RGBA(투명 배경)로 임베드. 창 아이콘·이미지 데모 공용.
-/// 원본은 `packaging/branding/icon.svg` → `crates/nbeep-ui/assets/brand-64.rgba`.
+/// 원본은 `packaging/branding/icon.svg` → `crates/landchat-ui/assets/brand-64.rgba`.
 pub mod brand {
     /// 64×64 RGBA(straight alpha) 바이트(= 64*64*4).
     pub const ICON_RGBA: &[u8] = include_bytes!("../assets/brand-64.rgba");
@@ -74,7 +74,7 @@ pub mod icons {
     /// 연결 상태 아이콘 4종 — **큰 자리 전용**(≥20px · [docs/14 §12-7]).
     ///
     /// 원본 = **Lucide**(ISC · 사용자 확정 08-14 — 한 세트로 통일) ·
-    /// 출처 SVG는 `assets/icons-src/`, 굽는 절차는 `tools/mkicons.sh`([docs/18]).
+    /// 출처 SVG는 `assets/icons-src/`, 굽는 절차는 `tools/mkicons.py`([docs/18]).
     /// 상태 대응은 `Idle=PLUG` · `Connecting=PLUG_ZAP` · `Active=CABLE` · `Lost=UNPLUG`.
     ///
     /// ⚠️ 목록 행의 11px 배지에는 쓰지 않는다 — 그 자리는 실루엣 파냄(M3-19)이다.
@@ -99,7 +99,7 @@ pub mod icons {
     /// 반복됐다. 개편: ① **색이 정보다** — 상태색을 구운 컬러 RGBA(알파 마스크
     /// 아님 · `IconImage::from_rgba` — brand 선례) ② **Pinned는 목록에서 숨긴다**
     /// (문제 상태만 표시 — 조용한 목록·튀는 특이 상태) ③ 보편 관용 기호(웹 조사):
-    /// 인증 = SNS 파란 실 · 차단 = 🚫 · 경고 = ⚠. 굽기 = `tools/mkicons-rgba.sh`.
+    /// 인증 = SNS 파란 실 · 차단 = 🚫 · 경고 = ⚠. 굽기 = `tools/mkicons.py`(`id-*`는 RGBA로 굽는다).
     pub mod id {
         /// 머리+물음표(`psychology-alt` · 호박) = `Unverified` — "누군지 모른다".
         pub const UNVERIFIED_RGBA: &[u8] = include_bytes!("../assets/id-unverified-96.rgba");
@@ -139,8 +139,8 @@ pub mod icons {
     }
 }
 
-// UI 기반·컨트롤은 별도 라이브러리(08-14 `nbeep-ctl` 분리 → ★10-09 **`ctl`**(계열 공용 ui ·
-// docs/50 P1-c · nbeep-ctl의 직계 후손이라 계약 동일). 기존 경로(`nbeep_ui::controls::…` 등)는
+// UI 기반·컨트롤은 별도 라이브러리(08-14 `landchat-ctl` 분리 → ★10-09 **`ctl`**(계열 공용 ui ·
+// docs/50 P1-c · landchat-ctl의 직계 후손이라 계약 동일). 기존 경로(`landchat_ui::controls::…` 등)는
 // 모듈 재수출로 그대로 유지된다(호환 불변). `hangul`도 ctl 모듈(본문 동일)로 — `typeahead`는
 // landchat IME 경합 처리(preedit·stale)가 들어 있어 앱 쪽에 남긴다.
 pub use ctl::{avatar, controls, draw, edit, event, geom, hangul, raster, theme, widget};

@@ -602,7 +602,7 @@ mod tests {
     #[test]
     fn reopen_appends_after_finish() {
         let chunk = 1usize << DEFAULT_CHUNK_LOG2;
-        let dir = std::env::temp_dir().join(format!("nbeep-sstream-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("landchat-sstream-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         for first in [0usize, 5, chunk, chunk + 1, 2 * chunk] {
             let p = dir.join(format!("s{first}.bin"));

@@ -1,5 +1,5 @@
 [package]
-name = "nbeep-safe"
+name = "landchat-safe"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,4 +10,4 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
-nbeep-core.workspace = true
+landchat-core.workspace = true

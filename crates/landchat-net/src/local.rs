@@ -19,8 +19,8 @@ use crate::transport::{
 };
 use crate::udp::UdpDiscovery;
 use crate::wire::PacketKind;
-use nbeep_core::link::Link;
-use nbeep_core::{DisplayName, PeerId};
+use landchat_core::link::Link;
+use landchat_core::{DisplayName, PeerId};
 use std::collections::HashMap;
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::mpsc::{channel, Receiver};
@@ -225,7 +225,7 @@ impl LocalDirect {
                         }
                         _ => {
                             // 미래 와이어 상대(M1-13 ⓒ)는 포트를 몰라 주소록에 넣지 않는다(연결 불가 · 표시만).
-                            if o.gen != nbeep_core::FOREIGN_GEN {
+                            if o.gen != landchat_core::FOREIGN_GEN {
                                 let dest = SocketAddr::new(o.from.ip(), o.packet.tcp_port);
                                 addrs
                                     .lock()
@@ -240,8 +240,8 @@ impl LocalDirect {
                                 name: o.packet.name,
                                 caps: Caps::default(),
                                 gen: o.gen,
-                                origin: nbeep_core::HintOrigin::Local,
-                                liveness: nbeep_core::Liveness::Advertised,
+                                origin: landchat_core::HintOrigin::Local,
+                                liveness: landchat_core::Liveness::Advertised,
                                 source: 0, // LAN 경로 토큰(인터페이스 병합은 PeerAddrs가 이미 했다)
                                 profile: None,
                                 instance,

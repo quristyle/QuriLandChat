@@ -15,8 +15,8 @@ PEERS=${3:-500}
 MEM_MB=80; PAINT_MS=16
 export NO_AUTOSTART=1 HEADLESS=1 PAINT_TRACE=1 DEMO_PEERS="$PEERS"
 EXE=""; case "${OSTYPE:-}" in msys* | cygwin*) EXE=".exe" ;; esac
-[ -x "$BINDIR/landchat$EXE" ] || { echo "❌ $BINDIR/landchat 없음 — cargo build -p landchat -p nbeep-imgdec"; exit 1; }
-INST="$OUT/inst"; mkdir -p "$INST/data"; cp -f "$BINDIR/landchat$EXE" "$BINDIR/nbeep-imgdec$EXE" "$INST/"
+[ -x "$BINDIR/landchat$EXE" ] || { echo "❌ $BINDIR/landchat 없음 — cargo build -p landchat -p landchat-imgdec"; exit 1; }
+INST="$OUT/inst"; mkdir -p "$INST/data"; cp -f "$BINDIR/landchat$EXE" "$BINDIR/landchat-imgdec$EXE" "$INST/"
 printf '_schema=1\nprofile.display_name=loadbench\nchat.window_mode=separate\napp.autostart=off\n' > "$INST/data/settings.cfg"
 OUTN="$OUT"; case "${OSTYPE:-}" in msys* | cygwin*) OUTN=$(cygpath -m "$OUT") ;; esac
 S="4000:activate=bob-linux;6000:activate=bob-linux;6500:activate=bora-win;7000:activate=bora-win;7500:activate=bill-mac;8000:activate=bill-mac;8500:activate=김철수;9000:activate=김철수;9500:activate=김영희;10000:activate=김영희;11000:send_n=20:load;12000:windows.dump=$OUTN/wins.txt;13000:move=200,300"

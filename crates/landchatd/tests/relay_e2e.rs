@@ -5,9 +5,9 @@
 //! - **X-UDP-c 배관**: 서버 UDP 관측 → 엔드포인트 교환 → 동시 열기 펀치(루프백).
 #![allow(clippy::unwrap_used)] // 테스트 — docs/13 §9 예외
 
-use nbeep_core::session::Session as _;
-use nbeep_crypto::{Identity, NoiseSession};
-use nbeep_relay::{probe_udp, rid_for, rids_around, RelayClient};
+use landchat_core::session::Session as _;
+use landchat_crypto::{Identity, NoiseSession};
+use landchat_relay::{probe_udp, rid_for, rids_around, RelayClient};
 use landchatd::{spawn, Config};
 use std::net::{IpAddr, SocketAddr, UdpSocket};
 use std::time::Duration;
@@ -53,7 +53,7 @@ fn e2e_noise_through_relay() {
     assert_eq!(ca.server_peer(), server.server_peer);
 
     // A가 B의 RID(공개키에서 유도 — 서버는 원본 키를 모른다)로 채널을 연다.
-    let dst = rid_for(&peer_b, nbeep_relay::current_epoch_day());
+    let dst = rid_for(&peer_b, landchat_relay::current_epoch_day());
     let opener = std::thread::spawn(move || {
         let (link, _peer_udp) = ca.open(dst, Duration::from_secs(10)).unwrap();
         // ★ 종단 핸드셰이크 — 서버는 바이트만 나른다(당사자가 아니다).
@@ -102,7 +102,7 @@ fn pin_mismatch_is_loud() {
         Some(wrong_pin),
     );
     match r {
-        Err(nbeep_relay::RelayError::PinMismatch { expected, got }) => {
+        Err(landchat_relay::RelayError::PinMismatch { expected, got }) => {
             assert_eq!(expected, wrong_pin);
             assert_eq!(got, server.server_peer);
         }
@@ -120,7 +120,7 @@ fn open_unknown_rid_fails() {
     let ghost = rid_for(&Identity::generate().peer_id(), 1);
     assert_eq!(
         c.open(ghost, Duration::from_secs(5)).err(),
-        Some(nbeep_relay::proto::ErrorCode::NoSuchPeer as u16)
+        Some(landchat_relay::proto::ErrorCode::NoSuchPeer as u16)
     );
     server.shutdown();
 }
@@ -161,11 +161,11 @@ fn ladder_takes_udp_on_loopback() {
 
     let a_side = std::thread::spawn(move || {
         let mut via =
-            nbeep_relay::connect_via(&ca, &ida, &peer_b, true, Duration::from_secs(10), None)
+            landchat_relay::connect_via(&ca, &ida, &peer_b, true, Duration::from_secs(10), None)
                 .unwrap();
         assert_eq!(
             via.taken,
-            nbeep_relay::PathTaken::Udp,
+            landchat_relay::PathTaken::Udp,
             "루프백 펀치 = UDP 단"
         );
         assert_eq!(via.session.peer(), peer_b, "인증된 상대 = B의 실키");
@@ -176,10 +176,10 @@ fn ladder_takes_udp_on_loopback() {
 
     let inc = cb.accept_incoming(Duration::from_secs(10)).unwrap();
     let mut via =
-        nbeep_relay::accept_via(&cb, inc, &idb, true, Duration::from_secs(15), None).unwrap();
+        landchat_relay::accept_via(&cb, inc, &idb, true, Duration::from_secs(15), None).unwrap();
     assert_eq!(
         via.taken,
-        nbeep_relay::PathTaken::Udp,
+        landchat_relay::PathTaken::Udp,
         "첫 프레임이 UDP로 왔다"
     );
     assert_eq!(via.session.peer(), peer_a);
@@ -206,11 +206,11 @@ fn ladder_falls_back_to_relay() {
 
     let a_side = std::thread::spawn(move || {
         let mut via =
-            nbeep_relay::connect_via(&ca, &ida, &peer_b, true, Duration::from_secs(10), None)
+            landchat_relay::connect_via(&ca, &ida, &peer_b, true, Duration::from_secs(10), None)
                 .unwrap();
         assert_eq!(
             via.taken,
-            nbeep_relay::PathTaken::Relay,
+            landchat_relay::PathTaken::Relay,
             "상대 관측 없음 = 펀치 생략 = 릴레이"
         );
         via.session.send(b"over relay rung").unwrap();
@@ -222,8 +222,8 @@ fn ladder_falls_back_to_relay() {
     // 받는 쪽은 펀치 없이(punch=false) — 프로브를 안 하므로 여는 쪽 OpenResult엔
     // 내 관측이 없고, 여는 쪽 사다리는 릴레이 단을 탄다.
     let mut via =
-        nbeep_relay::accept_via(&cb, inc, &idb, false, Duration::from_secs(15), None).unwrap();
-    assert_eq!(via.taken, nbeep_relay::PathTaken::Relay);
+        landchat_relay::accept_via(&cb, inc, &idb, false, Duration::from_secs(15), None).unwrap();
+    assert_eq!(via.taken, landchat_relay::PathTaken::Relay);
     assert_eq!(via.session.recv().unwrap(), b"over relay rung");
 
     let _ca = a_side.join().unwrap();
@@ -241,7 +241,7 @@ fn peer_disconnect_closes_channel() {
         RelayClient::connect(server.tcp_addr, &ida, &rids_around(&ida.peer_id()), None).unwrap();
     let cb = RelayClient::connect(server.tcp_addr, &idb, &rids_around(&peer_b), None).unwrap();
 
-    let dst = rid_for(&peer_b, nbeep_relay::current_epoch_day());
+    let dst = rid_for(&peer_b, landchat_relay::current_epoch_day());
     let (mut link, _) = {
         // B가 수락하도록 인바운드를 소비하는 스레드.
         let t = std::thread::spawn(move || {
@@ -255,7 +255,7 @@ fn peer_disconnect_closes_channel() {
         opened
     };
     // B가 사라졌으므로 A의 링크는 곧 Closed를 본다(무한 대기 금지).
-    use nbeep_core::link::{Link as _, LinkError};
+    use landchat_core::link::{Link as _, LinkError};
     link.set_recv_timeout(Some(Duration::from_millis(200)))
         .unwrap();
     let deadline = std::time::Instant::now() + Duration::from_secs(15);
@@ -274,7 +274,7 @@ fn peer_disconnect_closes_channel() {
     server.shutdown();
 }
 
-/// 접속 단일 정책([`nbeep_relay::attach`] — X-2b · CLI·GUI 공용)의 핀 TOFU 수명:
+/// 접속 단일 정책([`landchat_relay::attach`] — X-2b · CLI·GUI 공용)의 핀 TOFU 수명:
 /// 첫 접속 = 핀 저장 → 재접속 = 핀 일치 → 핀 변조 = **PinMismatch로 중단**(조용한
 /// 재핀 없음 — DR-28). `is_alive`는 서버 생존/종료를 그대로 비춘다.
 #[test]
@@ -292,29 +292,29 @@ fn attach_pin_tofu_and_liveness() {
 
     let id = Identity::generate();
     // ① 첫 접속 — TOFU 핀 저장.
-    let at1 = nbeep_relay::attach(&raw, &id, &pin, &[]).unwrap();
+    let at1 = landchat_relay::attach(&raw, &id, &pin, &[]).unwrap();
     assert!(at1.first_pin, "핀 파일이 없으니 첫 접속");
     assert!(!at1.pin_write_failed);
     assert_eq!(at1.client.server_peer(), server.server_peer);
     assert!(at1.client.is_alive(), "접속 직후 액터 생존");
     assert_eq!(
-        nbeep_relay::pinfile::lookup(&pin, &at1.addr),
+        landchat_relay::pinfile::lookup(&pin, &at1.addr),
         Some(server.server_peer),
         "저장된 핀 = 서버 실키"
     );
     drop(at1);
 
     // ② 재접속 — 핀 일치(첫 접속 아님).
-    let at2 = nbeep_relay::attach(&raw, &id, &pin, &[]).unwrap();
+    let at2 = landchat_relay::attach(&raw, &id, &pin, &[]).unwrap();
     assert!(!at2.first_pin, "핀이 있으니 대조 경로");
     let addr = at2.addr.clone();
     drop(at2);
 
     // ③ 핀 변조(다른 키) — 접속 중단(시끄럽게 · 재핀은 사람의 결정).
     let wrong = Identity::generate().peer_id();
-    nbeep_relay::pinfile::store(&pin, &addr, &wrong).unwrap();
-    match nbeep_relay::attach(&raw, &id, &pin, &[]) {
-        Err(nbeep_relay::AttachError::Relay(nbeep_relay::RelayError::PinMismatch {
+    landchat_relay::pinfile::store(&pin, &addr, &wrong).unwrap();
+    match landchat_relay::attach(&raw, &id, &pin, &[]) {
+        Err(landchat_relay::AttachError::Relay(landchat_relay::RelayError::PinMismatch {
             expected,
             got,
         })) => {
@@ -325,8 +325,8 @@ fn attach_pin_tofu_and_liveness() {
     }
 
     // ④ 서버 종료 → 액터 사망 → is_alive = false (GUI 재접속 틱의 판정 근거).
-    nbeep_relay::pinfile::store(&pin, &addr, &server.server_peer).unwrap();
-    let at3 = nbeep_relay::attach(&raw, &id, &pin, &[]).unwrap();
+    landchat_relay::pinfile::store(&pin, &addr, &server.server_peer).unwrap();
+    let at3 = landchat_relay::attach(&raw, &id, &pin, &[]).unwrap();
     server.shutdown();
     let deadline = std::time::Instant::now() + Duration::from_secs(10);
     while at3.client.is_alive() {
@@ -342,7 +342,7 @@ fn attach_pin_tofu_and_liveness() {
 /// X-2e roster — 옵트인·상호성·스냅숏·델타·이탈 방송.
 #[test]
 fn roster_announce_snapshot_deltas_and_reciprocity() {
-    use nbeep_relay::RosterEvent;
+    use landchat_relay::RosterEvent;
     fn wait_events(c: &RelayClient, n: usize) -> Vec<RosterEvent> {
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
         let mut got = Vec::new();
@@ -404,7 +404,7 @@ fn roster_announce_snapshot_deltas_and_reciprocity() {
 /// 상한 초과 카드는 빈 카드로 강등된다(서버는 내용을 해석하지 않는다).
 #[test]
 fn roster_card_delivery_and_cap() {
-    use nbeep_relay::RosterEvent;
+    use landchat_relay::RosterEvent;
     fn wait_events(c: &RelayClient, n: usize) -> Vec<RosterEvent> {
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
         let mut got = Vec::new();
@@ -418,7 +418,7 @@ fn roster_card_delivery_and_cap() {
     let ida = Identity::generate();
     let idb = Identity::generate();
     let (pa, pb) = (ida.peer_id(), idb.peer_id());
-    let card_a = nbeep_relay::encode_card("Alice", "a@x.com", "hello");
+    let card_a = landchat_relay::encode_card("Alice", "a@x.com", "hello");
 
     let ca = RelayClient::connect(server.tcp_addr, &ida, &rids_around(&pa), None).unwrap();
     ca.set_announce(true, card_a.clone());
@@ -432,7 +432,7 @@ fn roster_card_delivery_and_cap() {
     );
     assert_eq!(wait_events(&ca, 1), vec![RosterEvent::Up(pb, Vec::new())]);
     // 카드 갱신 — 같은 listed 재공지가 v2 수신자에게 재방송된다.
-    let card_a2 = nbeep_relay::encode_card("Alice2", "", "");
+    let card_a2 = landchat_relay::encode_card("Alice2", "", "");
     ca.set_announce(true, card_a2.clone());
     assert_eq!(
         wait_events(&cb, 1),
@@ -443,7 +443,7 @@ fn roster_card_delivery_and_cap() {
     let idc = Identity::generate();
     let cc =
         RelayClient::connect(server.tcp_addr, &idc, &rids_around(&idc.peer_id()), None).unwrap();
-    cc.set_announce(true, vec![1u8; nbeep_relay::CARD_MAX + 1]);
+    cc.set_announce(true, vec![1u8; landchat_relay::CARD_MAX + 1]);
     let got = wait_events(&ca, 1);
     assert_eq!(
         got,
@@ -452,7 +452,7 @@ fn roster_card_delivery_and_cap() {
     );
     // 디코더 왕복.
     assert_eq!(
-        nbeep_relay::decode_card(&card_a),
+        landchat_relay::decode_card(&card_a),
         Some(("Alice".into(), "a@x.com".into(), "hello".into()))
     );
     drop((ca, cb, cc));
@@ -461,13 +461,13 @@ fn roster_card_delivery_and_cap() {
 
 // ── 와이어 v2(ADR-0016 · docs/56) ──────────────────────────────────────
 
-use nbeep_core::link::Link as _;
-use nbeep_relay::proto;
+use landchat_core::link::Link as _;
+use landchat_relay::proto;
 use std::io::{Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
 
 /// 원시 v2 핸드셰이크(프리앰블 순차 왕복 → Noise prologue) — 봉투를 직접 보내는 시험용.
-fn raw_v2(server: &landchatd::Handle, id: &Identity) -> NoiseSession<nbeep_net::TcpLink> {
+fn raw_v2(server: &landchatd::Handle, id: &Identity) -> NoiseSession<landchat_net::TcpLink> {
     let mut s = TcpStream::connect(server.tcp_addr).unwrap();
     s.write_all(&proto::preamble::encode(proto::PROTO_MAJOR))
         .unwrap();
@@ -475,11 +475,11 @@ fn raw_v2(server: &landchatd::Handle, id: &Identity) -> NoiseSession<nbeep_net::
     s.read_exact(&mut pre).unwrap();
     assert_eq!(proto::preamble::parse(&pre), Some(proto::PROTO_MAJOR));
     s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-    let link = nbeep_net::TcpLink::new(s).unwrap();
+    let link = landchat_net::TcpLink::new(s).unwrap();
     NoiseSession::initiate_with(link, id, Some(proto::PROLOGUE)).unwrap()
 }
 
-fn recv_env(sess: &mut NoiseSession<nbeep_net::TcpLink>) -> proto::Envelope {
+fn recv_env(sess: &mut NoiseSession<landchat_net::TcpLink>) -> proto::Envelope {
     proto::Envelope::decode(&sess.recv().unwrap()).unwrap()
 }
 
@@ -549,7 +549,7 @@ fn generation_mismatch_is_explicit_both_ways() {
         let _ = c.read_exact(&mut junk);
     });
     match RelayClient::connect(addr, &id, &rids_around(&id.peer_id()), None) {
-        Err(nbeep_relay::RelayError::VersionMismatch { server_major: 0 }) => {}
+        Err(landchat_relay::RelayError::VersionMismatch { server_major: 0 }) => {}
         other => panic!("v1 서버 → VersionMismatch{{0}} 기대: {other:?}"),
     }
     t.join().unwrap();
@@ -565,7 +565,7 @@ fn generation_mismatch_is_explicit_both_ways() {
         let _ = c.read_exact(&mut junk);
     });
     match RelayClient::connect(addr, &id, &rids_around(&id.peer_id()), None) {
-        Err(nbeep_relay::RelayError::VersionMismatch { server_major: 3 }) => {}
+        Err(landchat_relay::RelayError::VersionMismatch { server_major: 3 }) => {}
         other => panic!("major 3 서버 → VersionMismatch{{3}} 기대: {other:?}"),
     }
     t.join().unwrap();
@@ -693,7 +693,7 @@ fn app_namespace_isolates_rids() {
         a.server_info().caps,
         proto::caps::ROSTER | proto::caps::UDP_OBSERVE
     );
-    let dst = rid_for(&idb.peer_id(), nbeep_relay::current_epoch_day());
+    let dst = rid_for(&idb.peer_id(), landchat_relay::current_epoch_day());
     assert_eq!(
         a.open(dst, Duration::from_secs(5)).err(),
         Some(proto::ErrorCode::NoSuchPeer as u16),
@@ -725,7 +725,7 @@ fn shared_bind_fans_out_and_first_accept_wins() {
     let b2 = connect_app(&server, &idb, proto::app::LANDCHAT, proto::BindMode::Shared);
     let a =
         RelayClient::connect(server.tcp_addr, &ida, &rids_around(&ida.peer_id()), None).unwrap();
-    let dst = rid_for(&idb.peer_id(), nbeep_relay::current_epoch_day());
+    let dst = rid_for(&idb.peer_id(), landchat_relay::current_epoch_day());
 
     let t = std::thread::spawn(move || (a.open(dst, Duration::from_secs(10)), a));
     let i1 = b1
@@ -740,7 +740,7 @@ fn shared_bind_fans_out_and_first_accept_wins() {
     let mut l2 = i2.link;
     l2.set_recv_timeout(Some(Duration::from_secs(3))).unwrap();
     assert!(
-        matches!(l2.recv(), Err(nbeep_core::link::LinkError::Closed)),
+        matches!(l2.recv(), Err(landchat_core::link::LinkError::Closed)),
         "늦은 후보는 ChClosed"
     );
     la.send(b"hi").unwrap();
@@ -790,10 +790,10 @@ fn live_server_v2_handshake() {
         eprintln!("LANDCHATD_LIVE 미설정 — 건너뜀");
         return;
     };
-    let (_, sa) = nbeep_relay::resolve_server(&target).expect("주소 해석");
+    let (_, sa) = landchat_relay::resolve_server(&target).expect("주소 해석");
     let pin = std::env::var("LANDCHATD_LIVE_PIN")
         .ok()
-        .and_then(|h| nbeep_relay::parse_peer_hex(&h));
+        .and_then(|h| landchat_relay::parse_peer_hex(&h));
     let id = Identity::generate();
     let c = RelayClient::connect(sa, &id, &rids_around(&id.peer_id()), pin)
         .unwrap_or_else(|e| panic!("실서버 접속 실패: {e:?}"));
@@ -808,12 +808,12 @@ fn live_server_v2_handshake() {
         info.limits,
         c.register_info().udp_port,
         c.register_info().observed_tcp,
-        nbeep_relay::peer_hex(&c.server_peer())
+        landchat_relay::peer_hex(&c.server_peer())
     );
     assert!(c.is_alive());
     assert_eq!(info.caps, proto::caps::ROSTER | proto::caps::UDP_OBSERVE);
     // 자기 RID로 Open = NoSuchPeer(자기 자신 제외) — 라우팅까지 살아 있다.
-    let me = rid_for(&id.peer_id(), nbeep_relay::current_epoch_day());
+    let me = rid_for(&id.peer_id(), landchat_relay::current_epoch_day());
     assert_eq!(
         c.open(me, Duration::from_secs(5)).err(),
         Some(proto::ErrorCode::NoSuchPeer as u16)

@@ -1,6 +1,6 @@
 //! `PlainSession` — 세션 **스텁**([docs/13] §11-1 · [docs/09] §6).
 //!
-//! `nbeep_core`의 `Session`을 **암호화 없이** 구현한다 — 상위 계층(대화·그룹·전송)을 실물 Noise 없이
+//! `landchat_core`의 `Session`을 **암호화 없이** 구현한다 — 상위 계층(대화·그룹·전송)을 실물 Noise 없이
 //! 먼저 개발·검증하기 위한 test double. 핸드셰이크는 `PeerId`를 평문 교환하는 흉내이고, `send`/`recv`는
 //! 링크로 프레임을 그대로 통과시킨다.
 //!
@@ -8,9 +8,9 @@
 //! 같은 `Session` 트레이트로 들어온다 — 상위 코드는 스텁↔실물 교체에 바뀌지 않는다.
 //! `testkit` feature(또는 테스트 빌드)에서만 컴파일 — 릴리스 미포함.
 
-use nbeep_core::link::Link;
-use nbeep_core::session::{Session, SessionError};
-use nbeep_core::{PeerId, TrustLevel};
+use landchat_core::link::Link;
+use landchat_core::session::{Session, SessionError};
+use landchat_core::{PeerId, TrustLevel};
 
 /// 암호화 없는 세션 스텁. `initiate`/`accept`로 수립한다.
 #[derive(Debug)]
@@ -80,7 +80,7 @@ impl<L: Link> Session for PlainSession<L> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nbeep_core::testkit::duplex;
+    use landchat_core::testkit::duplex;
     use std::thread;
 
     fn pid(b: u8) -> PeerId {

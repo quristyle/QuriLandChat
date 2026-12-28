@@ -3,15 +3,15 @@
 //! **규약**: 개인키·세션 키·메시지 본문·파일 경로 등 민감 타입은 `Debug`/`Display`를 **수동 구현**해
 //! 실제 값을 찍지 않는다(로그·계측·크래시 리포트로 새는 것을 원천 차단). `#[derive(Debug)]` 금지.
 //!
-//! 이 모듈은 그 수동 구현을 **한 줄로** 만들어 주는 재사용 헬퍼다. 앞으로 `nbeep-crypto`의 키,
-//! `nbeep-core`의 메시지 본문이 이걸 쓴다(공개키 지문 `PeerId`/`UserId`는 비밀이 아니므로 별개 — 짧은 hex).
+//! 이 모듈은 그 수동 구현을 **한 줄로** 만들어 주는 재사용 헬퍼다. 앞으로 `landchat-crypto`의 키,
+//! `landchat-core`의 메시지 본문이 이걸 쓴다(공개키 지문 `PeerId`/`UserId`는 비밀이 아니므로 별개 — 짧은 hex).
 
 use core::fmt;
 
 /// 바이트 슬라이스를 **길이만** 드러내고 내용은 가리는 `Debug` 래퍼.
 ///
 /// ```
-/// use nbeep_core::redact::Redacted;
+/// use landchat_core::redact::Redacted;
 /// let key = [0xABu8; 32];
 /// assert_eq!(format!("{:?}", Redacted(&key)), "[32 bytes redacted]");
 /// ```
@@ -32,7 +32,7 @@ impl fmt::Display for Redacted<'_> {
 /// 문자열/텍스트를 **문자 수만** 드러내는 `Debug` 래퍼(내용 없음).
 ///
 /// ```
-/// use nbeep_core::redact::RedactedText;
+/// use landchat_core::redact::RedactedText;
 /// assert_eq!(format!("{:?}", RedactedText("비밀 메시지")), "[6 chars redacted]");
 /// ```
 pub struct RedactedText<'a>(pub &'a str);

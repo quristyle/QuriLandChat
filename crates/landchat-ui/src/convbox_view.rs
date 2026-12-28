@@ -15,7 +15,7 @@ use crate::event::{InputEvent, Key};
 use crate::geom::{Point, Rect};
 use crate::theme::Theme;
 use crate::widget::{Invalidations, Widget};
-use nbeep_core::{t, tf, Msg};
+use landchat_core::{t, tf, Msg};
 
 /// 대화함 행 — 저장된 대화 기록 하나(표시용 스냅샷 · 진실은 호스트).
 #[derive(Clone, Debug)]

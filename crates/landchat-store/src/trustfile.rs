@@ -26,7 +26,7 @@
 
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{ChaCha20Poly1305, Nonce};
-use nbeep_core::{
+use landchat_core::{
     DisplayName, MemoryTrustStore, PeerId, PinRecord, TrustDecision, TrustLevel, TrustStore,
 };
 use std::io;
@@ -576,7 +576,7 @@ mod tests {
     use super::*;
 
     fn tmp(tag: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("nbeep-trustseg-{}-{tag}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("landchat-trustseg-{}-{tag}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d.join("trust.seg")

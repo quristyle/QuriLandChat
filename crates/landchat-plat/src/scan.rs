@@ -1,4 +1,4 @@
-//! 파일 검사 어댑터(M4 §6 · FR-S-15) — [`nbeep_core::FileScanner`] 포트의 OS별 구현.
+//! 파일 검사 어댑터(M4 §6 · FR-S-15) — [`landchat_core::FileScanner`] 포트의 OS별 구현.
 //!
 //! - **Windows**: **AMSI 실물**(08-21 — `amsi.dll` 동적 로드 + `AmsiScanBuffer` 직접 ·
 //!   의존 0). 시스템에 등록된 백신 제공자(기본 = Microsoft Defender)가 버퍼를
@@ -10,7 +10,7 @@
 //! `Unavailable`은 실패가 아니다 — 격리 상태기계가 마찰을 올린다(`friction_raised`).
 //! 표기는 사실 3종뿐: 검사됨(탐지 없음) · 검사됨(탐지) · 검사 안 됨(NFR-S-5).
 
-use nbeep_core::{FileScanner, NoScanner, ScanOutcome};
+use landchat_core::{FileScanner, NoScanner, ScanOutcome};
 
 /// 이 OS의 기본 검사기 — Windows = AMSI(사용 불능이면 `NoScanner` 폴백) ·
 /// mac/Linux = `NoScanner`. 호출부는 이 이음새만 안다(DR-21).
@@ -52,7 +52,7 @@ pub fn scan(name: &str, bytes: &[u8]) -> ScanOutcome {
 #[cfg(windows)]
 mod amsi {
     use core::ffi::c_void;
-    use nbeep_core::{FileScanner, ScanOutcome};
+    use landchat_core::{FileScanner, ScanOutcome};
     use std::sync::OnceLock;
 
     type FnAmsiInitialize = unsafe extern "system" fn(*const u16, *mut isize) -> i32;

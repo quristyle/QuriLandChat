@@ -11,7 +11,7 @@ class LandChatd < Formula
   on_macos do
     on_arm do
       url "https://github.com/SosomLab/landchat/releases/download/landchatd-v@VERSION@/landchatd-@VERSION@-macos-arm64.tar.gz"
-      sha256 "@SHA_BEEPD_MAC_ARM64@"
+      sha256 "@SHA_LANDCHATD_MAC_ARM64@"
     end
     # ⚠️ Intel Mac 자산은 없다(docs/41 §1) — 필요하면 소스 빌드.
   end
@@ -19,11 +19,11 @@ class LandChatd < Formula
   on_linux do
     on_intel do
       url "https://github.com/SosomLab/landchat/releases/download/landchatd-v@VERSION@/landchatd-@VERSION@-linux-x64.tar.gz"
-      sha256 "@SHA_BEEPD_LINUX_X64@"
+      sha256 "@SHA_LANDCHATD_LINUX_X64@"
     end
     on_arm do
       url "https://github.com/SosomLab/landchat/releases/download/landchatd-v@VERSION@/landchatd-@VERSION@-linux-arm64.tar.gz"
-      sha256 "@SHA_BEEPD_LINUX_ARM64@"
+      sha256 "@SHA_LANDCHATD_LINUX_ARM64@"
     end
   end
 

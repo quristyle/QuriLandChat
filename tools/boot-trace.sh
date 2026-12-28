@@ -11,8 +11,8 @@ OUT=${1:-target/boot-$(date +%m%d-%H%M%S)}; mkdir -p "$OUT"; OUT=$(cd "$OUT" && 
 BINDIR=${2:-target/debug}
 export NO_AUTOSTART=1 HEADLESS=1 PAINT_TRACE=1
 EXE=""; case "${OSTYPE:-}" in msys* | cygwin*) EXE=".exe" ;; esac
-[ -x "$BINDIR/landchat$EXE" ] || { echo "❌ $BINDIR/landchat 없음 — cargo build -p landchat -p nbeep-imgdec"; exit 1; }
-INST="$OUT/inst"; mkdir -p "$INST/data"; cp -f "$BINDIR/landchat$EXE" "$BINDIR/nbeep-imgdec$EXE" "$INST/"
+[ -x "$BINDIR/landchat$EXE" ] || { echo "❌ $BINDIR/landchat 없음 — cargo build -p landchat -p landchat-imgdec"; exit 1; }
+INST="$OUT/inst"; mkdir -p "$INST/data"; cp -f "$BINDIR/landchat$EXE" "$BINDIR/landchat-imgdec$EXE" "$INST/"
 printf '_schema=1\nprofile.display_name=boottrace\nchat.window_mode=single\napp.autostart=off\n' > "$INST/data/settings.cfg"
 TRACE="$OUT/boot-trace.txt"; TRACEN="$TRACE"; case "${OSTYPE:-}" in msys* | cygwin*) TRACEN=$(cygpath -m "$TRACE") ;; esac
 ( cd "$INST" && BOOT_TRACE="$TRACEN" SCRIPT="8000:quit" "./landchat$EXE" --window --live 2> "$OUT/app.log" >/dev/null ); RC=$?

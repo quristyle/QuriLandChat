@@ -5,7 +5,7 @@
 //! 마찰) · **표시 이름**(가장 약함 · 정규화 후 **정확 일치만** — B-4). 정책 결합 = **OR**.
 //!
 //! 이 모듈은 **순수 자료 구조**다 — 판정 지점 배선(발견 recv · accept · 핸드셰이크 후 · 아웃바운드)은 호스트,
-//! 봉인 영속은 `nbeep-store`(`blocks.seg`). 만료는 **조회 시점 게으른 판정**(`until_ms < now` = 통과) ·
+//! 봉인 영속은 `landchat-store`(`blocks.seg`). 만료는 **조회 시점 게으른 판정**(`until_ms < now` = 통과) ·
 //! 목록 정리는 [`BlockList::purge_expired`](부팅·틱) — [docs/38 §4].
 //!
 //! 봉투 원리: 이 목록은 "누구를 안 받는가"만 안다. 차단 이유·대화 내용은 없다(`note`는 사람이 적은 메모만).
@@ -199,7 +199,7 @@ impl BlockAxis {
     }
 }
 
-/// 차단 목록(순수 · 영속은 `nbeep-store`). 항목 수는 수십 규모 — 선형 대조로 충분([docs/38 §4]).
+/// 차단 목록(순수 · 영속은 `landchat-store`). 항목 수는 수십 규모 — 선형 대조로 충분([docs/38 §4]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BlockList {
     entries: Vec<BlockEntry>,

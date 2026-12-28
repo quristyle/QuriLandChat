@@ -51,8 +51,8 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Release 빌드 (landchat + nbeep-imgdec)
-        run: cargo build --release -p landchat -p nbeep-imgdec
+      - name: Release 빌드 (landchat + landchat-imgdec)
+        run: cargo build --release -p landchat -p landchat-imgdec
 
       - name: Windows 포터블 ZIP 및 NSIS 설치본 패키징
         shell: pwsh
@@ -64,13 +64,13 @@ jobs:
           New-Item -ItemType Directory -Force -Path $stage, $dist | Out-Null
 
           Copy-Item "target\release\landchat.exe" "$stage\landchat.exe"
-          Copy-Item "target\release\nbeep-imgdec.exe" "$stage\nbeep-imgdec.exe"
+          Copy-Item "target\release\landchat-imgdec.exe" "$stage\landchat-imgdec.exe"
           Copy-Item "packaging\branding\landchat.ico" "$stage\landchat.ico"
           Copy-Item "README.md" "$stage\README.md"
 
           # 1. 포터블 ZIP
           $zipPath = Join-Path $dist "QuriLandChat-$ver-windows-x64.zip"
-          Compress-Archive -Path "$stage\landchat.exe", "$stage\nbeep-imgdec.exe", "$stage\README.md" -DestinationPath $zipPath -Force
+          Compress-Archive -Path "$stage\landchat.exe", "$stage\landchat-imgdec.exe", "$stage\README.md" -DestinationPath $zipPath -Force
 
           # 2. NSIS 설치본
           $nsi = (Get-Content "packaging\windows\installer.nsi" -Raw -Encoding UTF8) `
@@ -117,8 +117,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libx11-dev libxkbcommon-dev libwayland-dev
 
-      - name: Release 빌드 (landchat + nbeep-imgdec)
-        run: cargo build --release -p landchat -p nbeep-imgdec
+      - name: Release 빌드 (landchat + landchat-imgdec)
+        run: cargo build --release -p landchat -p landchat-imgdec
 
       - name: Linux tar.gz 패키징
         run: |
@@ -126,7 +126,7 @@ jobs:
           stage="$RUNNER_TEMP/landchat-linux-stage"
           rm -rf "$stage" && mkdir -p "$stage/QuriLandChat" dist
           cp target/release/landchat "$stage/QuriLandChat/landchat"
-          cp target/release/nbeep-imgdec "$stage/QuriLandChat/nbeep-imgdec"
+          cp target/release/landchat-imgdec "$stage/QuriLandChat/landchat-imgdec"
           cp README.md "$stage/QuriLandChat/README.md"
           tar -czf "$GITHUB_WORKSPACE/dist/QuriLandChat-$VER-linux-x64.tar.gz" -C "$stage" QuriLandChat
           ls -lh dist/

@@ -26,7 +26,7 @@ const FLUSH_MS: u64 = 2_000;
 enum Cmd {
     Line(String),
     /// 상세 로그 레코드(LOG-2 2단계 · 11-07) — 렌더는 **이 스레드**에서(메인 스레드 문자열 비용 0).
-    Dev(nbeep_core::devlog::Rec),
+    Dev(landchat_core::devlog::Rec),
     Stop,
 }
 
@@ -66,7 +66,7 @@ impl StatusLog {
     }
 
     /// 상세 로그 한 건(LOG-2 2단계) — 논블로킹 · 렌더는 로거 스레드.
-    pub(crate) fn log_dev(&self, rec: nbeep_core::devlog::Rec) {
+    pub(crate) fn log_dev(&self, rec: landchat_core::devlog::Rec) {
         match self.tx.try_send(Cmd::Dev(rec)) {
             Ok(()) | Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) => {}
         }
@@ -92,7 +92,7 @@ impl Drop for StatusLog {
 }
 
 fn today(unix: u64) -> (u32, u32, u32) {
-    let t = nbeep_plat::clock::local_time(unix);
+    let t = landchat_plat::clock::local_time(unix);
     (t.y, t.mo, t.d)
 }
 
@@ -154,7 +154,7 @@ fn run(
                         let _ = writeln!(o, "[--:--:--] (dropped {dropped_note})");
                         dropped_note = 0;
                     }
-                    let hms = nbeep_plat::clock::local_hms(now).hms();
+                    let hms = landchat_plat::clock::local_hms(now).hms();
                     if writeln!(o, "[{hms}] {line}").is_err() {
                         out = None; // 디스크 실패 = 조용히 멎는다(fail-soft)
                     }

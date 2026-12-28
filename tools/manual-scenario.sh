@@ -7,7 +7,7 @@
 #   ② 지문 경로(`add=<64hex>` · MAN-B · 11-22) = 로컬 landchatd + B 정지(STOP) → 핸드셰이크 무응답 실패 통지·미기억(아래 ② 블록 · MAN_FP=0 = 생략).
 #
 # 사용:  tools/manual-scenario.sh [출력 폴더] [바이너리 폴더]   # 기본 = $LANDCHAT_MULTI/manual-out · target/debug
-# 전제:  빌드 산출물(landchat + nbeep-imgdec) · lsof. 판정 = stderr grep(추정 금지 · 실측 필수). ⚠ 신원 폴더는 매번 새로 만든다.
+# 전제:  빌드 산출물(landchat + landchat-imgdec) · lsof. 판정 = stderr grep(추정 금지 · 실측 필수). ⚠ 신원 폴더는 매번 새로 만든다.
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 export TEST_HEADLESS=${TEST_HEADLESS:-1} # 사용자 화면에 창을 띄우지 않는다(TEST_HEADLESS=0 = 실제 화면)
@@ -18,12 +18,12 @@ BINDIR=${2:-target/debug}
 export NO_AUTOSTART=1
 trap 'LANDCHAT_MULTI="$M" ./tools/autostart-clean.sh -q' EXIT
 EXE=""; case "${OSTYPE:-}" in msys* | cygwin*) EXE=".exe" ;; esac
-[ -x "$BINDIR/landchat$EXE" ] || { echo "❌ $BINDIR/landchat 없음 — cargo build -p landchat -p nbeep-imgdec"; exit 1; }
+[ -x "$BINDIR/landchat$EXE" ] || { echo "❌ $BINDIR/landchat 없음 — cargo build -p landchat -p landchat-imgdec"; exit 1; }
 command -v lsof >/dev/null || { echo "❌ lsof 없음(청취 포트를 읽는 수단)"; exit 1; }
 
 seed() { # 폴더 · 표시 이름
   rm -rf "$M/$1"; mkdir -p "$M/$1/data"
-  cp -f "$BINDIR/landchat$EXE" "$BINDIR/nbeep-imgdec$EXE" "$M/$1/"; nb_warm "$M/$1/landchat$EXE" "$M/$1/nbeep-imgdec$EXE"
+  cp -f "$BINDIR/landchat$EXE" "$BINDIR/landchat-imgdec$EXE" "$M/$1/"; nb_warm "$M/$1/landchat$EXE" "$M/$1/landchat-imgdec$EXE"
   printf '_schema=1\nprofile.display_name=%s\nchat.window_mode=single\napp.autostart=off\nui.language=ko\nnet.discovery_advertise=off\n' "$2" > "$M/$1/data/settings.cfg"
 }
 # 절대 경로로 띄운다 — 명령줄에 신원 폴더가 있어야 pgrep으로 Y를 고를 수 있다(mem-bench 11-12와 같은 이유).

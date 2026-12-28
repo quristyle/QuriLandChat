@@ -1,7 +1,7 @@
 //! X-2 릴레이 **Transport 승격**(DR-8 ② · ADR-0003 §3 "구현 3종: LocalDirect · InMemory · Relay" · 11-06) +
 //! X-2f **발견 스트림 합류**(ADR-0003 §9 · 11-06).
 //!
-//! - [`RelayTransport`] = 붙어 있는 [`RelayClient`] 하나 위의 `Transport`(`nbeep_net::Transport`) — `connect`는 랑데부 사다리
+//! - [`RelayTransport`] = 붙어 있는 [`RelayClient`] 하나 위의 `Transport`(`landchat_net::Transport`) — `connect`는 랑데부 사다리
 //!   (`open_ladder` · 홀펀칭 UDP → 릴레이 · **첫 회신이 온 단에 고정**)로 **핸드셰이크 전 `Link`**
 //!   ([`LadderLink`])를 돌려주고, `incoming`은 서버가 넘긴 인바운드를 첫 프레임 링크 추종
 //!   (`accept_link_via`)으로 잇는다. 종단 Noise는 호출자(App·CLI)가 LAN과 **같은 코드**로 얹는다 —
@@ -9,7 +9,7 @@
 //!   `discovery`는 서버 **공개 명부**(X-2e roster)를 `Appeared(origin Rendezvous · Eventful · profile)`/`Withdrawn`으로 올린다 —
 //!   카드 정제(이름 = `DisplayName` · 이메일·소개 = 제어 문자 제거·200자)와 명부 상한(`ROSTER_MAX`)·자기 PeerId 제외는
 //!   **여기(경계)** 에서 끝난다. 병합 판정은 호스트의 `PeerTable`(FR-D-6 · 경로 토큰 = 이 전송의 세대 `source`).
-//! - [`LadderTransport`] = 로컬 직접([`nbeep_net::LocalDirect`] 등 임의의 `Transport`) + 기억한 수동 주소 + 릴레이를
+//! - [`LadderTransport`] = 로컬 직접([`landchat_net::LocalDirect`] 등 임의의 `Transport`) + 기억한 수동 주소 + 릴레이를
 //!   **한 `Transport`** 로 묶는다: `connect` = 발견 경로 → 수동 주소 → 랑데부(ADR-0003 §4 "로컬 > 수동 > 릴레이")
 //!   · `incoming`·`discovery` = 두 통로가 **한 수신단**으로 합류 · 설정류(이름·태그·조용한 모드·필터)는 로컬에 위임.
 //!   릴레이는 호스트가 서버에 붙였다 떼는 대로 [`LadderTransport::set_relay`]로 갈아 끼운다(hot-swap · 세대마다 다른
@@ -23,9 +23,9 @@ use super::{
     accept_link_via, current_epoch_day, decode_card, open_ladder, rid_for, RelayClient,
     RosterEvent, ViaError,
 };
-use nbeep_core::link::Link;
-use nbeep_core::{default_display_name, DisplayName, HintOrigin, Liveness, PeerId, PublicCard};
-use nbeep_net::{AddError, Caps, ConnectError, DiscoveryEvent, InboundFilter, PeerHint, Transport};
+use landchat_core::link::Link;
+use landchat_core::{default_display_name, DisplayName, HintOrigin, Liveness, PeerId, PublicCard};
+use landchat_net::{AddError, Caps, ConnectError, DiscoveryEvent, InboundFilter, PeerHint, Transport};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -439,7 +439,7 @@ impl Transport for LadderTransport {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nbeep_net::inmem::InMemoryBus;
+    use landchat_net::inmem::InMemoryBus;
 
     fn pid(n: u8) -> PeerId {
         PeerId::from_bytes([n; 32])

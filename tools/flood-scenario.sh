@@ -15,7 +15,7 @@
 #   (받는 쪽은 같은 감쇠로 흡수 · 차단 없음). 유니캐스트는 같은 PC의 47100 소켓 중 하나에만 닿아 대상 인스턴스를 고를 수 없다.
 #
 # 사용:  tools/flood-scenario.sh [출력 폴더] [바이너리 폴더]   # 기본 = $LANDCHAT_MULTI/flood-out · target/debug
-# 전제:  빌드 산출물(landchat + nbeep-imgdec) · python3(없으면 건너뜀 = 종료 0 + 사유). 판정 = stderr grep(추정 금지 · 실측 필수).
+# 전제:  빌드 산출물(landchat + landchat-imgdec) · python3(없으면 건너뜀 = 종료 0 + 사유). 판정 = stderr grep(추정 금지 · 실측 필수).
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 export TEST_HEADLESS=${TEST_HEADLESS:-1} # 사용자 화면에 창을 띄우지 않는다(TEST_HEADLESS=0 = 실제 화면)
@@ -27,13 +27,13 @@ PPS=200; SECS=6
 export NO_AUTOSTART=1
 trap 'LANDCHAT_MULTI="$M" ./tools/autostart-clean.sh -q' EXIT
 EXE=""; case "${OSTYPE:-}" in msys* | cygwin*) EXE=".exe" ;; esac
-[ -x "$BINDIR/landchat$EXE" ] || { echo "❌ $BINDIR/landchat 없음 — cargo build -p landchat -p nbeep-imgdec"; exit 1; }
+[ -x "$BINDIR/landchat$EXE" ] || { echo "❌ $BINDIR/landchat 없음 — cargo build -p landchat -p landchat-imgdec"; exit 1; }
 PY=""; for c in python3 python; do command -v "$c" >/dev/null 2>&1 && "$c" -c 'import sys; sys.exit(0 if sys.version_info[0] == 3 else 1)' 2>/dev/null && { PY=$c; break; }; done
 [ -n "$PY" ] || { echo "⚠ 건너뜀 — python3 없음(주입기 tools/lib/disc-flood.py)"; exit 0; }
 
 seed() { # 폴더 · 표시 이름
   rm -rf "$M/$1"; mkdir -p "$M/$1/data"
-  cp -f "$BINDIR/landchat$EXE" "$BINDIR/nbeep-imgdec$EXE" "$M/$1/"; nb_warm "$M/$1/landchat$EXE" "$M/$1/nbeep-imgdec$EXE"
+  cp -f "$BINDIR/landchat$EXE" "$BINDIR/landchat-imgdec$EXE" "$M/$1/"; nb_warm "$M/$1/landchat$EXE" "$M/$1/landchat-imgdec$EXE"
   printf '_schema=1\nprofile.display_name=%s\nchat.window_mode=single\napp.autostart=off\nui.language=ko\n' "$2" > "$M/$1/data/settings.cfg"
 }
 run() { # 폴더 · 스크립트 · 로그 — X는 발견 층 판정 로그를 stderr로(DEVLOG=disc = decide+detail)

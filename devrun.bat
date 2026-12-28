@@ -13,7 +13,7 @@ tasklist /FI "IMAGENAME eq landchat.exe" 2>nul | find /I "landchat.exe" >nul
 if not errorlevel 1 (
     echo Stopping running LandChat instances...
     taskkill /F /IM landchat.exe >nul 2>&1
-    taskkill /F /IM nbeep-imgdec.exe >nul 2>&1
+    taskkill /F /IM landchat-imgdec.exe >nul 2>&1
     ping -n 2 127.0.0.1 >nul
 )
 

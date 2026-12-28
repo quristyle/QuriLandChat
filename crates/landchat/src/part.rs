@@ -3,14 +3,14 @@
 //! - 위치 = 격리함 하위 `parts/`(신원 폴더 소속). 파일명 = **재개 키 hex**`.part` — 재개 후보 판정 키가 그대로 이름.
 //! - `.part` = 수신 중 스풀 그 자체([`crate::spool::SpoolSink`] · NBSE v2 스트림 · 도메인 `quarantine-v2` = 격리물과
 //!   **같은 봉투**). 종전처럼 세션 종료 때 메모리 부분물을 따로 봉인해 쓰는 일이 없다(= S 버퍼 없음) · 완료는 꼬리를
-//!   이어 쓰고 `.beepq`로 rename.
+//!   이어 쓰고 `.landchatq`로 rename.
 //! - 사이드카 `.part.meta`(도메인 `xfer-part-meta-v2`) = `[ver 1B][id 16B][size 8B][sender 32B][name_len 2B][name]` —
 //!   재개 판정(선언 크기 일치)과 승인 창 "이어받기 N%" 표시용. 본문은 들지 않는다.
 //! - 재개 = 스트림을 다시 열어 마지막 청크를 되돌리고 이어 쓴다 · 프리픽스 해시는 **재개 시점에 보존 바이트를
 //!   재해시**(설계 그대로 — 직렬화 취약점 없음).
 //! - 격리함 목록에 보이지 않는다(미완성은 존재만 — 봉투 원리) · 수명 = 72h · 총량 1GiB(초과 시 오래된 것부터).
 
-use nbeep_core::{PeerId, XferId};
+use landchat_core::{PeerId, XferId};
 use std::path::PathBuf;
 
 /// 재개 후보 **조회 키**(08-18 지연 해시 개정) — Offer의 sha가 0(지연)이라
@@ -22,7 +22,7 @@ pub(crate) fn resume_key(name: &str, size: u64, sender: PeerId) -> [u8; 32] {
     buf.extend_from_slice(name.as_bytes());
     buf.extend_from_slice(&size.to_le_bytes());
     buf.extend_from_slice(sender.as_bytes());
-    nbeep_crypto::sha256(&buf)
+    landchat_crypto::sha256(&buf)
 }
 
 /// 사이드카 봉인 도메인(도메인 분리 — 다른 파일 종류와 바꿔치기 차단).
@@ -74,7 +74,7 @@ pub(crate) fn write_part_meta(
     plain.extend_from_slice(sender.as_bytes());
     plain.extend_from_slice(&nlen.to_le_bytes());
     plain.extend_from_slice(&name[..usize::from(nlen)]);
-    let sealed = nbeep_store::sealed::seal(SEAL_PART_META, secret, &plain)?;
+    let sealed = landchat_store::sealed::seal(SEAL_PART_META, secret, &plain)?;
     std::fs::create_dir_all(parts_dir(channel))?;
     std::fs::write(meta_path(channel, key), sealed)
 }
@@ -82,14 +82,14 @@ pub(crate) fn write_part_meta(
 /// 사이드카 읽기 → 선언 크기(손상·개봉 실패 = None).
 fn read_part_meta_size(channel: &str, secret: &[u8; 32], key: &[u8; 32]) -> Option<u64> {
     let sealed = std::fs::read(meta_path(channel, key)).ok()?;
-    let plain = nbeep_store::sealed::open(SEAL_PART_META, secret, &sealed)?;
+    let plain = landchat_store::sealed::open(SEAL_PART_META, secret, &sealed)?;
     if plain.len() < 1 + 16 + 8 + 32 + 2 || plain[0] != META_VER {
         return None;
     }
     Some(u64::from_le_bytes(plain[17..25].try_into().ok()?))
 }
 
-/// 사이드카만 제거(완료 → `.beepq` 승격 때).
+/// 사이드카만 제거(완료 → `.landchatq` 승격 때).
 pub(crate) fn remove_part_meta(channel: &str, key: &[u8; 32]) {
     let _ = std::fs::remove_file(meta_path(channel, key));
 }
@@ -135,13 +135,13 @@ pub(crate) fn partial_len(
     }
     let f = std::fs::File::open(part_path(channel, key)).ok()?;
     let len = f.metadata().ok()?.len();
-    let r = nbeep_store::sealed_stream::StreamReader::open(
+    let r = landchat_store::sealed_stream::StreamReader::open(
         crate::spool::SEAL_QUARANTINE_V2,
         secret,
         f,
         len,
     )?;
-    let body = r.plain_len().checked_sub(nbeep_safe::HEAD_V2 as u64)?;
+    let body = r.plain_len().checked_sub(landchat_safe::HEAD_V2 as u64)?;
     (body > 0 && body < size).then_some(body)
 }
 

@@ -50,7 +50,7 @@ impl KeyTable {
         let Ok(raw) = std::fs::read(&t.path) else {
             return t;
         };
-        match nbeep_store::sealed::open(SEAL_KEYTABLE, &t.wrap, &raw) {
+        match landchat_store::sealed::open(SEAL_KEYTABLE, &t.wrap, &raw) {
             Some(plain) => t.map = decode(&plain),
             None => {
                 let mut aside = t.path.as_os_str().to_os_string();
@@ -68,7 +68,7 @@ impl KeyTable {
             return *k;
         }
         // CSPRNG 32B — 그룹 uid 무작위 생성과 같은 관례(Identity = getrandom 유래).
-        let key = *nbeep_crypto::Identity::generate().peer_id().as_bytes();
+        let key = *landchat_crypto::Identity::generate().peer_id().as_bytes();
         self.map.insert(stem.to_string(), key);
         self.save();
         key
@@ -83,7 +83,7 @@ impl KeyTable {
     /// (신원 키가 있어도) 복호 불가.
     pub(crate) fn destroy(&mut self, stem: &str) {
         if let Some(mut k) = self.map.remove(stem) {
-            nbeep_store::sealed::wipe(&mut k); // 셰레딩 = 키 소멸 — 메모리 사본도(R-16)
+            landchat_store::sealed::wipe(&mut k); // 셰레딩 = 키 소멸 — 메모리 사본도(R-16)
             self.save();
         }
     }
@@ -94,7 +94,7 @@ impl KeyTable {
         let Ok(raw) = std::fs::read(backup) else {
             return 0;
         };
-        let Some(plain) = nbeep_store::sealed::open(SEAL_KEYTABLE, &self.wrap, &raw) else {
+        let Some(plain) = landchat_store::sealed::open(SEAL_KEYTABLE, &self.wrap, &raw) else {
             return 0; // 다른 신원의 백업 — fail-closed
         };
         let mut n = 0;
@@ -122,11 +122,11 @@ impl KeyTable {
             plain.extend_from_slice(&sb[..usize::from(n)]);
             plain.extend_from_slice(key);
         }
-        let Ok(env) = nbeep_store::sealed::seal(SEAL_KEYTABLE, &self.wrap, &plain) else {
+        let Ok(env) = landchat_store::sealed::seal(SEAL_KEYTABLE, &self.wrap, &plain) else {
             return;
         };
         // 소유자 전용(0600) 원자적 쓰기(09-05 · clip A-1 계열 — 실측 664였다).
-        let _ = nbeep_store::privfile::write_atomic(&self.path, &env);
+        let _ = landchat_store::privfile::write_atomic(&self.path, &env);
     }
 }
 
@@ -163,9 +163,9 @@ fn decode(b: &[u8]) -> HashMap<String, [u8; 32]> {
 impl Drop for KeyTable {
     fn drop(&mut self) {
         // R-16 zeroize(11-06) — 래핑 키·데이터 키 전부.
-        nbeep_store::sealed::wipe(&mut self.wrap);
+        landchat_store::sealed::wipe(&mut self.wrap);
         for k in self.map.values_mut() {
-            nbeep_store::sealed::wipe(k);
+            landchat_store::sealed::wipe(k);
         }
     }
 }
@@ -209,11 +209,11 @@ mod tests {
             let mut t = KeyTable::load(p.clone(), wrap);
             key = t.get_or_create("victim");
             // 실제로 그 키로 봉인한 데이터가 destroy 후 안 열리는지까지 본다.
-            let env = nbeep_store::sealed::seal(b"history-v1", &key, b"secret chat").unwrap();
+            let env = landchat_store::sealed::seal(b"history-v1", &key, b"secret chat").unwrap();
             t.destroy("victim");
             assert!(t.get("victim").is_none());
             // 키를 잃었다 — 신원(wrap)으로도, 테이블로도 못 연다.
-            assert!(nbeep_store::sealed::open(b"history-v1", &wrap, &env).is_none());
+            assert!(landchat_store::sealed::open(b"history-v1", &wrap, &env).is_none());
         }
         let t = KeyTable::load(p.clone(), wrap);
         assert!(t.get("victim").is_none(), "재로드에도 없음");

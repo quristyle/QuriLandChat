@@ -13,9 +13,9 @@ use crate::geom::{Point, Rect};
 use crate::theme::{Color, Theme};
 use crate::typeahead::{TypeAhead, TYPEAHEAD_TIMEOUT_MS};
 use crate::widget::{Invalidations, Widget};
-use nbeep_core::group::GroupId;
-use nbeep_core::peers::PeerEntry;
-use nbeep_core::{PeerId, TrustLevel};
+use landchat_core::group::GroupId;
+use landchat_core::peers::PeerEntry;
+use landchat_core::{PeerId, TrustLevel};
 
 /// 문자열을 `maxw`(px) 안에 들도록 말줄임(…)한다(08-18 — 목록 소개글 1줄).
 /// 들어가면 원문 그대로. 문자 경계 누적 폭으로 한 번에 자른다.
@@ -242,10 +242,10 @@ impl HudPos {
 #[must_use]
 pub fn badge(trust: TrustLevel, theme: &Theme) -> (&'static str, Color) {
     match trust {
-        TrustLevel::Unverified => (nbeep_core::t(nbeep_core::Msg::TrustUnverified), theme.warn),
-        TrustLevel::Pinned => (nbeep_core::t(nbeep_core::Msg::TrustPinned), theme.sel_bg),
+        TrustLevel::Unverified => (landchat_core::t(landchat_core::Msg::TrustUnverified), theme.warn),
+        TrustLevel::Pinned => (landchat_core::t(landchat_core::Msg::TrustPinned), theme.sel_bg),
         TrustLevel::FingerprintVerified => {
-            (nbeep_core::t(nbeep_core::Msg::TrustVerified), theme.ok)
+            (landchat_core::t(landchat_core::Msg::TrustVerified), theme.ok)
         }
     }
 }
@@ -309,7 +309,7 @@ pub fn trust_icon(
     blocked: bool,
     own: bool,
 ) -> Option<(&'static [u8], &'static str, &'static str)> {
-    use nbeep_core::{t, Msg};
+    use landchat_core::{t, Msg};
     if blocked {
         return Some((
             crate::icons::id::BLOCKED_RGBA,
@@ -372,7 +372,7 @@ pub fn link_icon_image(theme: &Theme, link: LinkState) -> crate::theme::IconImag
 /// 세션 상태 라벨(M3-20 후속) — `plug-zap`·`unplug` 실루엣이 닮아 아이콘 옆에 **항상 동반**한다(14 §12-7).
 #[must_use]
 pub fn link_label(link: LinkState) -> &'static str {
-    use nbeep_core::{t, Msg};
+    use landchat_core::{t, Msg};
     match link {
         LinkState::Idle => t(Msg::LinkIdle),
         LinkState::Connecting => t(Msg::LinkConnecting),
@@ -1008,7 +1008,7 @@ impl PeerListWidget {
             // 현재 다중 선택을 재료로 쓴다.
             self.ctx_group = Some(g.id);
             self.ctx_peer = None;
-            use nbeep_core::{t, tf, Msg};
+            use landchat_core::{t, tf, Msg};
             let mut v = Vec::new();
             v.push(crate::controls::CtxItem::item(
                 "g-fav",
@@ -1068,7 +1068,7 @@ impl PeerListWidget {
             if !self.selected.contains(&peer) {
                 self.selected.clear();
             }
-            use nbeep_core::{t, tf, Msg};
+            use landchat_core::{t, tf, Msg};
             let n = self.selected.len().max(1);
             // 삭제 라벨 — 최근 접속 상대 시각만 뒤에 붙인다("마지막 접속"
             // 문구 없이 · 08-17 사용자 확정). 기록 없으면 시각 생략.
@@ -1713,8 +1713,8 @@ impl Widget for PeerListWidget {
                     name_x,
                     name_y + name_th + self.s(3),
                     r,
-                    &nbeep_core::tf(
-                        nbeep_core::Msg::ListGroupMembers,
+                    &landchat_core::tf(
+                        landchat_core::Msg::ListGroupMembers,
                         &[&g.members.to_string(), &g.online.to_string()],
                     ),
                     theme.text_dim,
@@ -1837,7 +1837,7 @@ impl Widget for PeerListWidget {
             }
             if row.devices > 1 {
                 ctx.select_font(FontSlot::Status, false);
-                let tag = nbeep_core::tf(nbeep_core::Msg::ListDevices, &[&row.devices.to_string()]);
+                let tag = landchat_core::tf(landchat_core::Msg::ListDevices, &[&row.devices.to_string()]);
                 ctx.text(tag_x, name_y + self.s(2), r, &tag, theme.text_dim);
             }
             // 2줄: 소개글(08-17 사용자 확정 — 줄바꿈을 공백으로 접어 한 줄로).
@@ -1951,18 +1951,18 @@ impl Widget for PeerListWidget {
                 if on_conflict {
                     let (l, t) = if row.dup_key {
                         (
-                            nbeep_core::Msg::TrustDupKey,
-                            nbeep_core::Msg::TrustDupKeyTip,
+                            landchat_core::Msg::TrustDupKey,
+                            landchat_core::Msg::TrustDupKeyTip,
                         )
                     } else {
                         (
-                            nbeep_core::Msg::TrustConflict,
-                            nbeep_core::Msg::TrustConflictTip,
+                            landchat_core::Msg::TrustConflict,
+                            landchat_core::Msg::TrustConflictTip,
                         )
                     };
                     Some((
                         cir.unwrap_or(tir),
-                        format!("{} — {}", nbeep_core::t(l), nbeep_core::t(t)),
+                        format!("{} — {}", landchat_core::t(l), landchat_core::t(t)),
                     ))
                 } else {
                     trust_icon(row.trust, row.blocked, row.own_device)
@@ -2043,7 +2043,7 @@ impl Widget for PeerListWidget {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nbeep_core::DisplayName;
+    use landchat_core::DisplayName;
 
     fn pid(b: u8) -> PeerId {
         let mut a = [0u8; 32];
@@ -2641,7 +2641,7 @@ mod tests {
         // 내 기기(ADR-0015 S2) — Pinned를 덮고 인증 실 **모양**에 보라 색(유채색 화소만 교체).
         let (m, label, _) = trust_icon(TrustLevel::Pinned, false, true).expect("내 기기 표시");
         assert_eq!(m.len(), crate::icons::id::VERIFIED_RGBA.len());
-        assert_eq!(label, nbeep_core::t(nbeep_core::Msg::TrustOwnDevice));
+        assert_eq!(label, landchat_core::t(landchat_core::Msg::TrustOwnDevice));
         let base = crate::icons::id::VERIFIED_RGBA;
         // 인증 실 자산은 체크가 **투명 컷아웃**이라 무채색 화소가 0이다 — 모양(알파)은 전부
         // 그대로고, 불투명 화소는 전부 유채색이라 전부 보라로 바뀐다(밝기 비율 보존).

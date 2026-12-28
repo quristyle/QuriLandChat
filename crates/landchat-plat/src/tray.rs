@@ -114,7 +114,7 @@ impl TrayHandle {
 /// - 아이콘 = 호스트가 합성한 아바타 RGBA → `NSBitmapImageRep` → `NSImage`
 ///   (표시 18×18pt — 32px 원본이라 레티나에서 2x로 선명).
 /// - 메뉴 = **좌/우클릭 공통**(mac 관례 — 분석 표 08-15): 이름 헤더(비활성) ·
-///   구분선 · 열기 · 종료. 액션은 선언 클래스(`NbeepTrayTarget`)의 셀렉터로 받아
+///   구분선 · 열기 · 종료. 액션은 선언 클래스(`LandchatTrayTarget`)의 셀렉터로 받아
 ///   콜백(호스트 `EventLoopProxy`)에 넘긴다.
 /// - 상태(NSStatusItem 등 — `Send` 아님)는 **스레드 로컬**에 산다. `TrayHandle`은
 ///   표식일 뿐이고, 메인 스레드 밖 `update`는 조용히 무시된다(도달 경로 없음).
@@ -157,7 +157,7 @@ mod mac {
         unsafe impl ClassType for Target {
             type Super = NSObject;
             type Mutability = mutability::InteriorMutable;
-            const NAME: &'static str = "NbeepTrayTarget";
+            const NAME: &'static str = "LandchatTrayTarget";
         }
 
         impl DeclaredClass for Target {
@@ -165,22 +165,22 @@ mod mac {
         }
 
         unsafe impl Target {
-            #[method(nbeepTrayOpen:)]
-            fn nbeep_tray_open(&self, _sender: Option<&AnyObject>) {
+            #[method(landchatTrayOpen:)]
+            fn landchat_tray_open(&self, _sender: Option<&AnyObject>) {
                 if let Some(f) = ON_EVENT.get() {
                     f(TrayEvent::Open);
                 }
             }
 
-            #[method(nbeepTraySettings:)]
-            fn nbeep_tray_settings(&self, _sender: Option<&AnyObject>) {
+            #[method(landchatTraySettings:)]
+            fn landchat_tray_settings(&self, _sender: Option<&AnyObject>) {
                 if let Some(f) = ON_EVENT.get() {
                     f(TrayEvent::Settings);
                 }
             }
 
-            #[method(nbeepTrayQuit:)]
-            fn nbeep_tray_quit(&self, _sender: Option<&AnyObject>) {
+            #[method(landchatTrayQuit:)]
+            fn landchat_tray_quit(&self, _sender: Option<&AnyObject>) {
                 if let Some(f) = ON_EVENT.get() {
                     f(TrayEvent::Quit);
                 }
@@ -263,18 +263,18 @@ mod mac {
             menu.addItem(&header);
             menu.addItem(&NSMenuItem::separatorItem(mtm));
             let open = NSMenuItem::new(mtm);
-            open.setAction(Some(sel!(nbeepTrayOpen:)));
+            open.setAction(Some(sel!(landchatTrayOpen:)));
             open.setTarget(Some(&target));
             menu.addItem(&open);
             // 설정(10-09) — ⌘, 표기 = 앱 단축키와 같은 자리(실행은 앱이 받는다 · 메뉴 표기용).
             let settings = NSMenuItem::new(mtm);
-            settings.setAction(Some(sel!(nbeepTraySettings:)));
+            settings.setAction(Some(sel!(landchatTraySettings:)));
             settings.setTarget(Some(&target));
             settings.setKeyEquivalent(&NSString::from_str(","));
             settings.setKeyEquivalentModifierMask(NSEventModifierFlags::NSEventModifierFlagCommand);
             menu.addItem(&settings);
             let quit = NSMenuItem::new(mtm);
-            quit.setAction(Some(sel!(nbeepTrayQuit:)));
+            quit.setAction(Some(sel!(landchatTrayQuit:)));
             quit.setTarget(Some(&target));
             menu.addItem(&quit);
             // mac 관례 — 좌/우클릭 모두 메뉴(분석 표 08-15). 메뉴를 달면 둘 다 연다.

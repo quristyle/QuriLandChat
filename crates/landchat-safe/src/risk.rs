@@ -7,7 +7,7 @@
 //!
 //! `svg`는 이미지가 아니라 **능동 문서** 취급(스크립트·외부 참조 — FR-S-12 미지원).
 
-use nbeep_core::RiskLevel;
+use landchat_core::RiskLevel;
 
 /// 매직바이트로 판정한 형식(승인 화면 표시·불일치 경고 근거).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

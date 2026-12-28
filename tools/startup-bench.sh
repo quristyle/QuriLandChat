@@ -18,10 +18,10 @@ N=${3:-5}
 BUDGET=500
 export NO_AUTOSTART=1 HEADLESS=1 PAINT_TRACE=1
 EXE=""; case "${OSTYPE:-}" in msys* | cygwin*) EXE=".exe" ;; esac
-[ -x "$BINDIR/landchat$EXE" ] || { echo "❌ $BINDIR/landchat 없음 — cargo build --release -p landchat -p nbeep-imgdec"; exit 1; }
+[ -x "$BINDIR/landchat$EXE" ] || { echo "❌ $BINDIR/landchat 없음 — cargo build --release -p landchat -p landchat-imgdec"; exit 1; }
 INST="$OUT/inst"
 
-fresh() { rm -rf "$INST"; mkdir -p "$INST/data"; cp -f "$BINDIR/landchat$EXE" "$BINDIR/nbeep-imgdec$EXE" "$INST/"
+fresh() { rm -rf "$INST"; mkdir -p "$INST/data"; cp -f "$BINDIR/landchat$EXE" "$BINDIR/landchat-imgdec$EXE" "$INST/"
   printf '_schema=1\nprofile.display_name=bench\nchat.window_mode=single\napp.autostart=off\n' > "$INST/data/settings.cfg"; }
 one() { # 로그 → first_paint ms(없으면 빈 줄)
   ( cd "$INST" && SCRIPT="2500:quit" "./landchat$EXE" --window --live 2> "$1" >/dev/null )

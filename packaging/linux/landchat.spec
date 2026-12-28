@@ -54,7 +54,7 @@ command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database -q
 
 %files
 %{_bindir}/landchat
-%{_bindir}/nbeep-imgdec
+%{_bindir}/landchat-imgdec
 %{_datadir}/applications/landchat.desktop
 %{_datadir}/icons/hicolor/*/apps/landchat.png
 %{_datadir}/icons/hicolor/scalable/apps/landchat.svg

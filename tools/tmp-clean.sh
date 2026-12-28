@@ -6,7 +6,7 @@
 #   ./tools/tmp-clean.sh --age 0    # 지금 남아 있는 것 전부(실행 중인 시험이 없을 때만)
 #
 # 대상(접두 = 이 저장소 코드·도구가 만드는 이름만 · 남의 것은 건드리지 않는다):
-#   ① OS 임시 폴더(TMPDIR/TEMP) — 단위 시험이 PID 접미로 만드는 `nbeep-*` `nb-*` `landchat*` `nlt-e2e-*`
+#   ① OS 임시 폴더(TMPDIR/TEMP) — 단위 시험이 PID 접미로 만드는 `landchat-*` `nb-*` `landchat*` `nlt-e2e-*`
 #      (정상 종료면 스스로 지우지만, 패닉·강제 종료가 남긴다) · relaunch `landchat-base.log` · mktemp 빌드 로그 `tmp.*`는 제외
 #   ② `target/perf-*`(perf-scenario 실측 폴더) · `target/tmp` — 저장소 안이지만 git 밖이라 쌓인다
 #   ③ 하네스 스크래치패드 `…/Temp/claude/<이 저장소>/<세션>` — 14일 넘은 세션 폴더만(살아 있는 세션은 그보다 젊다)
@@ -53,7 +53,7 @@ echo "▶ OS 임시 폴더: $TMP_ROOT (age ≥ ${AGE_DAYS}d)"
 if [ -d "$TMP_ROOT" ]; then
   while IFS= read -r -d '' p; do zap "$p"; done < <(
     find "$TMP_ROOT" -maxdepth 1 -mindepth 1 \
-      \( -name 'nbeep-*' -o -name 'nb-*' -o -name 'landchat*' -o -name 'nlt-e2e-*' -o -name 'landchat-base.log' -o -name 'landchat-multi' \) \
+      \( -name 'landchat-*' -o -name 'nb-*' -o -name 'landchat*' -o -name 'nlt-e2e-*' -o -name 'landchat-base.log' -o -name 'landchat-multi' \) \
       "${age_expr[@]}" -print0 2>/dev/null
   )
 fi

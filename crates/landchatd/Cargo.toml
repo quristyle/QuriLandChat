@@ -16,16 +16,16 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
-nbeep-core.workspace = true
-nbeep-net.workspace = true
-nbeep-crypto.workspace = true
-nbeep-relay-proto.workspace = true
+landchat-core.workspace = true
+landchat-net.workspace = true
+landchat-crypto.workspace = true
+landchat-relay-proto.workspace = true
 
 [[bin]]
 name = "landchatd"
 path = "src/main.rs"
 
 [dev-dependencies]
-# 시험 전용 — 클라 어댑터로 e2e(relay_e2e · transport_e2e) + InMemory 버스(`nbeep_net::inmem` = testkit 게이트).
-nbeep-relay.workspace = true
-nbeep-net = { workspace = true, features = ["testkit"] }
+# 시험 전용 — 클라 어댑터로 e2e(relay_e2e · transport_e2e) + InMemory 버스(`landchat_net::inmem` = testkit 게이트).
+landchat-relay.workspace = true
+landchat-net = { workspace = true, features = ["testkit"] }

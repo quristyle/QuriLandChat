@@ -16,7 +16,7 @@
 #  `--assets` · 런처 경로 명시 기동 · 설치본 stdout 로그 파일 · sudo 불가 자리의 pkexec 폴백.)
 #
 # OS별 설치 자리(= 각 포장의 SSOT와 동일해야 한다 — 바뀌면 여기도):
-#   Linux   .deb            /usr/bin/{landchat,nbeep-imgdec}  ← `command -v landchat`로 실제 자리를 찾는다(root → sudo/pkexec 1회)
+#   Linux   .deb            /usr/bin/{landchat,landchat-imgdec}  ← `command -v landchat`로 실제 자리를 찾는다(root → sudo/pkexec 1회)
 #   macOS   brew cask .app  /Applications/LandChat.app/Contents/MacOS/…     (사용자 소유 · sudo 불요 · ad-hoc 재서명)
 #   Windows NSIS(HKCU)      %LOCALAPPDATA%\Programs\LandChat\…exe            (→ tools/install-local.ps1)
 #
@@ -111,14 +111,14 @@ APP_RE='landchat( |$)'
 pkill -f "$APP_RE" 2>/dev/null
 for _ in 1 2 3 4 5 6 7 8 9 10; do pgrep -f "$APP_RE" >/dev/null 2>&1 || break; sleep 0.3; done
 if pgrep -f "$APP_RE" >/dev/null 2>&1; then pkill -9 -f "$APP_RE"; sleep 0.5; fi
-pkill -x nbeep-imgdec 2>/dev/null || true
+pkill -x landchat-imgdec 2>/dev/null || true
 echo "   종료 완료"
 
 # ── ② 빌드 ───────────────────────────────────────────────────────────────
 if [ "$BUILD" = 1 ]; then
-  say "② $PROFILE 빌드 (landchat + nbeep-imgdec)"
+  say "② $PROFILE 빌드 (landchat + landchat-imgdec)"
   LOG=$(mktemp)
-  if ! cargo build "${CARGO_FLAGS[@]}" -p landchat -p nbeep-imgdec > "$LOG" 2>&1; then
+  if ! cargo build "${CARGO_FLAGS[@]}" -p landchat -p landchat-imgdec > "$LOG" 2>&1; then
     echo "   ❌ 빌드 실패 — 마지막 20줄:"; tail -20 "$LOG" | sed 's/^/   /'; rm -f "$LOG"; exit 1
   fi
   tail -1 "$LOG"; rm -f "$LOG"
@@ -126,7 +126,7 @@ else
   say "② 빌드 건너뜀 (--no-build)"
 fi
 SRC="$ROOT/target/$PROFILE"   # 절대 경로 — pkexec 대비
-[ -x "$SRC/landchat" ] && [ -x "$SRC/nbeep-imgdec" ] || { echo "   ❌ 산출물이 없다: $SRC"; exit 1; }
+[ -x "$SRC/landchat" ] && [ -x "$SRC/landchat-imgdec" ] || { echo "   ❌ 산출물이 없다: $SRC"; exit 1; }
 
 # ── ③ 설치 자리 덮어쓰기 ─────────────────────────────────────────────────
 say "③ 설치 자리 덮어쓰기 → $DEST"
@@ -148,7 +148,7 @@ if [ "$DPKG_OWNED" = 1 ]; then
   echo "   dpkg: $(dpkg-query -W -f='${Package} ${Version}' landchat) ✓ ($(basename "$DEB"))"
 else
   # install(1) = 새 inode로 교체(실행 중 텍스트 잠금·"text file busy" 회피) + 권한 755.
-  as_owner "$DEST" install -m 755 "$SRC/landchat" "$SRC/nbeep-imgdec" "$DEST/" || { echo "   ❌ 복사 실패"; exit 1; }
+  as_owner "$DEST" install -m 755 "$SRC/landchat" "$SRC/landchat-imgdec" "$DEST/" || { echo "   ❌ 복사 실패"; exit 1; }
 fi
 # ★ md5 대조는 **재서명 전에**(08-30 mac 실측 — ad-hoc codesign이 바이너리에 서명을 박아
 #   넣어 산출물과 md5가 달라진다 · 서명 뒤 대조는 mac에서 항상 실패).

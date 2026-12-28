@@ -2,8 +2,8 @@
 //!
 //! [`Link`](crate::link::Link)(바이트 관) 위에 핸드셰이크를 얹어 **인증된 상대([`PeerId`])** 와
 //! **논리 메시지**를 주고받는다. 구현:
-//! - `NoiseSession`(실물 · Noise_XX · `nbeep-crypto` M2-1b) — AEAD 암호화.
-//! - `PlainSession`(스텁 · `nbeep-crypto` testkit) — 암호화 없이 통과. 상위 계층을 먼저 검증한다.
+//! - `NoiseSession`(실물 · Noise_XX · `landchat-crypto` M2-1b) — AEAD 암호화.
+//! - `PlainSession`(스텁 · `landchat-crypto` testkit) — 암호화 없이 통과. 상위 계층을 먼저 검증한다.
 //!
 //! **암호화는 이 계층에 있다** — [`Link`](crate::link::Link)는 평문·암호문을 구분하지 않는다.
 //! 전송(TCP·인메모리·릴레이)이 무엇이든 세션 구현은 하나다(ADR-0003).

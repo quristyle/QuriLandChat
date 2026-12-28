@@ -24,12 +24,12 @@ OUT=${1:-$M/s4-out}; mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)
 export NO_AUTOSTART=1
 trap 'LANDCHAT_MULTI="$M" ./tools/autostart-clean.sh -q' EXIT
 EXE=""; case "${OSTYPE:-}" in msys* | cygwin*) EXE=".exe" ;; esac
-[ -x "target/release/landchat$EXE" ] || { echo "❌ target/release/landchat 없음 — cargo build --release -p landchat -p nbeep-imgdec"; exit 1; }
+[ -x "target/release/landchat$EXE" ] || { echo "❌ target/release/landchat 없음 — cargo build --release -p landchat -p landchat-imgdec"; exit 1; }
 PASS="s4pass-aaaa-bbbb"
 
 seed() { # 폴더 · 표시 이름 · 핸들
   rm -rf "$M/$1"; mkdir -p "$M/$1/data"
-  cp -f "target/release/landchat$EXE" "target/release/nbeep-imgdec$EXE" "$M/$1/"; nb_warm "$M/$1/landchat$EXE" "$M/$1/nbeep-imgdec$EXE"
+  cp -f "target/release/landchat$EXE" "target/release/landchat-imgdec$EXE" "$M/$1/"; nb_warm "$M/$1/landchat$EXE" "$M/$1/landchat-imgdec$EXE"
   printf '_schema=1\nprofile.display_name=%s\nuser.enabled=on\nuser.handle=%s\nuser.passphrase=%s\nuser.verified=on\nchat.window_mode=single\napp.autostart=off\nui.language=ko\n' \
     "$2" "$3" "$PASS" > "$M/$1/data/settings.cfg"
 }

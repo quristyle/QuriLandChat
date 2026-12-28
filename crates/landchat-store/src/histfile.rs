@@ -149,7 +149,7 @@ mod tests {
     const K: [u8; 32] = [9u8; 32];
 
     fn tmp(tag: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("nbeep-histfile-{}-{tag}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("landchat-histfile-{}-{tag}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d.join("x.seg")

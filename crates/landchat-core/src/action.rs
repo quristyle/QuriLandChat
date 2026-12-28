@@ -150,7 +150,7 @@ pub enum ActionKind {
     TransferCompleted,
 
     // ── 안전(수신 무해화) ────────────────
-    /// 수신물 격리(`.beepq`).
+    /// 수신물 격리(`.landchatq`).
     FileQuarantined(RiskLevel),
     /// 검사 완료.
     FileInspected(ScanOutcome),

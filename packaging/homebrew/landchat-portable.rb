@@ -5,7 +5,7 @@
 # 이름은 쓰지 않는다. 설치본이 필요하면 cask, PATH에 실행 파일만 놓고 싶으면 이쪽.
 #
 # 버전과 체크섬 자리는 릴리스 워크플로가 실제 산출물 해시로 채운다(render-manifests.sh).
-class BeepPortable < Formula
+class LandchatPortable < Formula
   desc "Zero-config local network messenger (portable binary)"
   homepage "https://github.com/SosomLab/landchat"
   version "@VERSION@"
@@ -36,8 +36,8 @@ class BeepPortable < Formula
     bin.install exe => "landchat"
     # 이미지 격리 디코드(M4-5) — 본체가 형제 경로에서 찾는다. 없으면 아바타 이니셜 폴백
     # 이라 치명적이진 않지만, 있으면 같이 설치한다(구버전 압축물 호환 = 없어도 통과).
-    imgdec = Dir["nbeep-imgdec", "*/nbeep-imgdec"].first
-    bin.install imgdec => "nbeep-imgdec" unless imgdec.nil?
+    imgdec = Dir["landchat-imgdec", "*/landchat-imgdec"].first
+    bin.install imgdec => "landchat-imgdec" unless imgdec.nil?
   end
 
   def caveats

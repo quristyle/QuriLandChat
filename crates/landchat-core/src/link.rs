@@ -1,10 +1,10 @@
 //! `Link` — 신뢰·순서 있는 양방향 바이트 스트림(핵심 추상화).
 //!
 //! **암호화를 모른다** — 그냥 바이트 관이다. [`crate::session::Session`](crate::session)이 이 위에
-//! Noise 핸드셰이크·다중화를 얹고, `nbeep-net`의 전송이 이걸 만든다(TCP·인메모리 …).
+//! Noise 핸드셰이크·다중화를 얹고, `landchat-net`의 전송이 이걸 만든다(TCP·인메모리 …).
 //!
 //! ⚠️ **왜 core에 있나** — Session은 *"Link만 알고 Transport는 모른다"*([docs/09] ADR-0003).
-//! `Link`를 core에 두면 `nbeep-crypto`(Session)가 `nbeep-net`(Transport)에 **의존하지 않아도** 된다.
+//! `Link`를 core에 두면 `landchat-crypto`(Session)가 `landchat-net`(Transport)에 **의존하지 않아도** 된다.
 //! 규칙을 크레이트 경계로 강제하는 것이다.
 
 use crate::identity::PeerId;

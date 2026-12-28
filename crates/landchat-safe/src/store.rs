@@ -1,21 +1,21 @@
-//! **파일시스템 격리 저장소** — `.beepq` 보관·적재·실체화([docs/11 §4~5]).
+//! **파일시스템 격리 저장소** — `.landchatq` 보관·적재·실체화([docs/11 §4~5]).
 //!
 //! 외부 세계(해시·OS 표식)는 **포트 뒤에**(DR-21): [`HashPort`]는 조립 지점이
-//! `nbeep-crypto::sha256`을 꽂고, [`MarkPort`]는 플랫폼 어댑터(MotW·quarantine —
+//! `landchat-crypto::sha256`을 꽂고, [`MarkPort`]는 플랫폼 어댑터(MotW·quarantine —
 //! 다음 슬라이스)를 꽂는다. 이 모듈 자체는 std 파일시스템만 쓴다.
 //!
 //! 실체화 규칙(ADR-0004 §4): 이름 정규화 → **덮어쓰기 금지**(충돌 = 뒤 번호) →
 //! 임시 쓰기 → **SHA-256 재검증** → fsync → 원자적 rename → **표식은 rename 뒤** →
-//! 실행 비트 미부여 → `.beepq`는 보존(재실체화·감사).
+//! 실행 비트 미부여 → `.landchatq`는 보존(재실체화·감사).
 //! 표식 실패는 **실체화를 막지 않되 결과에 명시**한다(조용히 넘어가지 않는다 — §5).
 
-use crate::container::Beepq;
+use crate::container::Landchatq;
 use crate::sanitize::sanitize_filename;
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
-/// SHA-256 포트 — 구현은 조립 지점이 꽂는다(`nbeep-crypto::sha256`).
+/// SHA-256 포트 — 구현은 조립 지점이 꽂는다(`landchat-crypto::sha256`).
 pub trait HashPort {
     /// 데이터 전체의 SHA-256.
     fn sha256(&self, data: &[u8]) -> [u8; 32];
@@ -84,7 +84,7 @@ pub struct Materialized {
     pub mark: Result<MarkOutcome, io::Error>,
 }
 
-/// `.beepq` 보관 디렉터리.
+/// `.landchatq` 보관 디렉터리.
 #[derive(Debug)]
 pub struct QuarantineDir {
     root: PathBuf,
@@ -107,25 +107,25 @@ impl QuarantineDir {
         &self.root
     }
 
-    /// `.beepq` 바이트를 보관한다 — 이름 = `content_sha256` 앞 16헥사(`.beepq`),
+    /// `.landchatq` 바이트를 보관한다 — 이름 = `content_sha256` 앞 16헥사(`.landchatq`),
     /// 임시 쓰기 → fsync → 원자적 rename(부분 파일 잔존 금지).
     ///
     /// # Errors
     /// 쓰기 실패.
-    pub fn save(&self, sha256: &[u8; 32], beepq_bytes: &[u8]) -> io::Result<PathBuf> {
+    pub fn save(&self, sha256: &[u8; 32], landchatq_bytes: &[u8]) -> io::Result<PathBuf> {
         let hex: String = sha256[..8].iter().map(|b| format!("{b:02x}")).collect();
-        let final_path = self.root.join(format!("{hex}.beepq"));
-        let tmp = self.root.join(format!("{hex}.beepq.part"));
+        let final_path = self.root.join(format!("{hex}.landchatq"));
+        let tmp = self.root.join(format!("{hex}.landchatq.part"));
         {
             let mut f = fs::File::create(&tmp)?;
-            f.write_all(beepq_bytes)?;
+            f.write_all(landchatq_bytes)?;
             f.sync_all()?;
         }
         fs::rename(&tmp, &final_path)?;
         Ok(final_path)
     }
 
-    /// 보관 중인 `.beepq` 목록(파일명 정렬).
+    /// 보관 중인 `.landchatq` 목록(파일명 정렬).
     ///
     /// # Errors
     /// 디렉터리 읽기 실패.
@@ -133,28 +133,28 @@ impl QuarantineDir {
         let mut out: Vec<PathBuf> = fs::read_dir(&self.root)?
             .filter_map(Result::ok)
             .map(|e| e.path())
-            .filter(|p| p.extension().is_some_and(|e| e == "beepq"))
+            .filter(|p| p.extension().is_some_and(|e| e == "landchatq"))
             .collect();
         out.sort();
         Ok(out)
     }
 
     /// 실체화 — 재결합·재검증 후 목적 폴더에 안전한 이름으로 내보낸다.
-    /// 성공해도 `.beepq`는 지우지 않는다(보존 기간까지 — 재실체화·감사).
+    /// 성공해도 `.landchatq`는 지우지 않는다(보존 기간까지 — 재실체화·감사).
     ///
     /// # Errors
     /// [`MaterializeError::HashMismatch`] = 격리 유지(호출자가 상태 기계에
     /// `MaterializeFailed`를 넣는다) · 그 외 I/O.
     pub fn materialize(
-        beepq: &Beepq,
+        landchatq: &Landchatq,
         dest_dir: &Path,
         hash: &dyn HashPort,
         mark: &dyn MarkPort,
     ) -> Result<Materialized, MaterializeError> {
         Self::materialize_bytes(
-            beepq.unseal(),
-            beepq.content_sha256,
-            &beepq.meta.orig_name,
+            landchatq.unseal(),
+            landchatq.content_sha256,
+            &landchatq.meta.orig_name,
             dest_dir,
             hash,
             mark,
@@ -166,14 +166,14 @@ impl QuarantineDir {
     /// # Errors
     /// [`Self::materialize`]와 같다.
     pub fn materialize_owned(
-        beepq: Beepq,
+        landchatq: Landchatq,
         dest_dir: &Path,
         hash: &dyn HashPort,
         mark: &dyn MarkPort,
     ) -> Result<Materialized, MaterializeError> {
-        let sha = beepq.content_sha256;
-        let name = beepq.meta.orig_name.clone();
-        Self::materialize_bytes(beepq.unseal_owned(), sha, &name, dest_dir, hash, mark)
+        let sha = landchatq.content_sha256;
+        let name = landchatq.meta.orig_name.clone();
+        Self::materialize_bytes(landchatq.unseal_owned(), sha, &name, dest_dir, hash, mark)
     }
 
     /// ★ 스트리밍 실체화(M4-12 ⑤ · 11-07): 본문을 `write_body`가 임시 파일에 흘려 쓰며 해시를 돌려주면(호출자 크립토 —
@@ -192,7 +192,7 @@ impl QuarantineDir {
         let wanted = sanitize_filename(&String::from_utf8_lossy(orig_name));
         fs::create_dir_all(dest_dir)?;
         let final_path = collision_free(dest_dir, &wanted);
-        let tmp = final_path.with_extension("nbeep-part");
+        let tmp = final_path.with_extension("landchat-part");
         let got = {
             let mut f = fs::File::create(&tmp)?;
             let r = write_body(&mut f);
@@ -247,7 +247,7 @@ impl QuarantineDir {
         let final_path = collision_free(dest_dir, &wanted);
 
         // 3) 임시 쓰기 → fsync → 원자적 rename.
-        let tmp = final_path.with_extension("nbeep-part");
+        let tmp = final_path.with_extension("landchat-part");
         {
             let mut f = fs::File::create(&tmp)?;
             f.write_all(&original)?;
@@ -296,7 +296,7 @@ fn collision_free(dir: &Path, name: &str) -> PathBuf {
 mod tests {
     use super::*;
     use crate::container::Meta;
-    use nbeep_core::{PeerId, RiskLevel, ScanOutcome};
+    use landchat_core::{PeerId, RiskLevel, ScanOutcome};
 
     /// 테스트 해시 — 결정적 32B(진짜 SHA-256 아님 · 포트 계약만 검증).
     struct FakeHash;
@@ -326,7 +326,7 @@ mod tests {
     }
 
     fn tmpdir(tag: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("nbeep-safe-test-{tag}-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("landchat-safe-test-{tag}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         d
@@ -338,11 +338,11 @@ mod tests {
         let q = QuarantineDir::open(&d).unwrap();
         let original = b"hello quarantine".to_vec();
         let sha = FakeHash.sha256(&original);
-        let bytes = Beepq::seal(&original, sha, &meta(b"a.txt"));
+        let bytes = Landchatq::seal(&original, sha, &meta(b"a.txt"));
         let p = q.save(&sha, &bytes).unwrap();
-        assert!(p.file_name().unwrap().to_str().unwrap().ends_with(".beepq"));
+        assert!(p.file_name().unwrap().to_str().unwrap().ends_with(".landchatq"));
         assert_eq!(q.list().unwrap(), vec![p.clone()]);
-        let loaded = Beepq::open(&fs::read(&p).unwrap()).unwrap();
+        let loaded = Landchatq::open(&fs::read(&p).unwrap()).unwrap();
         assert_eq!(loaded.unseal(), original);
         let _ = fs::remove_dir_all(&d);
     }
@@ -354,7 +354,7 @@ mod tests {
         let original = b"the payload".to_vec();
         let sha = FakeHash.sha256(&original);
         let name = "r\u{202E}txt.exe".as_bytes();
-        let bq = Beepq::open(&Beepq::seal(&original, sha, &meta(name))).unwrap();
+        let bq = Landchatq::open(&Landchatq::seal(&original, sha, &meta(name))).unwrap();
         let out = QuarantineDir::materialize(&bq, &dest, &FakeHash, &NoopMark).unwrap();
         // RLO 제거된 안전한 이름으로 실체화.
         assert_eq!(out.path.file_name().unwrap(), "rtxt.exe");
@@ -363,7 +363,7 @@ mod tests {
             matches!(out.mark, Ok(MarkOutcome::Unsupported)),
             "Noop = 미지원 명시"
         );
-        // 부분 파일(.nbeep-part)이 남지 않는다.
+        // 부분 파일(.landchat-part)이 남지 않는다.
         assert!(fs::read_dir(&dest).unwrap().count() == 1);
         let _ = fs::remove_dir_all(&d);
     }
@@ -373,7 +373,7 @@ mod tests {
         let d = tmpdir("mismatch");
         let dest = d.join("downloads");
         let original = b"data".to_vec();
-        let mut bq = Beepq::open(&Beepq::seal(
+        let mut bq = Landchatq::open(&Landchatq::seal(
             &original,
             FakeHash.sha256(&original),
             &meta(b"x.bin"),
@@ -396,7 +396,7 @@ mod tests {
         let dest = d.join("dl");
         let original = b"one".to_vec();
         let sha = FakeHash.sha256(&original);
-        let bq = Beepq::open(&Beepq::seal(&original, sha, &meta(b"same.txt"))).unwrap();
+        let bq = Landchatq::open(&Landchatq::seal(&original, sha, &meta(b"same.txt"))).unwrap();
         let a = QuarantineDir::materialize(&bq, &dest, &FakeHash, &NoopMark).unwrap();
         let b = QuarantineDir::materialize(&bq, &dest, &FakeHash, &NoopMark).unwrap();
         let c = QuarantineDir::materialize(&bq, &dest, &FakeHash, &NoopMark).unwrap();
@@ -414,7 +414,7 @@ mod tests {
         let dest = d.join("dl");
         let original = b"#!/bin/sh\necho hi".to_vec();
         let sha = FakeHash.sha256(&original);
-        let bq = Beepq::open(&Beepq::seal(&original, sha, &meta(b"run.sh"))).unwrap();
+        let bq = Landchatq::open(&Landchatq::seal(&original, sha, &meta(b"run.sh"))).unwrap();
         let out = QuarantineDir::materialize(&bq, &dest, &FakeHash, &NoopMark).unwrap();
         let mode = fs::metadata(&out.path).unwrap().permissions().mode();
         assert_eq!(mode & 0o111, 0, "실행 비트 미부여([docs/11 §5])");

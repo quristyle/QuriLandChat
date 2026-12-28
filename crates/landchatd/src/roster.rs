@@ -3,8 +3,8 @@
 //! `limits.card_max` 초과 = 빈 카드 취급). PeerUp/PeerDown은 Noise가 증명한 공개키(`peer`)를 나른다.
 
 use crate::{ConnId, Shared};
-use nbeep_core::PeerId;
-use nbeep_relay_proto::{Kind, Presence};
+use landchat_core::PeerId;
+use landchat_relay_proto::{Kind, Presence};
 use std::sync::Arc;
 
 /// 공개 목록 항목.

@@ -11,11 +11,11 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 OUT=${1:-target/headless-$(date +%m%d-%H%M%S)}; mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)
 EXE=""; case "${OSTYPE:-}" in msys* | cygwin*) EXE=".exe" ;; esac
 BIN=${2:-target/debug/landchat$EXE}
-[ -x "$BIN" ] || { echo "❌ $BIN 없음 — cargo build -p landchat -p nbeep-imgdec"; exit 1; }
+[ -x "$BIN" ] || { echo "❌ $BIN 없음 — cargo build -p landchat -p landchat-imgdec"; exit 1; }
 export NO_AUTOSTART=1 HEADLESS=1
 INST="$OUT/inst"; mkdir -p "$INST"
 cp -f "$BIN" "$INST/landchat$EXE"
-[ -x "$(dirname "$BIN")/nbeep-imgdec$EXE" ] && cp -f "$(dirname "$BIN")/nbeep-imgdec$EXE" "$INST/"
+[ -x "$(dirname "$BIN")/landchat-imgdec$EXE" ] && cp -f "$(dirname "$BIN")/landchat-imgdec$EXE" "$INST/"
 # ★ 앱에 주는 경로는 네이티브 형식(11-04 Windows 첫 실기: Git Bash의 `/d/...`를 앱이 "경로를 찾을 수 없습니다(os error 3)"로
 #   거부해 capture·dump 둘 다 0건 = HL-1). bash 쪽 판정(-s · head)은 POSIX 경로 그대로.
 OUTN="$OUT"; case "${OSTYPE:-}" in msys* | cygwin*) OUTN=$(cygpath -m "$OUT") ;; esac

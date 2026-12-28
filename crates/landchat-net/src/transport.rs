@@ -1,10 +1,10 @@
 //! 전송 경계 — [`Transport`] 트레이트와 그 주변 타입([docs/09] ADR-0003 §3).
 //!
 //! `Transport`는 **발견하고 [`Link`]를 만들어 주는 것**이다. 상위 계층은 이 경계 위에서만 동작하므로,
-//! LocalDirect(v1)·InMemory(테스트)·Relay(X-2 · `nbeep-relay`의 `RelayTransport`/`LadderTransport`)를 갈아 끼워도 App·Session 코드는 바뀌지 않는다.
+//! LocalDirect(v1)·InMemory(테스트)·Relay(X-2 · `landchat-relay`의 `RelayTransport`/`LadderTransport`)를 갈아 끼워도 App·Session 코드는 바뀌지 않는다.
 
-use nbeep_core::link::Link;
-use nbeep_core::{DisplayName, PeerId};
+use landchat_core::link::Link;
+use landchat_core::{DisplayName, PeerId};
 use std::sync::mpsc::Receiver;
 
 /// 인바운드가 들어온 통로(BL-2 · 11-05) — 필터가 통로별로 다르게 셀 수 있게(accept 폭주 계수는 TCP만).
@@ -51,16 +51,16 @@ pub struct PeerHint {
     pub name: DisplayName,
     /// 상대가 광고한 능력 플래그.
     pub caps: Caps,
-    /// 세션 세대(M1-13 ⓒ · [`nbeep_core::SESSION_GEN`]) — 0 = 구버전 광고 · [`nbeep_core::FOREIGN_GEN`] = 미래 와이어(비호환 표시).
+    /// 세션 세대(M1-13 ⓒ · [`landchat_core::SESSION_GEN`]) — 0 = 구버전 광고 · [`landchat_core::FOREIGN_GEN`] = 미래 와이어(비호환 표시).
     pub gen: u8,
     /// 출처(X-2f · ADR-0003 §9 B) — Local = LAN 광고 · Rendezvous = 서버 명부. **Locator가 아니다**(주소·포트 없음 · 표시·수명 판정 전용).
-    pub origin: nbeep_core::HintOrigin,
+    pub origin: landchat_core::HintOrigin,
     /// 수명 방식(X-2f · §9 D) — PeerTable 만료 규칙 선택(Advertised = TTL · Eventful = Withdrawn으로만).
-    pub liveness: nbeep_core::Liveness,
+    pub liveness: landchat_core::Liveness,
     /// 관측 경로 토큰(불투명 · PeerTable `SourceId`) — LAN = 0 · 랑데부 = 세대별 1+(서버 재접속마다 다른 값).
     pub source: u32,
     /// 공개 카드(랑데부 전용 · 경계에서 정제 완료 · ADR-0003 §9 A) — LAN 광고는 None.
-    pub profile: Option<nbeep_core::PublicCard>,
+    pub profile: Option<landchat_core::PublicCard>,
     /// 기동 인스턴스 난수(R-12 U-P1 · LAN 광고만) — 같은 키인데 이 값이 다른 광고가 번갈아 오면 키 복제 의심.
     /// 0 = 모름(랑데부 명부·미래 와이어) — 판단 근거로 쓰지 않는다.
     pub instance: [u8; 16],
@@ -104,7 +104,7 @@ pub enum AddError {
 }
 
 /// 발견하고 [`Link`]를 만들어 주는 것(ADR-0003 §3). 구현: LocalDirect(v1) · InMemory(테스트) · Relay(X-2 ✅ 11-06 —
-/// `nbeep-relay`의 `RelayTransport` + 셋을 묶는 `LadderTransport` · 사다리 = 로컬 > 수동 > 릴레이 · 핸드셰이크는 전부 호출자).
+/// `landchat-relay`의 `RelayTransport` + 셋을 묶는 `LadderTransport` · 사다리 = 로컬 > 수동 > 릴레이 · 핸드셰이크는 전부 호출자).
 pub trait Transport: Send + Sync {
     /// 발견 이벤트 스트림(등장·이탈). 호출자는 이 수신단을 소유해 폴링한다.
     fn discovery(&self) -> Receiver<DiscoveryEvent>;

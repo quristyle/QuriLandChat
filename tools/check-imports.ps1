@@ -23,7 +23,7 @@
   대조하지 않고 임포트 목록만 출력한다(화이트리스트 갱신용).
 
 .EXAMPLE
-  pwsh tools/check-imports.ps1 target/release/landchat.exe target/release/nbeep-imgdec.exe
+  pwsh tools/check-imports.ps1 target/release/landchat.exe target/release/landchat-imgdec.exe
 #>
 [CmdletBinding()]
 param(

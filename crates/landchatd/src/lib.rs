@@ -37,8 +37,8 @@ mod router;
 mod session;
 mod udp_obs;
 
-use nbeep_core::PeerId;
-use nbeep_relay_proto::{caps, Limits, Rid};
+use landchat_core::PeerId;
+use landchat_relay_proto::{caps, Limits, Rid};
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr, TcpListener, UdpSocket};
 use std::path::PathBuf;
@@ -184,7 +184,7 @@ pub(crate) fn rid_short(rid: &Rid) -> String {
 /// # Errors
 /// 키 로드·바인드 실패 시 `io::Error`.
 pub fn spawn(cfg: &Config) -> std::io::Result<Handle> {
-    let (identity, created) = nbeep_crypto::keyfile::load_or_generate(&cfg.key_path)?;
+    let (identity, created) = landchat_crypto::keyfile::load_or_generate(&cfg.key_path)?;
     let server_peer = identity.peer_id();
     if created {
         eprintln!("[landchatd] 새 서버 신원 생성 — {}", cfg.key_path.display());
@@ -283,7 +283,7 @@ pub fn spawn(cfg: &Config) -> std::io::Result<Handle> {
     })
 }
 
-fn accept_loop(listener: &TcpListener, shared: &Arc<Shared>, id: &Arc<nbeep_crypto::Identity>) {
+fn accept_loop(listener: &TcpListener, shared: &Arc<Shared>, id: &Arc<landchat_crypto::Identity>) {
     while !shared.stop.load(Ordering::SeqCst) {
         match listener.accept() {
             Ok((stream, peer_addr)) => {

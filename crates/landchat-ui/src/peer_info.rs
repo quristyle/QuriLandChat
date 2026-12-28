@@ -110,11 +110,11 @@ impl PeerInfoWidget {
             closed: false,
             // 08-17 사용자 확정 — 대조 완료 = 안전(초록) · 인증 취소 = 되돌림(붉은
             // 벽돌). 흰 글씨. 카드 본문 폰트(Status)에 맞춘다.
-            verify: crate::controls::Button::new(nbeep_core::t(nbeep_core::Msg::CardVerifyBtn))
+            verify: crate::controls::Button::new(landchat_core::t(landchat_core::Msg::CardVerifyBtn))
                 .with_tone(crate::controls::ButtonTone::Safe)
                 .with_font(crate::draw::FontSlot::Status),
             verify_req: false,
-            unverify: crate::controls::Button::new(nbeep_core::t(nbeep_core::Msg::CardUnverifyBtn))
+            unverify: crate::controls::Button::new(landchat_core::t(landchat_core::Msg::CardUnverifyBtn))
                 .with_tone(crate::controls::ButtonTone::Danger)
                 .with_font(crate::draw::FontSlot::Status),
             unverify_req: false,
@@ -259,7 +259,7 @@ impl Widget for PeerInfoWidget {
                 color,
             );
         }
-        use nbeep_core::{t, Msg};
+        use landchat_core::{t, Msg};
         // 큰 이름(굵게 · 중앙) = 표시 이름(프로필名 우선·없으면 발견名 · 08-17
         // — 목록과 같은 규약. 신원은 여전히 아래 키 지문).
         let big = if self.info.profile_name.is_empty() {
@@ -337,9 +337,9 @@ impl Widget for PeerInfoWidget {
         }
         // 신선도(M3-21 ③) — 이 카드 내용이 언제 받은 것인지(08-17 i18n).
         let img = match (self.info.has_image, self.info.received.is_empty()) {
-            (true, false) => nbeep_core::tf(Msg::CardImageCachedAt, &[&self.info.received]),
+            (true, false) => landchat_core::tf(Msg::CardImageCachedAt, &[&self.info.received]),
             (true, true) => t(Msg::CardImageCached).to_string(),
-            (false, false) => nbeep_core::tf(Msg::CardProfileAt, &[&self.info.received]),
+            (false, false) => landchat_core::tf(Msg::CardProfileAt, &[&self.info.received]),
             (false, true) => t(Msg::CardImageNone).to_string(),
         };
         ctx.text(x, y, b, &img, theme.text_dim);

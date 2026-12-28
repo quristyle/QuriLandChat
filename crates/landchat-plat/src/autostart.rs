@@ -744,7 +744,7 @@ mod mac_slot_tests {
     use super::*;
 
     fn tmp(name: &str) -> std::path::PathBuf {
-        let d = std::env::temp_dir().join(format!("nbeep-autostart-{name}-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("landchat-autostart-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         d
     }

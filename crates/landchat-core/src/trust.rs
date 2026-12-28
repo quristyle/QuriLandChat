@@ -62,7 +62,7 @@ impl Record {
     }
 }
 
-/// 신뢰 저장 포트 — 파일 기반 구현은 `nbeep-store`(M2-5)가 이 트레이트로 제공한다.
+/// 신뢰 저장 포트 — 파일 기반 구현은 `landchat-store`(M2-5)가 이 트레이트로 제공한다.
 pub trait TrustStore {
     /// 세션 성립 시 호출 — 처음 보는 키면 핀하고 [`TrustDecision::FirstContact`], 아니면 판정을 돌려준다.
     fn on_session(&mut self, peer: PeerId) -> TrustDecision;
@@ -87,7 +87,7 @@ pub trait TrustStore {
     fn is_blocked(&self, peer: PeerId) -> bool;
 }
 
-/// 영속 스냅샷 단위(M2-5a) — `nbeep-store`가 이 형태로 파일에 나르고 되돌린다.
+/// 영속 스냅샷 단위(M2-5a) — `landchat-store`가 이 형태로 파일에 나르고 되돌린다.
 /// 도메인 로직은 이 타입을 소비하지 않는다(직렬화 경계 전용).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PinRecord {
@@ -113,7 +113,7 @@ pub struct PinRecord {
     pub list_ver: u32,
 }
 
-/// 인메모리 TOFU 저장(순수 로직). 영속은 `nbeep-store`가 이걸 파일로 감싼다(M2-5).
+/// 인메모리 TOFU 저장(순수 로직). 영속은 `landchat-store`가 이걸 파일로 감싼다(M2-5).
 #[derive(Debug, Default)]
 pub struct MemoryTrustStore {
     records: HashMap<PeerId, Record>,

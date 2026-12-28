@@ -1,6 +1,6 @@
 //! **격리함 화면** — 격리물 목록 + **등급별 마찰 승인**([docs/11] §7 · M4-3).
 //!
-//! 이 위젯은 파일시스템을 모른다 — 호스트가 `.beepq`를 읽어 [`QRow`]로 넘기고, 위젯은
+//! 이 위젯은 파일시스템을 모른다 — 호스트가 `.landchatq`를 읽어 [`QRow`]로 넘기고, 위젯은
 //! **사용자 결정**([`QAction`])만 보고한다. 실체화·삭제는 호스트가 수행한다(계층 분리).
 //!
 //! ## 마찰 규칙([docs/11] §7 표 그대로)
@@ -22,9 +22,9 @@ use crate::geom::{Point, Rect};
 use crate::peer_list::badge;
 use crate::theme::{Color, Theme};
 use crate::widget::{Invalidations, Widget};
-use nbeep_core::{t, Msg, RiskLevel, TrustLevel};
+use landchat_core::{t, Msg, RiskLevel, TrustLevel};
 
-/// 목록 한 줄 — 호스트가 `.beepq` 메타에서 채운다.
+/// 목록 한 줄 — 호스트가 `.landchatq` 메타에서 채운다.
 #[derive(Clone, Debug)]
 /// 미리보기 요청(08-16 — 확대 미리보기 진입점 ②): **이미 선택된 행을 다시
 /// 클릭**하면 발화한다(위젯엔 시계가 없어 시간 기반 더블클릭 대신 상태 기반 —
@@ -44,7 +44,7 @@ pub struct QRow {
     pub from: String,
     /// 수신 시각(표시 문자열 — 호스트가 채운다).
     pub when: String,
-    /// `.beepq` 경로(호스트가 행을 되찾는 열쇠).
+    /// `.landchatq` 경로(호스트가 행을 되찾는 열쇠).
     pub path: String,
     /// 이미지 미리보기(M4-5ⓑ — imgdec 격리 디코드 · 호스트가 채운다 · 없으면 없음).
     /// **실체화 전 격리물의 픽셀을 본체가 만들지 않는다** — 디코드는 격리 프로세스 몫.
@@ -54,7 +54,7 @@ pub struct QRow {
     pub ready: bool,
     /// 검사 결과(FR-S-15 · 08-21) — 사실 3종 표기: 검사됨(탐지 없음)/검사됨(탐지)/
     /// 검사 안 됨. **"검사 통과 = 안전"이라 표기하지 않는다**(NFR-S-5).
-    pub scan: nbeep_core::ScanOutcome,
+    pub scan: landchat_core::ScanOutcome,
     /// 아카이브 정책 위반(M4-4 · 08-21 — Zip Slip·폭탄·판정 불가 · 위험색 라벨).
     pub archive_viol: bool,
 }
@@ -125,7 +125,7 @@ pub struct QuarantineWidget {
     back: bool,
     /// 호스트가 넣는 결과 문장(승인·삭제 결과) — 등급 안내보다 우선 표시.
     message: Option<(String, bool)>,
-    /// 이 세션에서 실체화한 경로 — 행에 "실체화됨" 태그. `.beepq`는 보존되므로
+    /// 이 세션에서 실체화한 경로 — 행에 "실체화됨" 태그. `.landchatq`는 보존되므로
     /// 목록이 그대로라 **아무 일도 안 난 것처럼 보이던** 문제를 없앤다.
     done: std::collections::HashSet<String>,
     /// 미리보기 요청(1회성 · 08-16) — 선택된 행 재클릭 = 격리물 확대 미리보기.
@@ -479,7 +479,7 @@ impl Widget for QuarantineWidget {
             if row.mismatch {
                 // 08-17: ⚠(U+26A0)가 앱 글꼴에 없어 두부 박스로 떴다 → 제거하고
                 //   i18n 텍스트만(위험색이 경고를 전달). "!" ASCII로 표식.
-                let m = format!("! {}", nbeep_core::t(nbeep_core::Msg::XferMismatch));
+                let m = format!("! {}", landchat_core::t(landchat_core::Msg::XferMismatch));
                 ctx.text(x, chip.y + (chip.h - sh) / 2, r, &m, theme.danger);
                 x += ctx.text_width(&m) + self.s(10);
             }
@@ -487,20 +487,20 @@ impl Widget for QuarantineWidget {
             // (사실 3종만 · "안전" 단정 금지 — NFR-S-5).
             {
                 let (sl, sc) = match row.scan {
-                    nbeep_core::ScanOutcome::Detected => (
-                        format!("! {}", nbeep_core::t(nbeep_core::Msg::ScanDetected)),
+                    landchat_core::ScanOutcome::Detected => (
+                        format!("! {}", landchat_core::t(landchat_core::Msg::ScanDetected)),
                         theme.danger,
                     ),
-                    nbeep_core::ScanOutcome::Clean => (
-                        nbeep_core::t(nbeep_core::Msg::ScanClean).to_string(),
+                    landchat_core::ScanOutcome::Clean => (
+                        landchat_core::t(landchat_core::Msg::ScanClean).to_string(),
                         theme.text_dim,
                     ),
-                    nbeep_core::ScanOutcome::Unavailable => (
-                        nbeep_core::t(nbeep_core::Msg::ScanNotDone).to_string(),
+                    landchat_core::ScanOutcome::Unavailable => (
+                        landchat_core::t(landchat_core::Msg::ScanNotDone).to_string(),
                         theme.text_dim,
                     ),
-                    nbeep_core::ScanOutcome::TooLarge => (
-                        nbeep_core::t(nbeep_core::Msg::ScanTooLarge).to_string(),
+                    landchat_core::ScanOutcome::TooLarge => (
+                        landchat_core::t(landchat_core::Msg::ScanTooLarge).to_string(),
                         theme.text_dim,
                     ),
                 };
@@ -510,7 +510,7 @@ impl Widget for QuarantineWidget {
             if row.archive_viol {
                 // 아카이브 정책 위반(M4-4) — Zip Slip·폭탄·판정 불가. 해제는 원래
                 // 없지만 승인 전에 알아야 한다(위험색).
-                let a = format!("! {}", nbeep_core::t(nbeep_core::Msg::ArchiveViol));
+                let a = format!("! {}", landchat_core::t(landchat_core::Msg::ArchiveViol));
                 ctx.text(x, chip.y + (chip.h - sh) / 2, r, &a, theme.danger);
             }
             // 출처 — 보낸 사람 · 수신 시각(우측 정렬 · 사용자 요청 08-10).
@@ -583,10 +583,10 @@ mod tests {
             trust: TrustLevel::Unverified,
             from: "상대 (abcd1234)".into(),
             when: "12:34:56".into(),
-            path: format!("/q/{name}.beepq"),
+            path: format!("/q/{name}.landchatq"),
             thumb: None,
             ready: true, // 기존 테스트 기본 = 검증 완료(승인 가능)
-            scan: nbeep_core::ScanOutcome::Unavailable,
+            scan: landchat_core::ScanOutcome::Unavailable,
             archive_viol: false,
         }
     }
@@ -600,7 +600,7 @@ mod tests {
         (w, inv)
     }
 
-    /// 클릭 = 누름+뗌 한 쌍(ctl 컨트롤은 **MouseUp에서 확정** · 10-09 이관 — 종전 nbeep-ctl은 MouseDown).
+    /// 클릭 = 누름+뗌 한 쌍(ctl 컨트롤은 **MouseUp에서 확정** · 10-09 이관 — 종전 landchat-ctl은 MouseDown).
     fn click(x: i32, y: i32) -> [InputEvent; 2] {
         [
             InputEvent::MouseDown {
@@ -640,7 +640,7 @@ mod tests {
         press_approve(&mut w, &mut inv);
         assert_eq!(
             w.take_action(),
-            Some(QAction::Approve("/q/a.txt.beepq".into())),
+            Some(QAction::Approve("/q/a.txt.landchatq".into())),
             "🟢 = 1클릭"
         );
     }
@@ -662,7 +662,7 @@ mod tests {
         press_approve(&mut w, &mut inv);
         assert_eq!(
             w.take_action(),
-            Some(QAction::Approve("/q/big.iso.beepq".into())),
+            Some(QAction::Approve("/q/big.iso.landchatq".into())),
             "검증 후 = 승인 가능"
         );
     }
@@ -676,7 +676,7 @@ mod tests {
         press_approve(&mut w, &mut inv);
         assert_eq!(
             w.take_action(),
-            Some(QAction::Approve("/q/evil.exe.beepq".into())),
+            Some(QAction::Approve("/q/evil.exe.landchatq".into())),
             "두 번째 누름 = 확정"
         );
     }
@@ -718,7 +718,7 @@ mod tests {
         press_approve(&mut w, &mut inv);
         assert_eq!(
             w.take_action(),
-            Some(QAction::Approve("/q/b.txt.beepq".into()))
+            Some(QAction::Approve("/q/b.txt.landchatq".into()))
         );
     }
 
@@ -738,7 +738,7 @@ mod tests {
         );
         assert_eq!(
             w.take_action(),
-            Some(QAction::Reject("/q/a.txt.beepq".into()))
+            Some(QAction::Reject("/q/a.txt.landchatq".into()))
         );
     }
 

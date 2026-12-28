@@ -12,8 +12,8 @@
 //! 데이터그램이 섞여 들어올 수 있어, `recv_from` + 발신원 주소 필터로 거른다.
 
 use crate::arq::{ArqCore, ArqError};
-use nbeep_core::link::{Link, LinkError};
-use nbeep_core::PeerId;
+use landchat_core::link::{Link, LinkError};
+use landchat_core::PeerId;
 use std::net::{SocketAddr, UdpSocket};
 use std::time::{Duration, Instant};
 
@@ -271,7 +271,7 @@ mod tests {
     }
 
     /// 기존 Noise 세션이 **코드 무변경**으로 UdpLink 위에서 도는가 — X-UDP-b 성공 기준.
-    /// (nbeep-crypto를 dev-dep으로 끌 수 없어(순환) 여기서는 mux 프레임 다중 왕복으로 대신하고,
+    /// (landchat-crypto를 dev-dep으로 끌 수 없어(순환) 여기서는 mux 프레임 다중 왕복으로 대신하고,
     /// Noise/mux 통합은 landchatd의 릴레이 e2e 테스트가 UdpLink 펀치 경로와 함께 덮는다.)
     #[test]
     fn many_frames_in_order() {

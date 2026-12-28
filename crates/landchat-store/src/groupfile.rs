@@ -22,9 +22,9 @@
 
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{ChaCha20Poly1305, Nonce};
-use nbeep_core::group::{Group, GroupId, GroupStore};
-use nbeep_core::sgroup::{GroupUid, Roster};
-use nbeep_core::{DisplayName, PeerId};
+use landchat_core::group::{Group, GroupId, GroupStore};
+use landchat_core::sgroup::{GroupUid, Roster};
+use landchat_core::{DisplayName, PeerId};
 use std::io;
 use std::path::PathBuf;
 
@@ -890,7 +890,7 @@ mod tests {
     use super::*;
 
     fn tmp(tag: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("nbeep-groupseg-{}-{tag}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("landchat-groupseg-{}-{tag}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d.join("groups.seg")
@@ -935,7 +935,7 @@ mod tests {
     /// 지운 결과가 **재시작을 살아남는다**(승격이 반쪽만 영속되면 방이 두 개가 된다).
     #[test]
     fn local_promotion_survives_reopen() {
-        use nbeep_core::sgroup::{GroupUid, Roster};
+        use landchat_core::sgroup::{GroupUid, Roster};
         let path = tmp("promote");
         let secret = [7u8; 32];
         {
@@ -1000,7 +1000,7 @@ mod tests {
     /// 공유 그룹(M5-1g) — 재오픈 유지 · roster 수용 규칙 · 상태 전환.
     #[test]
     fn shared_groups_survive_and_enforce_roster_rules() {
-        use nbeep_core::sgroup::{GroupUid, Roster};
+        use landchat_core::sgroup::{GroupUid, Roster};
         let path = tmp("shared");
         let secret = [7u8; 32];
         let uid = GroupUid([9u8; 32]);
@@ -1043,7 +1043,7 @@ mod tests {
     /// 빠진 상대의 메모는 갱신 때 걷히고 · 명부 밖 상대는 거부된다.
     #[test]
     fn member_meta_persists_and_never_downgrades_joined() {
-        use nbeep_core::sgroup::{GroupUid, Roster};
+        use landchat_core::sgroup::{GroupUid, Roster};
         let path = tmp("meta");
         let secret = [3u8; 32];
         let uid = GroupUid([4u8; 32]);
@@ -1115,7 +1115,7 @@ mod tests {
     /// ★ S4(11-04): 메모 hard 표식과 차단한 초대 목록이 재시작을 넘긴다 · 중복 차단 없음 · 해제.
     #[test]
     fn hard_decline_and_blocked_invites_persist() {
-        use nbeep_core::sgroup::{GroupUid, Roster};
+        use landchat_core::sgroup::{GroupUid, Roster};
         let path = tmp("hard");
         let secret = [5u8; 32];
         let uid = GroupUid([6u8; 32]);

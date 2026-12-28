@@ -4,14 +4,14 @@
 //! `e.key` 하나만 돌던 시절 값 키가 여럿인 항목(FontSection = family+size)의
 //! 짝 키가 새던 회귀를 박제한다. 기본값 정책(사용자 확정)도 여기서 고정한다.
 
-use nbeep_ui::settings::{registry, SettingKind, SettingsState};
+use landchat_ui::settings::{registry, SettingKind, SettingsState};
 
 /// 초기화가 도는 것과 같은 (키, 기본값) 전개.
 fn reset_pairs() -> Vec<(&'static str, String)> {
     registry()
         .iter()
         .filter(|e| !matches!(e.kind, SettingKind::Action { .. }))
-        .flat_map(nbeep_ui::settings::Entry::default_values)
+        .flat_map(landchat_ui::settings::Entry::default_values)
         .collect()
 }
 
@@ -32,8 +32,11 @@ fn reset_covers_every_value_key_of_every_entry() {
 #[test]
 fn confirmed_defaults_hold() {
     let d = SettingsState::with_defaults();
-    // M3-2d 사용자 확정(08-15) — 3-OS 공통 기본 꺼짐(mac 차등 아님).
-    assert_eq!(d.get("ui.close_to_tray"), "off");
+    // M3-2d 사용자 재확정(12-28) — 3-OS 공통 기본 켬(X = 트레이로 내려감).
+    assert_eq!(d.get("ui.close_to_tray"), "on");
+    // 일반-시스템 기본(12-28 사용자 확정) — 컨트롤 크기 "작게" · 툴바 아이콘 16x16.
+    assert_eq!(d.get("ui.control_size"), "s");
+    assert_eq!(d.get("ui.toolbar_size"), "16");
     // 시스템 시작 시 자동 실행(08-20 사용자 확정) — 3-OS 공통 **기본 켬**(옵트아웃).
     assert_eq!(d.get("app.autostart"), "on");
     // 프로필 공개 = 기본 비노출(DR-22 옵트인).

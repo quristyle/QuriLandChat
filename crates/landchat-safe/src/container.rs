@@ -1,4 +1,4 @@
-//! `.beepq`(NXBQ) 격리 컨테이너 코덱 — **M4-1 슬라이스 1**([docs/11] ADR-0004 §2).
+//! `.landchatq`(NXBQ) 격리 컨테이너 코덱 — **M4-1 슬라이스 1**([docs/11] ADR-0004 §2).
 //!
 //! ```text
 //! [magic 4B "NXBQ"][format_ver 2B][flags 2B][content_sha256 32B][original_size 8B]
@@ -14,7 +14,7 @@
 //!
 //! ## fail-closed
 //!
-//! 발견 와이어([nbeep-net] `wire.rs`)는 미지 버전을 **무시**하지만, 격리 컨테이너는 정반대다 —
+//! 발견 와이어([landchat-net] `wire.rs`)는 미지 버전을 **무시**하지만, 격리 컨테이너는 정반대다 —
 //! **미지 `format_ver`는 열지 않는다**(ADR-0004 §2 · NFR-S-4). 잘못 해석해 여는 것이 위험하므로
 //! 손상·미지 구조는 전부 [`QuarantineError`]로 수렴한다("모르겠으니 통과"는 없다).
 //!
@@ -24,7 +24,7 @@
 //! 이 모듈은 계산하지 않는다(해시 계산은 상위 포트 — 다음 슬라이스). TLV 파싱도 값의 의미가
 //! 아니라 형태만 검증한다.
 
-use nbeep_core::{PeerId, RiskLevel, ScanOutcome};
+use landchat_core::{PeerId, RiskLevel, ScanOutcome};
 
 /// 컨테이너 매직.
 pub const MAGIC: [u8; 4] = *b"NXBQ";
@@ -35,7 +35,7 @@ pub const MAX_SEAL: usize = 512;
 
 /// ★ NXBQ **v2 — 꼬리 메타**(M4-12 · 11-07 · 사용자 결정 11-06). v1은 sha·size·메타가 머리에 있어 **쓰기 시작 전에**
 /// 해시·검사 결과가 확정돼야 했다(= 원본 전체가 메모리에). v2는 머리를 8B로 줄이고 본문을 받는 대로 쓴 뒤 꼬리에
-/// 둔다. **반드시 NBSE v2 스트림(`nbeep_store::sealed_stream`) 안에만 존재**한다 — 그래서 v1의 "선두 N 분리"(본문만으론
+/// 둔다. **반드시 NBSE v2 스트림(`landchat_store::sealed_stream`) 안에만 존재**한다 — 그래서 v1의 "선두 N 분리"(본문만으론
 /// 로드 불가)는 두지 않는다(AEAD 스트림이 전체를 덮고, 게이트는 v2를 평문으로 쓰지 않는다).
 ///
 /// ```text
@@ -327,9 +327,9 @@ fn u64_field(val: &[u8]) -> Result<u64, QuarantineError> {
     Ok(u64::from_le_bytes(b))
 }
 
-/// 파싱된 `.beepq` 컨테이너 — 봉인 프리픽스와 본문은 **분리 보관**한다.
+/// 파싱된 `.landchatq` 컨테이너 — 봉인 프리픽스와 본문은 **분리 보관**한다.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Beepq {
+pub struct Landchatq {
     /// flags 비트.
     pub flags: u16,
     /// 원본 전체의 SHA-256(**봉인 전 기준** · 불투명 — 이 모듈은 계산하지 않는다).
@@ -344,8 +344,8 @@ pub struct Beepq {
     pub body: Vec<u8>,
 }
 
-impl Beepq {
-    /// 원본 선두를 잘라 `.beepq` 바이트를 만든다(봉인). `content_sha256`는 호출자가 계산해 넘긴다.
+impl Landchatq {
+    /// 원본 선두를 잘라 `.landchatq` 바이트를 만든다(봉인). `content_sha256`는 호출자가 계산해 넘긴다.
     #[must_use]
     pub fn seal(original: &[u8], content_sha256: [u8; 32], meta: &Meta) -> Vec<u8> {
         let n = original.len().min(MAX_SEAL);
@@ -387,14 +387,14 @@ impl Beepq {
         original
     }
 
-    /// `.beepq` 바이트를 파싱한다. 손상·미지 버전은 전부 오류(**fail-closed**).
+    /// `.landchatq` 바이트를 파싱한다. 손상·미지 버전은 전부 오류(**fail-closed**).
     ///
     /// # Errors
     /// [`QuarantineError`] — 매직 불일치·미지 버전·잘림·메타 손상·크기 불일치.
     pub fn open(bytes: &[u8]) -> Result<Self, QuarantineError> {
         let p = Parsed::from(bytes)?;
         let body = bytes[p.body_start..].to_vec();
-        Ok(p.into_beepq(body))
+        Ok(p.into_landchatq(body))
     }
 
     /// ★ M4-12 0단계 — 파일 바이트를 소유권째 받아 머리만 잘라내고 **본문은 그 버퍼 그대로**(복사 없음 · memmove 1회).
@@ -404,7 +404,7 @@ impl Beepq {
     pub fn open_owned(mut bytes: Vec<u8>) -> Result<Self, QuarantineError> {
         let p = Parsed::from(&bytes)?;
         bytes.drain(..p.body_start);
-        Ok(p.into_beepq(bytes))
+        Ok(p.into_landchatq(bytes))
     }
 
     /// 봉인 프리픽스와 본문을 다시 붙여 **원본 바이트를 복원**한다.
@@ -485,8 +485,8 @@ impl Parsed {
         })
     }
 
-    fn into_beepq(self, body: Vec<u8>) -> Beepq {
-        Beepq {
+    fn into_landchatq(self, body: Vec<u8>) -> Landchatq {
+        Landchatq {
             flags: self.flags,
             content_sha256: self.content_sha256,
             original_size: self.original_size,
@@ -526,9 +526,9 @@ mod tests {
     fn seal_open_roundtrip_reconstructs_original() {
         let original: Vec<u8> = (0..2000u32).map(|i| (i % 251) as u8).collect();
         let sha = [0xABu8; 32];
-        let bytes = Beepq::seal(&original, sha, &sample_meta());
+        let bytes = Landchatq::seal(&original, sha, &sample_meta());
 
-        let q = Beepq::open(&bytes).unwrap();
+        let q = Landchatq::open(&bytes).unwrap();
         assert_eq!(q.content_sha256, sha);
         assert_eq!(q.original_size, 2000);
         assert_eq!(q.meta, sample_meta());
@@ -539,8 +539,8 @@ mod tests {
     fn prefix_is_cut_from_body_so_body_alone_cannot_load() {
         // 원본 선두 512B는 본문에 없다 — 헤더가 사라져 로더가 해석 불가(봉인의 목적).
         let original: Vec<u8> = (0..1500u32).map(|i| (i % 251) as u8).collect();
-        let bytes = Beepq::seal(&original, [0; 32], &sample_meta());
-        let q = Beepq::open(&bytes).unwrap();
+        let bytes = Landchatq::seal(&original, [0; 32], &sample_meta());
+        let q = Landchatq::open(&bytes).unwrap();
         assert_eq!(q.sealed_prefix.len(), MAX_SEAL);
         assert_eq!(q.body.len(), 1500 - MAX_SEAL);
         assert_eq!(&q.sealed_prefix[..], &original[..MAX_SEAL]);
@@ -550,8 +550,8 @@ mod tests {
     #[test]
     fn small_file_seals_entirely_into_prefix() {
         let original = b"tiny".to_vec();
-        let bytes = Beepq::seal(&original, [0; 32], &sample_meta());
-        let q = Beepq::open(&bytes).unwrap();
+        let bytes = Landchatq::seal(&original, [0; 32], &sample_meta());
+        let q = Landchatq::open(&bytes).unwrap();
         assert_eq!(q.sealed_prefix, original);
         assert!(q.body.is_empty(), "N=min(512,4)=4 — 전부 프리픽스로");
         assert_eq!(q.unseal(), original);
@@ -559,8 +559,8 @@ mod tests {
 
     #[test]
     fn empty_original_is_valid() {
-        let bytes = Beepq::seal(&[], [0; 32], &sample_meta());
-        let q = Beepq::open(&bytes).unwrap();
+        let bytes = Landchatq::seal(&[], [0; 32], &sample_meta());
+        let q = Landchatq::open(&bytes).unwrap();
         assert_eq!(q.original_size, 0);
         assert!(q.sealed_prefix.is_empty() && q.body.is_empty());
         assert_eq!(q.unseal(), Vec::<u8>::new());
@@ -568,28 +568,28 @@ mod tests {
 
     #[test]
     fn bad_magic_is_rejected() {
-        let mut bytes = Beepq::seal(b"x", [0; 32], &sample_meta());
+        let mut bytes = Landchatq::seal(b"x", [0; 32], &sample_meta());
         bytes[0] = b'X';
-        assert_eq!(Beepq::open(&bytes), Err(QuarantineError::BadMagic));
+        assert_eq!(Landchatq::open(&bytes), Err(QuarantineError::BadMagic));
     }
 
     #[test]
     fn unknown_version_is_not_opened() {
         // 발견 와이어는 미지 버전을 무시하지만, 격리는 fail-closed로 거부한다.
-        let mut bytes = Beepq::seal(b"x", [0; 32], &sample_meta());
+        let mut bytes = Landchatq::seal(b"x", [0; 32], &sample_meta());
         bytes[4] = 99;
         assert_eq!(
-            Beepq::open(&bytes),
+            Landchatq::open(&bytes),
             Err(QuarantineError::UnknownVersion(99))
         );
     }
 
     #[test]
     fn truncated_is_rejected() {
-        let bytes = Beepq::seal(b"hello world", [0; 32], &sample_meta());
+        let bytes = Landchatq::seal(b"hello world", [0; 32], &sample_meta());
         for cut in [0, HEADER - 1, HEADER + 2] {
             assert_eq!(
-                Beepq::open(&bytes[..cut]).err(),
+                Landchatq::open(&bytes[..cut]).err(),
                 Some(QuarantineError::Truncated),
                 "cut={cut}"
             );
@@ -598,15 +598,15 @@ mod tests {
 
     #[test]
     fn corrupt_size_field_is_caught() {
-        let mut bytes = Beepq::seal(b"hello", [0; 32], &sample_meta());
+        let mut bytes = Landchatq::seal(b"hello", [0; 32], &sample_meta());
         bytes[40] ^= 0xFF; // original_size 훼손
-        assert_eq!(Beepq::open(&bytes), Err(QuarantineError::SizeMismatch));
+        assert_eq!(Landchatq::open(&bytes), Err(QuarantineError::SizeMismatch));
     }
 
     #[test]
     fn unknown_meta_tag_is_skipped_forward_compat() {
         // v1.x가 메타에 태그 200을 추가해도 v1 파서는 죽지 않고 건너뛴다.
-        let mut bytes = Beepq::seal(b"data", [0; 32], &sample_meta());
+        let mut bytes = Landchatq::seal(b"data", [0; 32], &sample_meta());
         // meta_len 위치: HEADER + n(=4). 태그 하나(9바이트: tag1+len4+val4)를 메타에 주입.
         let meta_len_at = HEADER + 4;
         let old = u32::from_le_bytes(bytes[meta_len_at..meta_len_at + 4].try_into().unwrap());
@@ -622,7 +622,7 @@ mod tests {
         bytes[meta_len_at..meta_len_at + 4]
             .copy_from_slice(&(old + extra.len() as u32).to_le_bytes());
 
-        let q = Beepq::open(&bytes).unwrap();
+        let q = Landchatq::open(&bytes).unwrap();
         assert_eq!(q.meta, sample_meta(), "미지 태그는 무시, 나머지는 온전");
     }
 
@@ -632,7 +632,7 @@ mod tests {
         let h = head_v2(FLAG_SEALED);
         assert_eq!(parse_head_v2(&h), Ok(FLAG_SEALED));
         assert_eq!(parse_head_v2(&h[..5]), Err(QuarantineError::Truncated));
-        let v1 = Beepq::seal(b"abc", [1u8; 32], &sample_meta());
+        let v1 = Landchatq::seal(b"abc", [1u8; 32], &sample_meta());
         assert_eq!(parse_head_v2(&v1), Err(QuarantineError::UnknownVersion(1)));
         let tail = TailV2 {
             content_sha256: [7u8; 32],
@@ -676,8 +676,8 @@ mod tests {
                 let mut m = sample_meta();
                 m.risk = risk;
                 m.scan = scan;
-                let bytes = Beepq::seal(b"z", [0; 32], &m);
-                let q = Beepq::open(&bytes).unwrap();
+                let bytes = Landchatq::seal(b"z", [0; 32], &m);
+                let q = Landchatq::open(&bytes).unwrap();
                 assert_eq!((q.meta.risk, q.meta.scan), (risk, scan));
             }
         }
@@ -688,8 +688,8 @@ mod tests {
         // RLO(U+202E)·비UTF8스러운 원본 이름을 정규화 없이 보존해야 사후 감사가 된다.
         let mut m = sample_meta();
         m.orig_name = vec![0xE2, 0x80, 0xAE, b'g', b'p', b'j', b'.', b'e', b'x', b'e'];
-        let bytes = Beepq::seal(b"z", [0; 32], &m);
-        let q = Beepq::open(&bytes).unwrap();
+        let bytes = Landchatq::seal(b"z", [0; 32], &m);
+        let q = Landchatq::open(&bytes).unwrap();
         assert_eq!(q.meta.orig_name, m.orig_name);
     }
 
@@ -704,21 +704,21 @@ mod tests {
             declared_mime: String::new(),
             detected_kind: "unknown".into(),
             risk: RiskLevel::Data,
-            sender: nbeep_core::PeerId::from_bytes([1u8; 32]),
+            sender: landchat_core::PeerId::from_bytes([1u8; 32]),
             received_at: 1,
             expires_at: 2,
             scan: ScanOutcome::Unavailable,
             xfer: String::new(),
         };
-        let a = Beepq::seal(&original, sha, &meta);
-        let b = Beepq::seal_owned(original.clone(), sha, &meta);
+        let a = Landchatq::seal(&original, sha, &meta);
+        let b = Landchatq::seal_owned(original.clone(), sha, &meta);
         assert_eq!(a, b);
-        let oa = Beepq::open(&a).unwrap();
-        let ob = Beepq::open_owned(b).unwrap();
+        let oa = Landchatq::open(&a).unwrap();
+        let ob = Landchatq::open_owned(b).unwrap();
         assert_eq!(oa.body, ob.body);
         assert_eq!(oa.sealed_prefix, ob.sealed_prefix);
         assert_eq!(oa.unseal(), original);
         assert_eq!(ob.unseal_owned(), original);
-        assert!(Beepq::open_owned(vec![0u8; 10]).is_err());
+        assert!(Landchatq::open_owned(vec![0u8; 10]).is_err());
     }
 }

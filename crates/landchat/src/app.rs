@@ -1,7 +1,7 @@
 //! **GUI 앱 셸** — 창 생성·이벤트 루프·위젯 배선(구 `main.rs`의 `app_window` 모듈).
 //!
-//! 조립 지점의 창 계층. 도메인은 `nbeep-core`, 렌더는 `nbeep-ui`가 갖고 여기는
-//! **winit ↔ 위젯 번역 + 창 생명주기**만 맡는다. 창 코드의 `nbeep-plat` 이관은 M3-2.
+//! 조립 지점의 창 계층. 도메인은 `landchat-core`, 렌더는 `landchat-ui`가 갖고 여기는
+//! **winit ↔ 위젯 번역 + 창 생명주기**만 맡는다. 창 코드의 `landchat-plat` 이관은 M3-2.
 
 use std::collections::{HashMap, VecDeque};
 use std::num::NonZeroU32;
@@ -14,7 +14,7 @@ use winit::keyboard::{Key as WKey, NamedKey};
 use winit::window::{Window, WindowId};
 
 /// Wayland 정식 활성화(08-29) — winit 창의 raw 핸들(wl_display·wl_surface)로
-/// `nbeep_plat::wlactivate::activate`. X11·핸들 부재 = false.
+/// `landchat_plat::wlactivate::activate`. X11·핸들 부재 = false.
 #[cfg(target_os = "linux")]
 fn wayland_activate(w: &Window, token: &str) -> bool {
     use winit::raw_window_handle::{
@@ -27,7 +27,7 @@ fn wayland_activate(w: &Window, token: &str) -> bool {
         (RawDisplayHandle::Wayland(d), RawWindowHandle::Wayland(s)) => {
             // SAFETY: 살아 있는 winit 창의 핸들 · 메인(이벤트 루프) 스레드에서 호출.
             unsafe {
-                nbeep_plat::wlactivate::activate(d.display.as_ptr(), s.surface.as_ptr(), token)
+                landchat_plat::wlactivate::activate(d.display.as_ptr(), s.surface.as_ptr(), token)
             }
         }
         _ => false,
@@ -42,7 +42,7 @@ fn linux_clipboard_init(w: &Window) {
     if let Ok(d) = w.display_handle() {
         if let RawDisplayHandle::Wayland(d) = d.as_raw() {
             // SAFETY: winit이 연 살아 있는 wl_display — 이벤트 루프(앱) 수명과 같다.
-            unsafe { nbeep_plat::linuxclip::init_wayland(d.display.as_ptr()) }
+            unsafe { landchat_plat::linuxclip::init_wayland(d.display.as_ptr()) }
         }
     }
 }
@@ -75,7 +75,7 @@ fn base_attrs() -> winit::window::WindowAttributes {
 /// [`devlog_push`]로 넘긴다. 사용: `dlog!(self, DL::Conn, DV::Decide, "start_connect", |r| r.arg(..).rule(..).ok(..))`.
 macro_rules! dlog {
     ($self:ident, $layer:expr, $level:expr, $func:expr, |$r:ident| $body:expr) => {
-        if nbeep_core::devlog::wants($layer, $level) {
+        if landchat_core::devlog::wants($layer, $level) {
             let $r = DRec::new($layer, $level, $func);
             let __rec: DRec = $body;
             devlog_push(
@@ -142,7 +142,7 @@ fn version_at_least(v: &str, min: (u64, u64, u64)) -> bool {
 }
 
 /// 구버전 수신자용 답장 평문(11-04) — 인용 한 줄(`┃ 이름: 발췌`) + 본문. 클릭 점프만 없고 내용은 전부 닿는다.
-fn reply_fallback_text(label: Option<&str>, reply: &nbeep_core::ReplyRef, text: &str) -> String {
+fn reply_fallback_text(label: Option<&str>, reply: &landchat_core::ReplyRef, text: &str) -> String {
     match label {
         Some(n) if !n.is_empty() => format!("┃ {n}: {}\n{text}", reply.quote),
         _ => format!("┃ {}\n{text}", reply.quote),
@@ -246,7 +246,7 @@ fn manage_profile_image_in(dir: &std::path::Path, path: &str) -> String {
     let Ok(bytes) = std::fs::read(p) else {
         return path.to_string();
     };
-    let h = nbeep_crypto::sha256(&bytes);
+    let h = landchat_crypto::sha256(&bytes);
     let tag: String = h[..4].iter().map(|b| format!("{b:02x}")).collect();
     let orig = p
         .file_name()
@@ -333,9 +333,9 @@ const HISTORY_QUIET_MS: u64 = 300;
 /// 기록 저장 디바운스 상한: 연타가 계속돼도 처음 더티 뒤 이만큼이면 쓴다(DR-27 `max_delay`와 같은 뜻).
 const HISTORY_MAX_DELAY_MS: u64 = 1500;
 
-use nbeep_core::devlog::{Layer as DL, Level as DV, Rec as DRec};
-use nbeep_core::PeerId;
-use nbeep_ui::{
+use landchat_core::devlog::{Layer as DL, Level as DV, Rec as DRec};
+use landchat_core::PeerId;
+use landchat_ui::{
     AboutInfo, AboutWidget, ChatLine, ChatViewWidget, ComboItem, Control as _, DrawCtx, InputEvent,
     Invalidations, Key, LinkState, MenuBar, MenuDef, MenuEntry, PeerListWidget, PeerRow, RasterCtx,
     Rect, SettingsState, SettingsWidget, Theme, ToolIcon, ToolItem, Toolbar, Widget,
@@ -346,7 +346,7 @@ use nbeep_ui::{
 /// 메뉴바 구성(i18n 현재 언어 기준) — 초기화·언어 전환·내 상태 전환 시 재호출.
 /// `offline` = 현재 내 상태(10-19) — 하위 메뉴에서 현재 값은 강조(Emph), 다른 값은 일반 항목.
 fn build_menus(offline: bool) -> Vec<MenuDef> {
-    use nbeep_core::{t, Msg};
+    use landchat_core::{t, Msg};
     let presence = |id: &'static str, label: &str, cur: bool| {
         if cur {
             MenuEntry::Emph(ComboItem::new(id, format!("● {label}")))
@@ -392,7 +392,7 @@ enum NotifyTarget {
     /// 1:1 대화(파일 오퍼 포함 — 승인 흐름도 그 대화 문맥이다).
     Peer(PeerId),
     /// 그룹 방.
-    Group(nbeep_core::group::GroupId),
+    Group(landchat_core::group::GroupId),
 }
 
 /// 창 모드(DR-26). 설정 연동(`chat.window_mode`)은 M3-11.
@@ -405,8 +405,8 @@ pub(crate) enum WindowMode {
 }
 
 /// 열린 대화의 실물 세션 스택 — Noise(암호화) 위 TOFU(신뢰) 위 다중화.
-type LiveSession = nbeep_core::MuxSession<
-    nbeep_core::TrustedSession<nbeep_crypto::NoiseSession<Box<dyn nbeep_core::Link>>>,
+type LiveSession = landchat_core::MuxSession<
+    landchat_core::TrustedSession<landchat_crypto::NoiseSession<Box<dyn landchat_core::Link>>>,
 >;
 
 /// GUI 이벤트 루프를 깨우는 커스텀 이벤트(M2-7 비동기 수신 펌프) — 세션 액터 스레드가
@@ -416,7 +416,7 @@ enum AppEvent {
     /// 상대가 보낸 대화 한 줄(복호·검증·무해화 완료).
     Recv {
         peer: PeerId,
-        text: nbeep_core::SafeText,
+        text: landchat_core::SafeText,
         seq: u64,
         sender: PeerId,
         /// 발신자 요청 등급(④ · docs/24 — 0 일반 · 1 알림 · 2 긴급). 강도 판정은
@@ -425,7 +425,7 @@ enum AppEvent {
         /// 공지(브로드캐스트) 팬아웃 표식(08-21) — "받지 않기" 설정의 판정 근거.
         broadcast: bool,
         /// ★ 답장 참조(11-02 · kind 2) — 원본 열쇠 + 발췌.
-        reply: Option<nbeep_core::ReplyRef>,
+        reply: Option<landchat_core::ReplyRef>,
     },
     /// 클립보드 이미지 준비 완료(③ 08-20) — 워커가 읽기+PNG 인코딩을 마쳤다.
     /// `png = None` = 클립보드에 이미지 없음/변환 실패(상태바 고지).
@@ -458,7 +458,7 @@ enum AppEvent {
     /// 그 사이 설정이 바뀌었다 · 틱이 새 목표로 다시 시도한다).
     ServerAttach {
         gen: u64,
-        outcome: Result<Box<nbeep_relay::Attached>, ServerAttachFail>,
+        outcome: Result<Box<landchat_relay::Attached>, ServerAttachFail>,
     },
     /// L1 링크 변화(M1-2 · **디바운스 후**) — Wi-Fi 전환·케이블·절전 복귀.
     /// 전송에 재발견을 시키고 상태바에 알린다(변화 자체는 OS 구독 스레드가 관측).
@@ -492,7 +492,7 @@ enum AppEvent {
     /// 파일 수신 제안 도착 — 사용자가 수락/거절할 때까지 데이터는 오지 않는다(FR-X-3).
     XferOffer {
         peer: PeerId,
-        id: nbeep_core::XferId,
+        id: landchat_core::XferId,
         name: String,
         size: u64,
         /// 선언 전체 SHA-256(M4-10) — `.part` 재개 후보 판정의 앵커.
@@ -511,7 +511,7 @@ enum AppEvent {
     /// 앱은 이때만 라인 Paused·큐 이동·다음 파일 펌프를 수행한다(수락 경합 제거).
     XferPaused {
         peer: PeerId,
-        id: nbeep_core::XferId,
+        id: landchat_core::XferId,
         name: String,
         size: u64,
         done: u64,
@@ -519,7 +519,7 @@ enum AppEvent {
     /// 정지 보관분 재개(M4-2e ⓐ) — 액터가 보관 슬롯에서 활성으로 되돌렸다.
     XferResumed {
         peer: PeerId,
-        id: nbeep_core::XferId,
+        id: landchat_core::XferId,
         name: String,
         size: u64,
         done: u64,
@@ -539,12 +539,12 @@ enum AppEvent {
         /// 평균 수신 속도(B/s · 08-16 — 첫 청크~Done 기준).
         avg_bps: u64,
         name: String,
-        risk: nbeep_core::RiskLevel,
+        risk: landchat_core::RiskLevel,
         mismatch: bool,
-        /// `.beepq` 경로 — 이미지면 썸네일(imgdec 격리 디코드 · M4-5ⓑ) 시도용.
+        /// `.landchatq` 경로 — 이미지면 썸네일(imgdec 격리 디코드 · M4-5ⓑ) 시도용.
         qpath: String,
         /// 검사 결과(FR-S-15 · 08-21) — `Detected`면 수신 즉시 상태바 경고.
-        scan: nbeep_core::ScanOutcome,
+        scan: landchat_core::ScanOutcome,
     },
     /// 전송 실패·거절 — 사유 문장(표시 전용).
     /// `name`이 비면 **배치 전체 실패**(종전 동작 — 거절·와이어 오류). `name`이
@@ -581,7 +581,7 @@ enum AppEvent {
         /// 평균 송신 속도(B/s · 08-16 — 청크 첫 발신~Done 송신 기준).
         avg_bps: u64,
         /// 세션 계측기의 **관측 최고**(B/s · 08-16) — Auto 설정 행 하단 표시용.
-        /// 평균은 대기가 섞여 링크 능력을 과소 평가한다([`nbeep_core::RateMeter`] 문서).
+        /// 평균은 대기가 섞여 링크 능력을 과소 평가한다([`landchat_core::RateMeter`] 문서).
         peak_bps: u64,
         /// 어느 파일인가(M4-2e — 파일 단위 즉시 종료 처리).
         name: String,
@@ -599,7 +599,7 @@ enum AppEvent {
     ChatAck {
         peer: PeerId,
         target_seq: u64,
-        kind: nbeep_core::AckKind,
+        kind: landchat_core::AckKind,
     },
     /// 세션 내 형제 증명 도착(ADR-0015 S1-e) — 대조는 메인(재료·바인딩이 거기 있다).
     UserProof { peer: PeerId, proof: [u8; 32] },
@@ -613,53 +613,53 @@ enum AppEvent {
         peer: PeerId,
         to: PeerId,
         to_name: String,
-        text: nbeep_core::SafeText,
+        text: landchat_core::SafeText,
         seq: u64,
         importance: u8,
         /// 답장 참조(11-02) — 형제가 보낸 답장도 인용 블록을 그린다.
-        reply: Option<nbeep_core::ReplyRef>,
+        reply: Option<landchat_core::ReplyRef>,
     },
     /// 형제의 따라잡기 디제스트(ADR-0015 S4 · 태그 5) — 대조·청구는 메인(기록이 거기 있다).
     SyncDigest {
         peer: PeerId,
-        digest: Box<nbeep_core::SyncDigest>,
+        digest: Box<landchat_core::SyncDigest>,
     },
     /// 형제의 따라잡기 청구(태그 6) — 응답 구성·예산은 메인.
     SyncPull {
         peer: PeerId,
-        pull: nbeep_core::SyncPull,
+        pull: landchat_core::SyncPull,
     },
     /// 형제의 따라잡기 응답(태그 7) — dedup·저장·뷰 갱신은 메인.
     SyncLines {
         peer: PeerId,
-        lines: Box<nbeep_core::SyncLines>,
+        lines: Box<landchat_core::SyncLines>,
     },
     /// 형제의 따라잡기 답장 참조(태그 21 · REPLY-1 ② · 11-04) — 줄은 먼저 왔고 참조만 덧붙인다.
     SyncReplies {
         peer: PeerId,
-        replies: Box<nbeep_core::SyncReplies>,
+        replies: Box<landchat_core::SyncReplies>,
     },
     /// 형제의 읽음 동기(태그 20) — 안읽음 걷기는 메인.
     SyncRead {
         peer: PeerId,
-        read: nbeep_core::SyncRead,
+        read: landchat_core::SyncRead,
     },
     /// 서명 기기 목록 도착(ADR-0015 S2-e · 태그 4) — 서명·소속 검증은 메인.
     UserHello {
         peer: PeerId,
-        hello: Box<nbeep_core::UserHello>,
+        hello: Box<landchat_core::UserHello>,
     },
     /// 후계 증명서 도착(ADR-0015 §3-5 · 태그 8) — 두 서명·소속·버전 검증은 메인.
     Succession {
         peer: PeerId,
-        doc: Box<nbeep_core::Succession>,
+        doc: Box<landchat_core::Succession>,
     },
     /// 수동 주소 연결 실패(DR-19 · M2-8 잔여 — 워커에서 돌아온다. 성공은 `Outbound`).
     AddFailed { addr: String, why: String },
     /// 공유 그룹 프레임 도착(M5-1g · ADR-0012) — 검증·적용은 메인(명부 단일 지점).
     SGroup {
         peer: PeerId,
-        msg: nbeep_core::SGroupMsg,
+        msg: landchat_core::SGroupMsg,
     },
     /// 상대가 내 프로필을 요청(M3-17) — 응답 구성은 메인 스레드가 한다(공개 정책
     /// 판단 단일 지점 — TOFU와 같은 문법).
@@ -693,7 +693,7 @@ enum AppEvent {
         image: Option<(u32, u32, Vec<u8>)>,
     },
     /// 트레이 사용자 행동(M3-2a — 트레이 스레드 → 메인. 좌클릭/메뉴 열기·종료).
-    Tray(nbeep_plat::tray::TrayEvent),
+    Tray(landchat_plat::tray::TrayEvent),
     /// 시스템 테마 변경(Linux 포털 신호 — `ui.theme = system`).
     SystemTheme(Option<bool>),
     /// 프로필 사진 **와이어 축소본** 생성 완료(워커 → 메인 · 08-16). 바이트가
@@ -814,10 +814,10 @@ enum DecodeTarget {
     /// 스레드·뷰 · 그룹 = gid 스레드·뷰). 뷰가 그새 닫혔으면 스레드에만 붙고 다음 닫힘 때 다시 해제된다.
     XferThumbAt {
         peer: Option<PeerId>,
-        gid: Option<nbeep_core::group::GroupId>,
+        gid: Option<landchat_core::group::GroupId>,
         qpath: String,
     },
-    /// 격리함 행 썸네일(64 · 사각) — `.beepq` 경로 키의 캐시(`qthumbs`)로.
+    /// 격리함 행 썸네일(64 · 사각) — `.landchatq` 경로 키의 캐시(`qthumbs`)로.
     QThumb(String),
     /// 프로필 "최근 이미지" 캐러셀 썸네일(64 · 원형 · 08-14) — 경로 키로 프로필
     /// 화면에 꽂는다(창이 닫혔으면 버린다 — 다음 열림에 재디코드).
@@ -844,7 +844,7 @@ enum SessionCmd {
     Chat(Vec<u8>),
     /// 파일 오퍼 발신(원본은 액터가 들고 있다가 상대 수락 시 청크 전송).
     OfferFile {
-        id: nbeep_core::XferId,
+        id: landchat_core::XferId,
         name: String,
         sha: [u8; 32],
         /// 원본 경로(08-18 발신 스트리밍 — 바이트를 들고 다니지 않는다).
@@ -853,7 +853,7 @@ enum SessionCmd {
     },
     /// 수신 제안 수락/거절(사용자 결정 — 자동 경로 없음).
     AcceptXfer {
-        id: nbeep_core::XferId,
+        id: landchat_core::XferId,
         /// 수신측 상한(B/s · 0 = 무제한) — Accept에 실어 발신측이 협상한다.
         rate_cap: u64,
         /// **이어받기**(M4-10 · M4-12 ④ — 다시 연 `.part` 스풀 + 프리픽스 길이·해시). Some = 조립기에 그 싱크를
@@ -863,15 +863,15 @@ enum SessionCmd {
     /// 수신 파일 상한 변경(08-18 — `xfer.recv_max_mb` hot-swap · u64::MAX = 무제한).
     SetRecvMax(u64),
     /// 발신 취소(타임아웃·사용자) — 상대에게 Cancel 통지.
-    CancelXfer(nbeep_core::XferId),
+    CancelXfer(landchat_core::XferId),
     /// 활성 발신 일시정지(M4-2d P2) — 세션 유지한 채 청크 펌프만 멈춘다(와이어
     /// 무변경 · 수신측은 다음 청크를 기다린다). 재개까지 이 전송은 진척 없다.
-    PauseXfer(nbeep_core::XferId),
+    PauseXfer(landchat_core::XferId),
     /// 활성 발신 재개(M4-2d P2) — 멈춘 펌프를 다시 돌린다.
-    ResumeXfer(nbeep_core::XferId),
+    ResumeXfer(landchat_core::XferId),
     RejectXfer {
-        id: nbeep_core::XferId,
-        why: nbeep_core::RejectWhy,
+        id: landchat_core::XferId,
+        why: landchat_core::RejectWhy,
     },
     /// Control 스트림으로 보낼 인코딩된 프레임들(프로필 요청/응답 — M3-17).
     /// 내용 구성은 메인 스레드 몫(공개 정책 판단 단일 지점) — 액터는 나르기만 한다.
@@ -897,7 +897,7 @@ const CLONE_WINDOW_MS: u32 = 10_000;
 const CLONE_PEER_HITS: u8 = 3;
 
 /// 합성 썸네일 한 장(INS-4) — 64×64 RGBA · 순번으로 색을 달리한 불투명 그라디언트.
-fn demo_thumb(i: usize) -> std::rc::Rc<nbeep_ui::IconImage> {
+fn demo_thumb(i: usize) -> std::rc::Rc<landchat_ui::IconImage> {
     const SIDE: u32 = 64;
     let seed = (i % 251) as u8;
     let mut rgba = Vec::with_capacity((SIDE * SIDE * 4) as usize);
@@ -911,14 +911,14 @@ fn demo_thumb(i: usize) -> std::rc::Rc<nbeep_ui::IconImage> {
             ]);
         }
     }
-    std::rc::Rc::new(nbeep_ui::IconImage::from_rgba(SIDE, SIDE, rgba))
+    std::rc::Rc::new(landchat_ui::IconImage::from_rgba(SIDE, SIDE, rgba))
 }
 
 /// 번갈음 누적(R-12 U-P1 제3자) — 직전 번갈음이 관측 창 안이면 이어 세고, 창을 벗어났으면 1부터 다시 센다
 /// (하루에 세 번 재기동한 상대를 복제로 몰지 않게 — 진짜 복제는 비컨마다 번갈아 몇 초 안에 찬다).
 fn clone_hit_count(
-    prev: Option<(u8, nbeep_core::MonoInstant)>,
-    now: nbeep_core::MonoInstant,
+    prev: Option<(u8, landchat_core::MonoInstant)>,
+    now: landchat_core::MonoInstant,
 ) -> u8 {
     match prev {
         Some((n, at)) if now.saturating_ms_since(at) < CLONE_WINDOW_MS => n.saturating_add(1),
@@ -962,8 +962,8 @@ impl GxState {
 }
 
 /// 라인 상태 → 구성원 상태(M5-1h) — 1:1 이벤트 축을 그대로 접는 단일 변환.
-fn gx_state_of(state: &nbeep_ui::XferLineState) -> GxState {
-    use nbeep_ui::XferLineState as St;
+fn gx_state_of(state: &landchat_ui::XferLineState) -> GxState {
+    use landchat_ui::XferLineState as St;
     match state {
         St::Waiting => GxState::Waiting,
         // AwaitingAck = "보냈지만 확인 전" — 사용자 축(완료/진행/대기)에선 진행.
@@ -1028,7 +1028,7 @@ enum ServerAttachFail {
 
 /// Managed 서버 목표(설정 SSOT · X-2b) — None = Unmanaged/주소 없음(S-0 그대로).
 /// 주소에 `:`가 있으면 그대로 쓰고(포트 명시·IPv6는 `[..]:port` 표기), 없으면 설정
-/// 포트를 붙인다. 해석·기본 포트 보정은 `nbeep_relay::resolve_server` 몫.
+/// 포트를 붙인다. 해석·기본 포트 보정은 `landchat_relay::resolve_server` 몫.
 /// 메인 창 최소 크기(논리 px · 08-23 사용자 확정 — 실기 스크린샷 기준):
 /// 더 못 줄이고, 첫 실행·설정 초기화가 이 크기로 돌아온다.
 const MAIN_MIN_W: f64 = 474.0;
@@ -1171,10 +1171,10 @@ fn display_server_version(raw: &str) -> Option<String> {
 fn dedup_sync_pulls(
     recent: &mut HashMap<(PeerId, PeerId, PeerId), (u64, u64)>,
     peer: PeerId,
-    pulls: Vec<nbeep_core::SyncPull>,
+    pulls: Vec<landchat_core::SyncPull>,
     now_ms: u64,
     window_ms: u64,
-) -> Vec<nbeep_core::SyncPull> {
+) -> Vec<landchat_core::SyncPull> {
     recent.retain(|_, (_, at)| now_ms.saturating_sub(*at) < window_ms);
     pulls
         .into_iter()
@@ -1208,11 +1208,11 @@ fn offline_row_kept(has_thread: bool, has_manual: bool, user_kept: bool) -> bool
 /// `or_insert`는 이미 있는 자리표시를 덮지 않아 방금까지 보이던 발견 이름을 버렸다(Linux는 발견이 먼저라
 /// 드러나지 않았다 · 복원 쪽 `name_hint`와 같은 규칙).
 fn hold_row_name(
-    rows: &mut HashMap<PeerId, nbeep_core::DisplayName>,
+    rows: &mut HashMap<PeerId, landchat_core::DisplayName>,
     peer: PeerId,
-    name: nbeep_core::DisplayName,
+    name: landchat_core::DisplayName,
 ) {
-    let placeholder = nbeep_core::default_display_name(None, &peer);
+    let placeholder = landchat_core::default_display_name(None, &peer);
     let row = rows.entry(peer).or_insert_with(|| placeholder.clone());
     if *row == placeholder {
         *row = name;
@@ -1246,17 +1246,17 @@ impl ConnectLatch {
 /// 요청 대기 슬롯의 원격 세션(M5-3b · §6) — (상대, 세션, 경로 등급, 서버 경유 여부).
 type PendingRemote = (
     PeerId,
-    nbeep_crypto::NoiseSession<Box<dyn nbeep_core::Link>>,
-    nbeep_core::PathClass,
+    landchat_crypto::NoiseSession<Box<dyn landchat_core::Link>>,
+    landchat_core::PathClass,
     bool,
 );
 
 /// 인바운드 세션 봉투 — `AppEvent`가 Debug라야 해서 수동 Debug.
 struct InboundSession {
-    session: nbeep_crypto::NoiseSession<Box<dyn nbeep_core::Link>>,
+    session: landchat_crypto::NoiseSession<Box<dyn landchat_core::Link>>,
     /// 이 세션이 성립한 **경로 등급**(M5-3c · DR-28) — 핸드셰이크 직전 실소켓
     /// 주소로 판정해 세션과 동행한다(광고가 아니라 성립한 세션이 정한다 — §5-1-5).
-    path: nbeep_core::PathClass,
+    path: landchat_core::PathClass,
     /// Managed 서버 경유 성립인가(08-22 — 헤더 배지 분리 · 표시 전용).
     via_server: bool,
     /// ★ XXpsk3로 성립했는가(ADR-0015 §3-3) — 상대가 내 KP를 안다 = **같은 사용자의 기기**.
@@ -1322,12 +1322,12 @@ struct QRowRaw {
     path: String,
     name: String,
     size: u64,
-    risk: nbeep_core::RiskLevel,
+    risk: landchat_core::RiskLevel,
     mismatch: bool,
     sender: PeerId,
     received_at: u64,
     /// 검사 결과(FR-S-15 · 08-21) — 목록 사실 표기(검사됨/탐지/안 됨).
-    scan: nbeep_core::ScanOutcome,
+    scan: landchat_core::ScanOutcome,
     /// 아카이브 정책 위반(M4-4 · 08-21 — zip Slip·폭탄·판정 불가 · 위험색 라벨).
     archive_viol: bool,
     /// 무결성 검증 완료(08-18) — 사이드카로 즉시 목록에 뜨지만 **전체 개봉·해시
@@ -1345,7 +1345,7 @@ struct ImageViewState {
 
 enum ImgLoad {
     Loading,
-    Ready(std::rc::Rc<nbeep_ui::IconImage>),
+    Ready(std::rc::Rc<landchat_ui::IconImage>),
     Failed,
 }
 
@@ -1364,11 +1364,11 @@ fn cached_avatar_job(
 ) -> impl FnOnce() -> Option<(u32, u32, Vec<u8>)> + Send + 'static {
     move || {
         let raw = std::fs::read(&img_path).ok()?;
-        let bytes = if nbeep_store::sealed::is_sealed(&raw) {
-            nbeep_store::sealed::open(crate::gate::SEAL_PROFILE_CACHE, &secret, &raw)?
+        let bytes = if landchat_store::sealed::is_sealed(&raw) {
+            landchat_store::sealed::open(crate::gate::SEAL_PROFILE_CACHE, &secret, &raw)?
         } else {
             if let Ok(env) =
-                nbeep_store::sealed::seal(crate::gate::SEAL_PROFILE_CACHE, &secret, &raw)
+                landchat_store::sealed::seal(crate::gate::SEAL_PROFILE_CACHE, &secret, &raw)
             {
                 let _ = std::fs::write(&img_path, env);
             }
@@ -1382,7 +1382,7 @@ fn cached_avatar_job(
 #[derive(Debug, Default)]
 struct PeerProfile {
     /// 프로필 표시 이름(무해화 완료) — 있으면 발견 이름보다 우선 표시.
-    name: Option<nbeep_core::DisplayName>,
+    name: Option<landchat_core::DisplayName>,
     /// 이메일(옵트인).
     email: Option<String>,
     /// 전화번호(옵트인).
@@ -1394,10 +1394,10 @@ struct PeerProfile {
     /// imgdec 격리 디코드 결과(원형 마스크 완료 · M4-5) — **목록·헤더용 소형**([`AVATAR_LIST_SIDE`]).
     /// ★ MEM-1 ①(11-05): 종전엔 256²를 상대 수만큼 상주시켰다(1명 256KiB · 핀 100명 = 25MB —
     ///   09-07 실측 · NFR-B-2 위협 1순위). 목록 40lp×2.0 = 80px이면 충분하다.
-    avatar: Option<std::rc::Rc<nbeep_ui::IconImage>>,
+    avatar: Option<std::rc::Rc<landchat_ui::IconImage>>,
     /// 카드용 대형([`AVATAR_CARD_SIDE`]) — **카드가 열린 동안만** 산다(`request_full_avatar` →
     /// `Decoded(PeerAvatarFull)` · 카드 닫힘 = `release_full_avatars`). 없으면 카드는 소형을 확대한다.
-    avatar_full: Option<std::rc::Rc<nbeep_ui::IconImage>>,
+    avatar_full: Option<std::rc::Rc<landchat_ui::IconImage>>,
     /// 아바타 보더 색(08-14 — parse_border 검증 통과분).
     border: Option<(u8, u8, u8)>,
     /// 마지막 프로필 수신 시각(unix ms · M3-21 ③) — 0 = 미상(부팅 캐시 복원분은
@@ -1419,7 +1419,7 @@ fn encode_profile_meta(avatar_key: Option<&str>, border: Option<(u8, u8, u8)>) -
     }
     if let Some(rgb) = border {
         out.push_str("border=");
-        out.push_str(&nbeep_core::avatar::border_to_setting(rgb));
+        out.push_str(&landchat_core::avatar::border_to_setting(rgb));
         out.push('\n');
     }
     out
@@ -1433,11 +1433,11 @@ fn parse_profile_meta(s: &str) -> (Option<String>, Option<(u8, u8, u8)>) {
     let mut border = None;
     for line in s.lines() {
         if let Some(v) = line.strip_prefix("avatar=") {
-            if nbeep_core::avatar::is_valid_builtin_key(v) {
+            if landchat_core::avatar::is_valid_builtin_key(v) {
                 key = Some(v.to_string());
             }
         } else if let Some(v) = line.strip_prefix("border=") {
-            border = nbeep_core::avatar::parse_border(v);
+            border = landchat_core::avatar::parse_border(v);
         }
     }
     (key, border)
@@ -1481,7 +1481,7 @@ struct Conversation {
     out_tx: std::sync::mpsc::Sender<SessionCmd>,
     lines: Vec<ChatLine>,
     /// 이 세션이 성립한 경로 등급(M5-3c · DR-28) — 파일 정책은 신뢰 × 경로의 곱.
-    path: nbeep_core::PathClass,
+    path: landchat_core::PathClass,
     /// Managed 서버 경유로 성립했는가(08-22 — 헤더 배지 분리: 서버 경유 vs 인터넷
     /// 직결. **표시 전용** — 파일 게이트 정책은 path(PathClass)만 본다).
     via_server: bool,
@@ -1500,7 +1500,7 @@ struct Conversation {
     /// 따라잡기 디제스트를 보냈는가(S4 · 세션당 1회 — 형제 확정 뒤).
     digest_sent: bool,
     /// 따라잡기 응답 예산(S4 · 세션당 1MiB — 넘으면 더 응답하지 않는다).
-    sync_budget: nbeep_core::SyncBudget,
+    sync_budget: landchat_core::SyncBudget,
     /// 성립 시각(단조 ms · RL-3 ⓑ) — Closed 때 "짧게 살았는가" 판정.
     up_ms: u64,
     /// 설치 세대(X-11) — 액터가 보내는 `Closed.epoch`와 대조.
@@ -1526,14 +1526,14 @@ impl AlertCtx {
 /// 진행 중 발신 상태(08-16 · 재개형 펌프) — Accept가 등록하고 액터 루프 틱이
 /// 조금씩 보낸다. 취소(내 명령·상대 Cancel)는 이 상태를 지우는 것으로 끝난다.
 /// 대기 중 수신 제안 한 건 — (전송 id, 파일명, 크기, 전체 sha · M4-10 재개 앵커).
-type PendingOffer = (nbeep_core::XferId, String, u64, [u8; 32]);
+type PendingOffer = (landchat_core::XferId, String, u64, [u8; 32]);
 
 struct ActiveSend {
-    id: nbeep_core::XferId,
+    id: landchat_core::XferId,
     /// 열린 원본 파일(08-18 스트리밍) — 청크는 오프셋에서 직접 읽는다(메모리 O(청크)).
     file: std::fs::File,
     /// 전송하며 쌓는 전체 해시(08-18 지연 선언) — Done에 동봉된다.
-    hasher: nbeep_crypto::Sha256Stream,
+    hasher: landchat_crypto::Sha256Stream,
     /// 원본 경로·시작 시점 mtime(08-18 — **전송 중 원본 변경 가드**): 지연
     /// 선언은 "읽힌 그대로"의 해시라, 도중에 파일이 바뀌면 찢어진 내용이
     /// '무결'로 통과할 수 있다. Done 직전 mtime이 다르면 중단한다.
@@ -1541,7 +1541,7 @@ struct ActiveSend {
     /// 다음 보낼 오프셋(bytes).
     next: u64,
     total: u64,
-    pacer: nbeep_core::Pacer,
+    pacer: landchat_core::Pacer,
     /// 상대가 공지한 수신 상한(0 = 무제한) — 프로브 후 재협상에 다시 쓴다.
     rate_cap: u64,
     /// 프로브(첫 2MiB 무페이싱) 종료 후 실측 기반 재산출을 마쳤는가(M4-11 ⓑ).
@@ -1595,8 +1595,8 @@ fn xfer_now_ms() -> u64 {
 /// 않는다(같은 세 메서드).
 enum ActorIo {
     Split {
-        rx: nbeep_core::mux::MuxRecv,
-        tx: std::sync::Arc<nbeep_core::mux::MuxSend>,
+        rx: landchat_core::mux::MuxRecv,
+        tx: std::sync::Arc<landchat_core::mux::MuxSend>,
     },
     Whole(Box<LiveSession>),
 }
@@ -1604,9 +1604,9 @@ enum ActorIo {
 impl ActorIo {
     fn send(
         &mut self,
-        stream: nbeep_core::mux::StreamId,
+        stream: landchat_core::mux::StreamId,
         message: &[u8],
-    ) -> Result<(), nbeep_core::SessionError> {
+    ) -> Result<(), landchat_core::SessionError> {
         match self {
             Self::Split { tx, .. } => tx.send(stream, message),
             Self::Whole(s) => s.send(stream, message),
@@ -1614,7 +1614,7 @@ impl ActorIo {
     }
     fn recv_any(
         &mut self,
-    ) -> Result<(nbeep_core::mux::StreamId, Vec<u8>), nbeep_core::SessionError> {
+    ) -> Result<(landchat_core::mux::StreamId, Vec<u8>), landchat_core::SessionError> {
         match self {
             Self::Split { rx, .. } => rx.recv_any(),
             Self::Whole(s) => s.recv_any(),
@@ -1636,9 +1636,9 @@ impl ActorIo {
 fn spawn_session_writer(
     out_rx: std::sync::mpsc::Receiver<SessionCmd>,
     actor_tx: std::sync::mpsc::Sender<SessionCmd>,
-    tx: std::sync::Arc<nbeep_core::mux::MuxSend>,
+    tx: std::sync::Arc<landchat_core::mux::MuxSend>,
 ) {
-    use nbeep_core::mux::StreamId;
+    use landchat_core::mux::StreamId;
     std::thread::spawn(move || {
         while let Ok(cmd) = out_rx.recv() {
             let sent = match cmd {
@@ -1674,13 +1674,13 @@ fn spawn_session_actor(
     live: LiveSession,
     out_rx: std::sync::mpsc::Receiver<SessionCmd>,
     proxy: winit::event_loop::EventLoopProxy<AppEvent>,
-    send_rate: nbeep_core::RateLimit,
+    send_rate: landchat_core::RateLimit,
     seal_secret: [u8; 32],
     recv_max: u64,
     epoch: u64,
 ) -> std::thread::JoinHandle<()> {
-    use nbeep_core::mux::StreamId;
-    use nbeep_core::{XferInbox, XferMsg};
+    use landchat_core::mux::StreamId;
+    use landchat_core::{XferInbox, XferMsg};
     let peer = live.peer();
     let (mut session, out_rx) = match live.split() {
         Ok((rx, tx)) => {
@@ -1702,39 +1702,39 @@ fn spawn_session_actor(
             let secret = seal_secret;
             inbox.set_sink_factory(Box::new(move |spec| {
                 crate::spool::SpoolSink::create(crate::gate::CH_GUI, &secret, peer, spec)
-                    .map(|s| Box::new(s) as Box<dyn nbeep_core::XferSink>)
-                    .map_err(|_| nbeep_core::xfer::XferError::Sink)
+                    .map(|s| Box::new(s) as Box<dyn landchat_core::XferSink>)
+                    .map_err(|_| landchat_core::xfer::XferError::Sink)
             }));
         }
         // 세션 성립 즉시 내 수신 상한 공지(08-18) — 상대 발신자가 해시 전에
         // 초과를 차단할 근거. 구버전 상대는 미지 태그를 무시한다(전방 호환).
         let _ = session.send(
             StreamId::Control,
-            &nbeep_core::xfer::encode_cap_advert(inbox.max_file()),
+            &landchat_core::xfer::encode_cap_advert(inbox.max_file()),
         );
         // 청크 윈도 광고(M4-10 ⓐ) — 구버전은 미지 Control 태그를 버린다(= 종전 동작).
         let _ = session.send(
             StreamId::Control,
-            &nbeep_core::xfer::encode_window_advert(
+            &landchat_core::xfer::encode_window_advert(
                 u32::try_from(XFER_WINDOW_BYTES).unwrap_or(u32::MAX),
             ),
         );
         // (경로, 크기) — 발신 스트리밍(08-18): 수락 시 파일을 열어 청크 단위로
         // 직접 읽는다(10.7GB ISO DnD가 fs::read 전량 조립으로 앱을 얼렸다).
-        let mut outgoing: HashMap<nbeep_core::XferId, (std::path::PathBuf, u64)> = HashMap::new();
+        let mut outgoing: HashMap<landchat_core::XferId, (std::path::PathBuf, u64)> = HashMap::new();
         // 수신 시작 시각(xid별 · 08-16) — 평균 수신 속도 표기용(첫 청크 기준).
-        let mut recv_started: HashMap<nbeep_core::XferId, u64> = HashMap::new();
+        let mut recv_started: HashMap<landchat_core::XferId, u64> = HashMap::new();
         // 수신 파일명(M4-2e — 진행률 이벤트에 신원을 실어 라인 오염 방지).
-        let mut recv_names: HashMap<nbeep_core::XferId, String> = HashMap::new();
+        let mut recv_names: HashMap<landchat_core::XferId, String> = HashMap::new();
         // 발신 파일명(M4-2e — 종단 ack를 파일 단위로 그 라인에 닫는다).
-        let mut sent_names: HashMap<nbeep_core::XferId, (String, u64)> = HashMap::new();
+        let mut sent_names: HashMap<landchat_core::XferId, (String, u64)> = HashMap::new();
         // 취소된 전송(08-18 실기) — 취소 후에도 와이어에 남은 청크·Done이 몇 개
         // 도착한다(발신 펌프가 앞서 보낸 것). 아는 취소분은 **조용히 버린다** —
         // 종전엔 UnknownXfer로 "수신 오류" 실패 이벤트가 건마다 발화했다.
         // 세션 수명 동안 전송 수만큼만 자란다(상한 실질 무해).
-        let mut canceled: std::collections::HashSet<nbeep_core::XferId> =
+        let mut canceled: std::collections::HashSet<landchat_core::XferId> =
             std::collections::HashSet::new();
-        let mut send_meter = nbeep_core::RateMeter::default();
+        let mut send_meter = landchat_core::RateMeter::default();
         // ★ 재개형 발신 펌프(08-16 · 취소 UX 선행) — 종전엔 Accept 처리 안의
         //   블로킹 루프가 전량을 쏟아, 펌프가 도는 동안 명령(취소)도 수신(상대
         //   취소)도 못 봤다. 상태로 들고 틱마다 조금씩 보내며 교대한다.
@@ -1746,10 +1746,10 @@ fn spawn_session_actor(
         let mut parked: Vec<(ActiveSend, bool)> = Vec::new();
         // ★ 청크 윈도(M4-10 ⓐ): 상대가 Control `WINDOW_TAG`를 광고했는가 · 수신측 Progress 발신 상태(xid → (마지막 확인 바이트, 시각)).
         let mut peer_window = false;
-        let mut ack_state: HashMap<nbeep_core::XferId, (u64, u64)> = HashMap::new();
+        let mut ack_state: HashMap<landchat_core::XferId, (u64, u64)> = HashMap::new();
         // 수락 전 정지 의사(오퍼는 나갔는데 아직 Accept 전) — Accept로 활성화되는
         // 즉시 보관 슬롯으로 옮긴다.
-        let mut pause_wanted: std::collections::HashSet<nbeep_core::XferId> =
+        let mut pause_wanted: std::collections::HashSet<landchat_core::XferId> =
             std::collections::HashSet::new();
         // 수신 폴 타임아웃(ms) — 유휴 100ms / **전송 중 1ms**. 틱당 4청크 뒤
         // 100ms를 꽉 채워 기다리면 처리량이 128KiB/100ms ≈ 1.3MB/s로 조인다
@@ -1864,7 +1864,7 @@ fn spawn_session_actor(
                         SessionCmd::SetRecvMax(v) => {
                             inbox.set_max_file(v);
                             // 변경 즉시 재공지 — 상대 캐시가 낡지 않게(hot-swap 전파).
-                            session.send(StreamId::Control, &nbeep_core::xfer::encode_cap_advert(v))
+                            session.send(StreamId::Control, &landchat_core::xfer::encode_cap_advert(v))
                         }
                         SessionCmd::CancelXfer(id) => {
                             outgoing.remove(&id);
@@ -1896,7 +1896,7 @@ fn spawn_session_actor(
                                     });
                                     let _ = session.send(
                                         StreamId::Control,
-                                        &nbeep_core::xfer::encode_pause_req(st.id, true),
+                                        &landchat_core::xfer::encode_pause_req(st.id, true),
                                     );
                                     parked.push((st, false));
                                 }
@@ -1924,7 +1924,7 @@ fn spawn_session_actor(
                                     });
                                     let _ = session.send(
                                         StreamId::Control,
-                                        &nbeep_core::xfer::encode_pause_req(st.id, false),
+                                        &landchat_core::xfer::encode_pause_req(st.id, false),
                                     );
                                     sending = Some(st);
                                 } else {
@@ -1940,7 +1940,7 @@ fn spawn_session_actor(
                                 &XferMsg::Reject { id, why, limit: 0 }.encode(),
                             )
                         }
-                        SessionCmd::WriterFailed => Err(nbeep_core::SessionError::Closed),
+                        SessionCmd::WriterFailed => Err(landchat_core::SessionError::Closed),
                         SessionCmd::Retire => {
                             // 진행·보관 중 발신은 접는다(교체된 세션의 전송은 종전에도 여기서 끊겼다 — 재-Offer는 새 세션 몫).
                             sending = None;
@@ -2002,7 +2002,7 @@ fn spawn_session_actor(
                         });
                         let _ = session.send(
                             StreamId::Control,
-                            &nbeep_core::xfer::encode_pause_req(st.id, true),
+                            &landchat_core::xfer::encode_pause_req(st.id, true),
                         );
                         parked.push((st, false));
                     }
@@ -2025,7 +2025,7 @@ fn spawn_session_actor(
                         });
                         let _ = session.send(
                             StreamId::Control,
-                            &nbeep_core::xfer::encode_pause_req(st.id, false),
+                            &landchat_core::xfer::encode_pause_req(st.id, false),
                         );
                         sending = Some(st);
                     }
@@ -2058,7 +2058,7 @@ fn spawn_session_actor(
                         }
                         tick_chunks += 1;
                         let off = st.next;
-                        let end = (off + nbeep_core::MAX_CHUNK as u64).min(st.total);
+                        let end = (off + landchat_core::MAX_CHUNK as u64).min(st.total);
                         let n = end - off;
                         // 프로브 경계(M4-11 ⓑ) — 첫 2MiB를 전속으로 보냈으니 meter가
                         // **진짜 peak**를 안다. 목표를 실측 기반으로 재산출(한 번만).
@@ -2076,7 +2076,7 @@ fn spawn_session_actor(
                             send_meter.note_burst(sent_now, probe_dur);
                             let local = send_rate.target_bps(&send_meter);
                             st.pacer =
-                                nbeep_core::Pacer::new(nbeep_core::negotiate(local, st.rate_cap));
+                                landchat_core::Pacer::new(landchat_core::negotiate(local, st.rate_cap));
                             st.next_probe = off + REPROBE_INTERVAL;
                         }
                         // 상향 프로브(ⓐ) — 페이싱 중 주기 버스트로 재관측(과소 보정).
@@ -2090,7 +2090,7 @@ fn spawn_session_actor(
                                         xfer_now_ms().saturating_sub(b_t0),
                                     );
                                     let local = send_rate.target_bps(&send_meter);
-                                    st.pacer = nbeep_core::Pacer::new(nbeep_core::negotiate(
+                                    st.pacer = landchat_core::Pacer::new(landchat_core::negotiate(
                                         local,
                                         st.rate_cap,
                                     ));
@@ -2157,7 +2157,7 @@ fn spawn_session_actor(
                         let _ = session.send(StreamId::File, &XferMsg::Cancel { id }.encode());
                         let _ = proxy.send_event(AppEvent::XferFailed {
                             peer,
-                            why: nbeep_core::t(nbeep_core::Msg::XferSrcReadFail).into(),
+                            why: landchat_core::t(landchat_core::Msg::XferSrcReadFail).into(),
                             name: String::new(),
                             mine: false,
                         });
@@ -2177,7 +2177,7 @@ fn spawn_session_actor(
                             let _ = session.send(StreamId::File, &XferMsg::Cancel { id }.encode());
                             let _ = proxy.send_event(AppEvent::XferFailed {
                                 peer,
-                                why: nbeep_core::t(nbeep_core::Msg::XferSrcChanged).into(),
+                                why: landchat_core::t(landchat_core::Msg::XferSrcChanged).into(),
                                 name: String::new(),
                                 mine: false,
                             });
@@ -2209,7 +2209,7 @@ fn spawn_session_actor(
                 // 파일 전송 2MiB 지점에서 Backpressure로 끊겼다. 근거 = `MuxSession::recv_any`).
                 let (stream, bytes) = match session.recv_any() {
                     Ok(v) => v,
-                    Err(nbeep_core::SessionError::TimedOut) => continue, // 정상 — 송신 교대로
+                    Err(landchat_core::SessionError::TimedOut) => continue, // 정상 — 송신 교대로
                     Err(_) => {
                         // 은퇴 중 EOF·오류 = 상대도 이 세션을 접었다 — 조용히 끝(Closed를 내면 의도된 교체가 끊김으로 보인다).
                         if retire_at.is_none() {
@@ -2221,16 +2221,16 @@ fn spawn_session_actor(
                 match stream {
                     // 대화 수신.
                     StreamId::Chat => {
-                        if let Ok(m) = nbeep_core::ChatMessage::decode(&bytes, peer) {
+                        if let Ok(m) = landchat_core::ChatMessage::decode(&bytes, peer) {
                             let importance = match m.importance {
-                                nbeep_core::Importance::Urgent => 2,
-                                nbeep_core::Importance::Notice => 1,
-                                nbeep_core::Importance::Normal => 0,
+                                landchat_core::Importance::Urgent => 2,
+                                landchat_core::Importance::Notice => 1,
+                                landchat_core::Importance::Normal => 0,
                             };
                             if let Some(t) = m.body.text() {
                                 let ev = AppEvent::Recv {
                                     peer,
-                                    text: nbeep_core::sanitize_message(t),
+                                    text: landchat_core::sanitize_message(t),
                                     seq: m.seq,
                                     sender: m.sender_device,
                                     importance,
@@ -2248,33 +2248,33 @@ fn spawn_session_actor(
                     // 수신 상한 공지·질의(08-18) — 태그 11/12 · 다른 Control보다 먼저.
                     // 청크 윈도 광고(M4-10 ⓐ · 태그 22) — 이제부터 이 상대에게 Progress를 내고, 상대의 Progress로 윈도를 센다.
                     StreamId::Control
-                        if nbeep_core::xfer::decode_window_advert(&bytes).is_some() =>
+                        if landchat_core::xfer::decode_window_advert(&bytes).is_some() =>
                     {
                         peer_window = true;
                     }
-                    StreamId::Control if nbeep_core::xfer::decode_cap_advert(&bytes).is_some() => {
-                        if let Some(cap) = nbeep_core::xfer::decode_cap_advert(&bytes) {
+                    StreamId::Control if landchat_core::xfer::decode_cap_advert(&bytes).is_some() => {
+                        if let Some(cap) = landchat_core::xfer::decode_cap_advert(&bytes) {
                             let _ = proxy.send_event(AppEvent::PeerRecvCap { peer, cap });
                         }
                     }
-                    StreamId::Control if nbeep_core::xfer::is_cap_request(&bytes) => {
+                    StreamId::Control if landchat_core::xfer::is_cap_request(&bytes) => {
                         let _ = session.send(
                             StreamId::Control,
-                            &nbeep_core::xfer::encode_cap_advert(inbox.max_file()),
+                            &landchat_core::xfer::encode_cap_advert(inbox.max_file()),
                         );
                     }
                     // 배치 목록(M4-2e · 태그 13) — 요청 단위 승인·수신 목록의 원료.
                     StreamId::Control
-                        if nbeep_core::xfer::decode_batch_manifest(&bytes).is_some() =>
+                        if landchat_core::xfer::decode_batch_manifest(&bytes).is_some() =>
                     {
-                        if let Some(entries) = nbeep_core::xfer::decode_batch_manifest(&bytes) {
+                        if let Some(entries) = landchat_core::xfer::decode_batch_manifest(&bytes) {
                             let _ = proxy.send_event(AppEvent::XferManifest { peer, entries });
                         }
                     }
                     // 큐 단계 정지 통지(M4-2e ①ⓐ · 태그 17) — 발신측이 오퍼 전
                     // 파일을 멈췄다/이었다: 이름 기반 통지 → 수신 라인 동기화.
-                    StreamId::Control if nbeep_core::xfer::decode_qpause(&bytes).is_some() => {
-                        if let Some((name, paused)) = nbeep_core::xfer::decode_qpause(&bytes) {
+                    StreamId::Control if landchat_core::xfer::decode_qpause(&bytes).is_some() => {
+                        if let Some((name, paused)) = landchat_core::xfer::decode_qpause(&bytes) {
                             let _ = proxy.send_event(AppEvent::XferPeerPauseNotice {
                                 peer,
                                 name,
@@ -2284,8 +2284,8 @@ fn spawn_session_actor(
                     }
                     // 그룹 팬아웃 표식(M5-1h · 태그 18) — 이 (이름, 크기) 파일이
                     // 어느 방 소속인지. 판정(수락한 방인가)은 메인 몫 — 액터는 중계만.
-                    StreamId::Control if nbeep_core::xfer::decode_group_hint(&bytes).is_some() => {
-                        if let Some((uid, name, size)) = nbeep_core::xfer::decode_group_hint(&bytes)
+                    StreamId::Control if landchat_core::xfer::decode_group_hint(&bytes).is_some() => {
+                        if let Some((uid, name, size)) = landchat_core::xfer::decode_group_hint(&bytes)
                         {
                             let _ = proxy.send_event(AppEvent::XferGroupHint {
                                 peer,
@@ -2297,15 +2297,15 @@ fn spawn_session_actor(
                     }
                     // 전체 취소 전파(M4-2e · 태그 16) — 상대가 Cancel all: 내 발신
                     // 펌프·보관 정지분을 즉시 중단하고 앱이 로컬 전체취소를 돌린다.
-                    StreamId::Control if nbeep_core::xfer::is_cancel_all(&bytes) => {
+                    StreamId::Control if landchat_core::xfer::is_cancel_all(&bytes) => {
                         sending = None;
                         parked.clear();
                         pause_wanted.clear();
                         let _ = proxy.send_event(AppEvent::XferCancelAllNotice { peer });
                     }
                     // 수신측 일시정지/재개 요청(M4-2e · 태그 14/15) — 발신 펌프 게이트.
-                    StreamId::Control if nbeep_core::xfer::decode_pause_req(&bytes).is_some() => {
-                        if let Some((id, pause)) = nbeep_core::xfer::decode_pause_req(&bytes) {
+                    StreamId::Control if landchat_core::xfer::decode_pause_req(&bytes).is_some() => {
+                        if let Some((id, pause)) = landchat_core::xfer::decode_pause_req(&bytes) {
                             // ★ 내가 그 파일의 **수신자**면 = 발신측 상태 통지
                             //   (M4-2e — 수신 화면도 정지/재개가 보여야 한다).
                             if let Some(name) = recv_names.get(&id).cloned() {
@@ -2331,7 +2331,7 @@ fn spawn_session_actor(
                                         });
                                         let _ = session.send(
                                             StreamId::Control,
-                                            &nbeep_core::xfer::encode_pause_req(st.id, true),
+                                            &landchat_core::xfer::encode_pause_req(st.id, true),
                                         );
                                         parked.push((st, false));
                                     }
@@ -2357,7 +2357,7 @@ fn spawn_session_actor(
                                         });
                                         let _ = session.send(
                                             StreamId::Control,
-                                            &nbeep_core::xfer::encode_pause_req(st.id, false),
+                                            &landchat_core::xfer::encode_pause_req(st.id, false),
                                         );
                                         sending = Some(st);
                                     } else {
@@ -2367,9 +2367,9 @@ fn spawn_session_actor(
                             }
                         }
                     }
-                    StreamId::Control if nbeep_core::Succession::decode(&bytes).is_some() => {
+                    StreamId::Control if landchat_core::Succession::decode(&bytes).is_some() => {
                         // 후계 증명서(ADR-0015 §3-5) — 검증은 메인.
-                        if let Some(d) = nbeep_core::Succession::decode(&bytes) {
+                        if let Some(d) = landchat_core::Succession::decode(&bytes) {
                             if proxy
                                 .send_event(AppEvent::Succession {
                                     peer,
@@ -2381,16 +2381,16 @@ fn spawn_session_actor(
                             }
                         }
                     }
-                    StreamId::Control if nbeep_core::SenderCopy::is_copy(&bytes) => {
+                    StreamId::Control if landchat_core::SenderCopy::is_copy(&bytes) => {
                         // sender copy(ADR-0015 S3 · 태그 19) — 형제가 남에게 보낸 내 메시지.
                         // 발신자 검증(원 발신 = 세션 상대)은 여기서, 형제 세션 판정은 메인.
-                        if let Ok(c) = nbeep_core::SenderCopy::decode(&bytes, peer) {
+                        if let Ok(c) = landchat_core::SenderCopy::decode(&bytes, peer) {
                             if let Some(t) = c.msg.body.text() {
                                 let ev = AppEvent::SenderCopy {
                                     peer,
                                     to: c.to,
                                     to_name: c.to_name,
-                                    text: nbeep_core::sanitize_message(t),
+                                    text: landchat_core::sanitize_message(t),
                                     seq: c.msg.seq,
                                     importance: c.msg.importance.to_nibble(),
                                     reply: c.msg.body.reply().cloned(),
@@ -2402,8 +2402,8 @@ fn spawn_session_actor(
                         }
                     }
                     // 따라잡기(ADR-0015 S4 · 태그 5·6·7·20) — 해석만 여기, 형제 세션 판정은 메인.
-                    StreamId::Control if nbeep_core::SyncDigest::decode(&bytes).is_some() => {
-                        if let Some(d) = nbeep_core::SyncDigest::decode(&bytes) {
+                    StreamId::Control if landchat_core::SyncDigest::decode(&bytes).is_some() => {
+                        if let Some(d) = landchat_core::SyncDigest::decode(&bytes) {
                             if proxy
                                 .send_event(AppEvent::SyncDigest {
                                     peer,
@@ -2415,15 +2415,15 @@ fn spawn_session_actor(
                             }
                         }
                     }
-                    StreamId::Control if nbeep_core::SyncPull::decode(&bytes).is_some() => {
-                        if let Some(pull) = nbeep_core::SyncPull::decode(&bytes) {
+                    StreamId::Control if landchat_core::SyncPull::decode(&bytes).is_some() => {
+                        if let Some(pull) = landchat_core::SyncPull::decode(&bytes) {
                             if proxy.send_event(AppEvent::SyncPull { peer, pull }).is_err() {
                                 return;
                             }
                         }
                     }
-                    StreamId::Control if nbeep_core::SyncLines::decode(&bytes).is_some() => {
-                        if let Some(l) = nbeep_core::SyncLines::decode(&bytes) {
+                    StreamId::Control if landchat_core::SyncLines::decode(&bytes).is_some() => {
+                        if let Some(l) = landchat_core::SyncLines::decode(&bytes) {
                             if proxy
                                 .send_event(AppEvent::SyncLines {
                                     peer,
@@ -2435,8 +2435,8 @@ fn spawn_session_actor(
                             }
                         }
                     }
-                    StreamId::Control if nbeep_core::SyncReplies::decode(&bytes).is_some() => {
-                        if let Some(r) = nbeep_core::SyncReplies::decode(&bytes) {
+                    StreamId::Control if landchat_core::SyncReplies::decode(&bytes).is_some() => {
+                        if let Some(r) = landchat_core::SyncReplies::decode(&bytes) {
                             if proxy
                                 .send_event(AppEvent::SyncReplies {
                                     peer,
@@ -2448,16 +2448,16 @@ fn spawn_session_actor(
                             }
                         }
                     }
-                    StreamId::Control if nbeep_core::SyncRead::decode(&bytes).is_some() => {
-                        if let Some(read) = nbeep_core::SyncRead::decode(&bytes) {
+                    StreamId::Control if landchat_core::SyncRead::decode(&bytes).is_some() => {
+                        if let Some(read) = landchat_core::SyncRead::decode(&bytes) {
                             if proxy.send_event(AppEvent::SyncRead { peer, read }).is_err() {
                                 return;
                             }
                         }
                     }
-                    StreamId::Control if nbeep_core::UserHello::decode(&bytes).is_some() => {
+                    StreamId::Control if landchat_core::UserHello::decode(&bytes).is_some() => {
                         // 서명 기기 목록(ADR-0015 S2-e) — 검증(서명·소속·버전)은 메인.
-                        if let Some(h) = nbeep_core::UserHello::decode(&bytes) {
+                        if let Some(h) = landchat_core::UserHello::decode(&bytes) {
                             if proxy
                                 .send_event(AppEvent::UserHello {
                                     peer,
@@ -2469,9 +2469,9 @@ fn spawn_session_actor(
                             }
                         }
                     }
-                    StreamId::Control if nbeep_core::UserKeyBlob::decode(&bytes).is_some() => {
+                    StreamId::Control if landchat_core::UserKeyBlob::decode(&bytes).is_some() => {
                         // 사용자 키 봉인본(ADR-0015 S2) — 형제 세션에서만 유효 · 판정은 메인.
-                        if let Some(b) = nbeep_core::UserKeyBlob::decode(&bytes) {
+                        if let Some(b) = landchat_core::UserKeyBlob::decode(&bytes) {
                             if proxy
                                 .send_event(AppEvent::UserKeyBlob {
                                     peer,
@@ -2483,9 +2483,9 @@ fn spawn_session_actor(
                             }
                         }
                     }
-                    StreamId::Control if nbeep_core::UserProof::decode(&bytes).is_some() => {
+                    StreamId::Control if landchat_core::UserProof::decode(&bytes).is_some() => {
                         // 형제 증명(ADR-0015 S1-e) — 태그 11 · 대조는 메인.
-                        if let Some(p) = nbeep_core::UserProof::decode(&bytes) {
+                        if let Some(p) = landchat_core::UserProof::decode(&bytes) {
                             if proxy
                                 .send_event(AppEvent::UserProof {
                                     peer,
@@ -2497,16 +2497,16 @@ fn spawn_session_actor(
                             }
                         }
                     }
-                    StreamId::Control if nbeep_core::Bye::decode(&bytes).is_some() => {
+                    StreamId::Control if landchat_core::Bye::decode(&bytes).is_some() => {
                         // ★ 정중한 종료(Bye · 11-06) — 메인에 올리기만. 이어지는 끊김은 recv 오류 → Closed가
                         //   같은 proxy로 **뒤에** 도착한다(순서 보장).
                         if proxy.send_event(AppEvent::PeerBye { peer }).is_err() {
                             return;
                         }
                     }
-                    StreamId::Control if nbeep_core::ChatAck::decode(&bytes).is_some() => {
+                    StreamId::Control if landchat_core::ChatAck::decode(&bytes).is_some() => {
                         // 수신 확인(N-2) — 태그로 프로필과 구분. 도착만 메인에 올린다.
-                        if let Some(ack) = nbeep_core::ChatAck::decode(&bytes) {
+                        if let Some(ack) = landchat_core::ChatAck::decode(&bytes) {
                             let ev = AppEvent::ChatAck {
                                 peer,
                                 target_seq: ack.target_seq,
@@ -2517,8 +2517,8 @@ fn spawn_session_actor(
                             }
                         }
                     }
-                    StreamId::Control => match nbeep_core::ProfileMsg::decode(&bytes) {
-                        Some(nbeep_core::ProfileMsg::Request) => {
+                    StreamId::Control => match landchat_core::ProfileMsg::decode(&bytes) {
+                        Some(landchat_core::ProfileMsg::Request) => {
                             if proxy
                                 .send_event(AppEvent::ProfileRequested { peer })
                                 .is_err()
@@ -2526,7 +2526,7 @@ fn spawn_session_actor(
                                 return;
                             }
                         }
-                        Some(nbeep_core::ProfileMsg::Info {
+                        Some(landchat_core::ProfileMsg::Info {
                             name,
                             email,
                             phone,
@@ -2538,7 +2538,7 @@ fn spawn_session_actor(
                             app_version,
                         }) => {
                             let len = image_len as usize;
-                            if len == 0 || len > nbeep_core::PROFILE_IMAGE_MAX {
+                            if len == 0 || len > landchat_core::PROFILE_IMAGE_MAX {
                                 // 이미지 없음 또는 상한 초과 주장 — 텍스트만 반영(fail-closed).
                                 // image_keep(M3-21 경량 갱신)은 그대로 올린다 — 캐시 유지
                                 // 판단은 메인 몫(peer_profiles가 거기 있다).
@@ -2563,14 +2563,14 @@ fn spawn_session_actor(
                                 ));
                             }
                         }
-                        Some(nbeep_core::ProfileMsg::ImageChunk {
+                        Some(landchat_core::ProfileMsg::ImageChunk {
                             offset,
                             last,
                             bytes,
                         }) => {
                             if let Some((fields, want, buf)) = &mut pending_profile {
                                 let in_order = buf.len() == offset as usize
-                                    && buf.len() + bytes.len() <= nbeep_core::PROFILE_IMAGE_MAX;
+                                    && buf.len() + bytes.len() <= landchat_core::PROFILE_IMAGE_MAX;
                                 if in_order {
                                     buf.extend_from_slice(&bytes);
                                 }
@@ -2602,7 +2602,7 @@ fn spawn_session_actor(
                     },
                     // 공유 그룹(M5-1g) — 검증(소유자·명부)은 메인 몫, 액터는 해독·전달만.
                     StreamId::Group => {
-                        if let Some(msg) = nbeep_core::SGroupMsg::decode(&bytes) {
+                        if let Some(msg) = landchat_core::SGroupMsg::decode(&bytes) {
                             if proxy.send_event(AppEvent::SGroup { peer, msg }).is_err() {
                                 return;
                             }
@@ -2674,14 +2674,14 @@ fn speed_label(bps: u64) -> String {
 /// "□ Verified"로 그려졌다 — Segoe UI Symbol이 받는다.
 /// `ui.language` 값 → 언어(10-09 D-33-4): `system`(기본) = **OS 표시 언어**(sys locale · 부팅마다 판정 ·
 /// 미지원·판정 불가 = 영어) · 그 밖은 코드 그대로(미지 코드 = 영어).
-fn resolve_lang(value: &str) -> nbeep_core::Lang {
+fn resolve_lang(value: &str) -> landchat_core::Lang {
     if value == "system" || value.is_empty() {
         return sys::locale::ui_language()
             .as_deref()
-            .and_then(nbeep_core::Lang::from_code)
+            .and_then(landchat_core::Lang::from_code)
             .unwrap_or_default();
     }
-    nbeep_core::Lang::from_code(value).unwrap_or_default()
+    landchat_core::Lang::from_code(value).unwrap_or_default()
 }
 
 fn load_ui_font(family: Option<&str>) -> Option<gfx::Font> {
@@ -2713,8 +2713,8 @@ fn unix_now_ms() -> u64 {
 /// `(기기, seq)`는 재시작을 넘어 단조여야 하는데 저장은 quiet 지연이라 크래시 뒤 몇 건을 잃을 수
 /// 있다 → 시각 하한이 재사용을 막는다(ms당 메시지 1건 미만이 전제 · 시계가 되돌아가면 저장값이 막는다).
 /// 알림 판정의 "원격 경로" 입력(순수) — 원격 세션이어도 **내 기기(형제)** 면 원격으로 치지 않는다.
-fn alert_remote(path: nbeep_core::PathClass, sibling: bool) -> bool {
-    path == nbeep_core::PathClass::Remote && !sibling
+fn alert_remote(path: landchat_core::PathClass, sibling: bool) -> bool {
+    path == landchat_core::PathClass::Remote && !sibling
 }
 
 /// 발신 seq 영속의 예약 폭(CONF-FSYNC · 11-22) — [`seq_reserve_mark`].
@@ -2732,8 +2732,8 @@ fn seq_reserve_mark(issued: u64, persisted: u64) -> Option<u64> {
     (issued > persisted).then(|| issued.saturating_add(SEQ_RESERVE))
 }
 
-fn boot_sequencer(last_saved: u64, now_ms: u64) -> nbeep_core::Sequencer {
-    nbeep_core::Sequencer::resume_after(last_saved.max(now_ms.saturating_sub(1)))
+fn boot_sequencer(last_saved: u64, now_ms: u64) -> landchat_core::Sequencer {
+    landchat_core::Sequencer::resume_after(last_saved.max(now_ms.saturating_sub(1)))
 }
 
 /// 기록 매핑 표 읽기(S4) — `history/{short}.id` = 전체 PeerId 32B. 이름(지문 앞자리)과 맞지 않으면
@@ -2753,10 +2753,10 @@ fn ago_label(unix_ms: u64) -> String {
     let now = unix_now_ms();
     let s = now.saturating_sub(unix_ms) / 1000;
     // 상대 시각(08-17 i18n) — 달 = 30일·년 = 365일 근사(사람이 읽는 어림).
-    use nbeep_core::{tf, Msg};
+    use landchat_core::{tf, Msg};
     let n = |v: u64| v.to_string();
     match s {
-        0..=59 => nbeep_core::t(Msg::AgoJustNow).to_string(),
+        0..=59 => landchat_core::t(Msg::AgoJustNow).to_string(),
         60..=3_599 => tf(Msg::AgoMinutes, &[&n(s / 60)]),
         3_600..=86_399 => tf(Msg::AgoHours, &[&n(s / 3_600)]),
         86_400..=2_591_999 => tf(Msg::AgoDays, &[&n(s / 86_400)]),
@@ -2800,14 +2800,14 @@ fn unix_now() -> u64 {
 
 /// 스레드 기록용 타임스탬프 — **밀리초 원본 + 표시용 지역 벽시계**(사용자 확정 08-10:
 /// 보관은 전체 정밀도, 표시는 분 단위).
-fn now_stamp() -> (u64, nbeep_ui::WallTime) {
+fn now_stamp() -> (u64, landchat_ui::WallTime) {
     let ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
-    let lt = nbeep_plat::clock::local_time(ms / 1000);
+    let lt = landchat_plat::clock::local_time(ms / 1000);
     (
         ms,
-        nbeep_ui::WallTime {
+        landchat_ui::WallTime {
             y: lt.y,
             mo: lt.mo,
             d: lt.d,
@@ -2818,9 +2818,9 @@ fn now_stamp() -> (u64, nbeep_ui::WallTime) {
 }
 
 /// 저장된 시각(unix ms)에서 표시용 벽시계 복원(M2-5b — 기록 로드).
-fn wall_from_ms(ms: u64) -> nbeep_ui::WallTime {
-    let lt = nbeep_plat::clock::local_time(ms / 1000);
-    nbeep_ui::WallTime {
+fn wall_from_ms(ms: u64) -> landchat_ui::WallTime {
+    let lt = landchat_plat::clock::local_time(ms / 1000);
+    landchat_ui::WallTime {
         y: lt.y,
         mo: lt.mo,
         d: lt.d,
@@ -2843,7 +2843,7 @@ fn is_debug_peer_label(s: &str) -> bool {
 
 /// 앱이 대화방에 스스로 넣는 고정 안내 문구인가(전 언어) — 기록 복원 때 발신자 라벨을 지운다.
 fn is_local_notice(text: &str) -> bool {
-    use nbeep_core::{tr, Lang, Msg};
+    use landchat_core::{tr, Lang, Msg};
     [
         Msg::NoticeRemotePath,
         Msg::NoticeFirstContact,
@@ -2856,7 +2856,7 @@ fn is_local_notice(text: &str) -> bool {
 /// 보관 대상 줄(M2-5b) = 텍스트 전부 + **종결 전송(Done/Failed)** · 마지막 [`HISTORY_MAX`]줄. 진행 중 전송은 재시작
 /// 시점에 이미 중단됐으므로 이력이 아니다(Waiting/Active/AwaitingAck 제외). RL-7 2단이 이 열의 **접두 불변**을 보고 append를 고른다.
 fn history_kept(lines: &[ChatLine]) -> Vec<&ChatLine> {
-    use nbeep_ui::{ChatBody, XferLineState as St};
+    use landchat_ui::{ChatBody, XferLineState as St};
     let keep: Vec<&ChatLine> = lines
         .iter()
         .filter(|l| match &l.body {
@@ -2874,7 +2874,7 @@ fn encode_history(lines: &[ChatLine]) -> Vec<u8> {
 
 /// 보관 줄 열의 직렬화 — 레코드는 **자기 구분자**(tag + 길이 접두)라 조각을 이어붙여도 한 번에 디코드된다(RL-7 2단 프레임의 전제).
 fn encode_kept(keep: &[&ChatLine]) -> Vec<u8> {
-    use nbeep_ui::{ChatBody, XferLineState as St};
+    use landchat_ui::{ChatBody, XferLineState as St};
     let mut out = Vec::new();
     let put_str = |out: &mut Vec<u8>, sx: &str| {
         let b = sx.as_bytes();
@@ -2998,7 +2998,7 @@ fn encode_kept(keep: &[&ChatLine]) -> Vec<u8> {
 /// `sync_key()`는 여전히 None = 따라잡기·중복 제거 무영향. 답장 참조는 `(origin, 0)` + 발췌로 간다(점프 = 발췌 대조).
 fn key_restored_lines(lines: &mut [ChatLine], me: PeerId, peer: Option<PeerId>) {
     for l in lines {
-        if l.origin.is_some() || !matches!(l.body, nbeep_ui::ChatBody::Text(_)) {
+        if l.origin.is_some() || !matches!(l.body, landchat_ui::ChatBody::Text(_)) {
             continue;
         }
         if l.mine {
@@ -3012,18 +3012,18 @@ fn key_restored_lines(lines: &mut [ChatLine], me: PeerId, peer: Option<PeerId>) 
 /// 복사 결과 상태바 문구(11-02 · i18n) — 선택 글자는 글자 수를, 실패는 원인을 말한다.
 fn copied_status(ok: bool, text: &str) -> String {
     if ok {
-        nbeep_core::tf(
-            nbeep_core::Msg::StfCopiedChars,
+        landchat_core::tf(
+            landchat_core::Msg::StfCopiedChars,
             &[&text.chars().count().to_string()],
         )
     } else {
-        nbeep_core::t(nbeep_core::Msg::StCopyFail).to_string()
+        landchat_core::t(landchat_core::Msg::StCopyFail).to_string()
     }
 }
 
 /// 대화 기록 역직렬화(M2-5b) — 손상·미지 tag는 거기서 멈춘다(fail-soft).
 fn decode_history(bytes: &[u8]) -> Vec<ChatLine> {
-    use nbeep_ui::{ChatBody, XferLine, XferLineState as St};
+    use landchat_ui::{ChatBody, XferLine, XferLineState as St};
     // 길이-접두 문자열 읽기 — (문자열, 다음 오프셋). 범위 밖이면 None(손상 멈춤).
     let read_str = |b: &[u8], p: usize| -> Option<(String, usize)> {
         let e = p.checked_add(4)?;
@@ -3093,18 +3093,18 @@ fn decode_history(bytes: &[u8]) -> Vec<ChatLine> {
                     let Some((quote, p4)) = read_str(bytes, p3) else {
                         break;
                     };
-                    reply = Some(nbeep_core::ReplyRef {
+                    reply = Some(landchat_core::ReplyRef {
                         origin: r_origin,
                         seq: r_seq,
-                        quote: nbeep_core::ReplyRef::excerpt(&quote),
+                        quote: landchat_core::ReplyRef::excerpt(&quote),
                     });
                     reply_from = (!r_from.is_empty())
-                        .then(|| nbeep_core::sanitize_message(&r_from).as_str().to_string());
+                        .then(|| landchat_core::sanitize_message(&r_from).as_str().to_string());
                     next = p4;
                 }
                 let mut l = ChatLine::text(
                     mine,
-                    nbeep_core::sanitize_message(&text),
+                    landchat_core::sanitize_message(&text),
                     at_ms,
                     wall_from_ms(at_ms),
                 )
@@ -3115,7 +3115,7 @@ fn decode_history(bytes: &[u8]) -> Vec<ChatLine> {
                 .with_acks(delivered_at, read_at)
                 .with_reply(reply, reply_from);
                 if !from.is_empty() {
-                    l = l.with_from(nbeep_core::sanitize_message(&from).as_str());
+                    l = l.with_from(landchat_core::sanitize_message(&from).as_str());
                 }
                 out.push(l);
                 i = next;
@@ -3163,7 +3163,7 @@ fn decode_history(bytes: &[u8]) -> Vec<ChatLine> {
                 };
                 let mut l = ChatLine::text(
                     mine,
-                    nbeep_core::sanitize_message(&text),
+                    landchat_core::sanitize_message(&text),
                     at_ms,
                     wall_from_ms(at_ms),
                 )
@@ -3172,16 +3172,16 @@ fn decode_history(bytes: &[u8]) -> Vec<ChatLine> {
                 .with_origin(origin)
                 .with_sent(sent)
                 .with_reply(
-                    Some(nbeep_core::ReplyRef {
+                    Some(landchat_core::ReplyRef {
                         origin: r_origin,
                         seq: r_seq,
-                        quote: nbeep_core::ReplyRef::excerpt(&quote),
+                        quote: landchat_core::ReplyRef::excerpt(&quote),
                     }),
                     (!r_from.is_empty())
-                        .then(|| nbeep_core::sanitize_message(&r_from).as_str().to_string()),
+                        .then(|| landchat_core::sanitize_message(&r_from).as_str().to_string()),
                 );
                 if !from.is_empty() {
-                    l = l.with_from(nbeep_core::sanitize_message(&from).as_str());
+                    l = l.with_from(landchat_core::sanitize_message(&from).as_str());
                 }
                 out.push(l);
                 i = next;
@@ -3209,7 +3209,7 @@ fn decode_history(bytes: &[u8]) -> Vec<ChatLine> {
                 };
                 let mut l = ChatLine::text(
                     mine,
-                    nbeep_core::sanitize_message(&text),
+                    landchat_core::sanitize_message(&text),
                     at_ms,
                     wall_from_ms(at_ms),
                 )
@@ -3218,7 +3218,7 @@ fn decode_history(bytes: &[u8]) -> Vec<ChatLine> {
                 .with_origin(origin)
                 .with_sent(sent);
                 if !from.is_empty() {
-                    l = l.with_from(nbeep_core::sanitize_message(&from).as_str());
+                    l = l.with_from(landchat_core::sanitize_message(&from).as_str());
                 }
                 out.push(l);
                 i = next;
@@ -3229,7 +3229,7 @@ fn decode_history(bytes: &[u8]) -> Vec<ChatLine> {
                 };
                 out.push(ChatLine::text(
                     mine,
-                    nbeep_core::sanitize_message(&text),
+                    landchat_core::sanitize_message(&text),
                     at_ms,
                     wall_from_ms(at_ms),
                 ));
@@ -3246,11 +3246,11 @@ fn decode_history(bytes: &[u8]) -> Vec<ChatLine> {
                 out.push(
                     ChatLine::text(
                         mine,
-                        nbeep_core::sanitize_message(&text),
+                        landchat_core::sanitize_message(&text),
                         at_ms,
                         wall_from_ms(at_ms),
                     )
-                    .with_from(nbeep_core::sanitize_message(&from).as_str()),
+                    .with_from(landchat_core::sanitize_message(&from).as_str()),
                 );
                 i = next;
             }
@@ -3276,7 +3276,7 @@ fn decode_history(bytes: &[u8]) -> Vec<ChatLine> {
                     body: ChatBody::Xfer(XferLine {
                         thumb: None,
                         qpath: None,
-                        name: nbeep_core::sanitize_message(&name),
+                        name: landchat_core::sanitize_message(&name),
                         size,
                         state,
                     }),
@@ -3315,7 +3315,7 @@ struct PendingDirect {
     /// 포맷 불변: 구 데이터의 0/1/2는 그대로 읽힌다).
     importance: u8,
     /// ★ 답장 참조(11-02) — 저장 = importance **bit3(`0x8`)** 표식 + 본문 뒤 꼬리(구 데이터 = 없음).
-    reply: Option<nbeep_core::ReplyRef>,
+    reply: Option<landchat_core::ReplyRef>,
 }
 
 /// 상대별 대기 상한(NFR-B-6 — 상한 없는 큐 금지) · 초과 = 오래된 것부터 정리.
@@ -3323,10 +3323,10 @@ const PENDING_DIRECT_MAX: usize = 200;
 
 /// 그룹 발신 대기 항목(방 · 본문 · 발신 때 발급한 seq · 답장 참조) — 11-02 답장 뒤 seq·참조가 붙었다(방 메시지 하나 = 열쇠 하나).
 type PendingGroupSend = (
-    nbeep_core::group::GroupId,
+    landchat_core::group::GroupId,
     String,
     u64,
-    Option<nbeep_core::ReplyRef>,
+    Option<landchat_core::ReplyRef>,
 );
 
 /// 대기 큐 직렬화 — `imp(1) ‖ at_ms(8 LE) ‖ len(4 LE) ‖ utf8` 반복.
@@ -3380,10 +3380,10 @@ fn decode_pending(bytes: &[u8]) -> Vec<PendingDirect> {
                 break;
             };
             next = qend;
-            Some(nbeep_core::ReplyRef {
+            Some(landchat_core::ReplyRef {
                 origin,
                 seq,
-                quote: nbeep_core::ReplyRef::excerpt(&String::from_utf8_lossy(
+                quote: landchat_core::ReplyRef::excerpt(&String::from_utf8_lossy(
                     &bytes[end + 44..qend],
                 )),
             })
@@ -3403,23 +3403,23 @@ fn decode_pending(bytes: &[u8]) -> Vec<PendingDirect> {
 
 /// 속도 표기(B/s → 사람이 읽는 단위).
 /// Auto 속도 행의 하단 정보(08-16) — 실측 최고와 그 절반(발신 목표) 또는 무주장
-/// 원칙(수신 — [`nbeep_core::RateLimit::advertised_cap`])을 보여 준다.
+/// 원칙(수신 — [`landchat_core::RateLimit::advertised_cap`])을 보여 준다.
 /// Auto가 아니면 빈 문자열 = 줄 제거. 발신 peak가 세션 재시작으로 비면 "실측 전".
 fn auto_rate_note(
-    limit: nbeep_core::RateLimit,
-    meter: &nbeep_core::RateMeter,
+    limit: landchat_core::RateLimit,
+    meter: &landchat_core::RateMeter,
     sending: bool,
 ) -> String {
-    if limit != nbeep_core::RateLimit::Auto {
+    if limit != landchat_core::RateLimit::Auto {
         return String::new();
     }
     let peak = meter.peak_bps();
-    use nbeep_core::{t, tf, Msg};
+    use landchat_core::{t, tf, Msg};
     if sending {
         if peak == 0 {
             tf(
                 Msg::RateSendFloor,
-                &[&rate_label(nbeep_core::rate::AUTO_FLOOR_BPS)],
+                &[&rate_label(landchat_core::rate::AUTO_FLOOR_BPS)],
             )
         } else {
             tf(
@@ -3477,7 +3477,7 @@ fn batch_take(rem: &mut Vec<(String, u64)>, name: &str, size: u64) -> Option<boo
 
 fn rate_label(bps: u64) -> String {
     if bps == 0 {
-        return nbeep_core::t(nbeep_core::Msg::CapUnlimited).into();
+        return landchat_core::t(landchat_core::Msg::CapUnlimited).into();
     }
     format!("{}/s", human_size(bps))
 }
@@ -3496,23 +3496,23 @@ fn human_size(bytes: u64) -> String {
 /// 목록만 그린다. 정책 판정 한 줄 동반(위반·판정 불가 = ⚠ 사유 — 통과 표기는
 /// 하지 않는다: "통과 = 안전"이 아니다 NFR-S-5).
 fn archive_listing_body(bytes: &[u8]) -> String {
-    use nbeep_safe::zip::{inspect_zip, parse_zip_entries, ZipInspect};
+    use landchat_safe::zip::{inspect_zip, parse_zip_entries, ZipInspect};
     let entries = match parse_zip_entries(bytes) {
         Err(why) => {
             return format!(
                 "{}: {why}",
-                nbeep_core::t(nbeep_core::Msg::ArchiveUnreadable)
+                landchat_core::t(landchat_core::Msg::ArchiveUnreadable)
             )
         }
         Ok(e) => e,
     };
     let files = entries.iter().filter(|e| !e.is_dir).count();
     let total: u64 = entries.iter().map(|e| e.uncompressed).sum();
-    let mut out = nbeep_core::tf(
-        nbeep_core::Msg::ArchiveSummary,
+    let mut out = landchat_core::tf(
+        landchat_core::Msg::ArchiveSummary,
         &[&files.to_string(), &human_size(total)],
     );
-    match inspect_zip(bytes, &nbeep_safe::ArchivePolicy::default()) {
+    match inspect_zip(bytes, &landchat_safe::ArchivePolicy::default()) {
         ZipInspect::Ok(_) => {}
         ZipInspect::Reject(why) => {
             out.push('\n');
@@ -3533,7 +3533,7 @@ fn archive_listing_body(bytes: &[u8]) -> String {
             out.push_str(&format!(
                 "{} {}",
                 e.name,
-                nbeep_core::t(nbeep_core::Msg::ArchiveLinkTag)
+                landchat_core::t(landchat_core::Msg::ArchiveLinkTag)
             ));
         } else {
             out.push_str(&format!("{} — {}", e.name, human_size(e.uncompressed)));
@@ -3541,8 +3541,8 @@ fn archive_listing_body(bytes: &[u8]) -> String {
     }
     if entries.len() > MAX_LIST {
         out.push('\n');
-        out.push_str(&nbeep_core::tf(
-            nbeep_core::Msg::ArchiveMore,
+        out.push_str(&landchat_core::tf(
+            landchat_core::Msg::ArchiveMore,
             &[&(entries.len() - MAX_LIST).to_string()],
         ));
     }
@@ -3555,24 +3555,24 @@ fn xfer_step(
     bytes: &[u8],
     peer: PeerId,
     session: &mut ActorIo,
-    inbox: &mut nbeep_core::XferInbox,
-    outgoing: &mut HashMap<nbeep_core::XferId, (std::path::PathBuf, u64)>,
+    inbox: &mut landchat_core::XferInbox,
+    outgoing: &mut HashMap<landchat_core::XferId, (std::path::PathBuf, u64)>,
     sending: &mut Option<ActiveSend>,
     parked: &mut Vec<(ActiveSend, bool)>,
-    pause_wanted: &mut std::collections::HashSet<nbeep_core::XferId>,
-    recv_started: &mut HashMap<nbeep_core::XferId, u64>,
-    recv_names: &mut HashMap<nbeep_core::XferId, String>,
-    sent_names: &mut HashMap<nbeep_core::XferId, (String, u64)>,
-    canceled: &mut std::collections::HashSet<nbeep_core::XferId>,
+    pause_wanted: &mut std::collections::HashSet<landchat_core::XferId>,
+    recv_started: &mut HashMap<landchat_core::XferId, u64>,
+    recv_names: &mut HashMap<landchat_core::XferId, String>,
+    sent_names: &mut HashMap<landchat_core::XferId, (String, u64)>,
+    canceled: &mut std::collections::HashSet<landchat_core::XferId>,
     peer_window: bool,
-    ack_state: &mut HashMap<nbeep_core::XferId, (u64, u64)>,
+    ack_state: &mut HashMap<landchat_core::XferId, (u64, u64)>,
     proxy: &winit::event_loop::EventLoopProxy<AppEvent>,
-    send_rate: nbeep_core::RateLimit,
-    meter: &mut nbeep_core::RateMeter,
+    send_rate: landchat_core::RateLimit,
+    meter: &mut landchat_core::RateMeter,
     seal_secret: &[u8; 32],
 ) -> Result<(), ()> {
-    use nbeep_core::mux::StreamId;
-    use nbeep_core::XferMsg;
+    use landchat_core::mux::StreamId;
+    use landchat_core::XferMsg;
     let fail = |why: String| {
         let _ = proxy.send_event(AppEvent::XferFailed {
             peer,
@@ -3604,14 +3604,14 @@ fn xfer_step(
                     // 상한 초과 = 자동 거절 + **수신측 상한 공지**(발신자 재시도 판단 근거).
                     let msg = XferMsg::Reject {
                         id,
-                        why: nbeep_core::RejectWhy::TooLarge,
+                        why: landchat_core::RejectWhy::TooLarge,
                         limit: inbox.max_file(),
                     };
                     session
                         .send(StreamId::File, &msg.encode())
                         .map_err(|_| ())?;
-                    fail(nbeep_core::tf(
-                        nbeep_core::Msg::XfRecvRefused,
+                    fail(landchat_core::tf(
+                        landchat_core::Msg::XfRecvRefused,
                         &[&e.to_string()],
                     ));
                 }
@@ -3627,8 +3627,8 @@ fn xfer_step(
                 let _ = proxy.send_event(AppEvent::XferAccepted { peer });
                 // 스트리밍 발신(08-18) — 파일을 메모리에 올리지 않는다.
                 let Ok(mut file) = std::fs::File::open(&path) else {
-                    fail(nbeep_core::tf(
-                        nbeep_core::Msg::XfOpenFailed,
+                    fail(landchat_core::tf(
+                        landchat_core::Msg::XfOpenFailed,
                         &[&path.display().to_string()],
                     ));
                     return Ok(());
@@ -3637,10 +3637,10 @@ fn xfer_step(
                 //   보존분 해시와 **일치할 때만** 그 지점부터. 불일치·범위 초과 =
                 //   처음부터(fail-closed). 같은 패스에서 **전체 해시 시딩**도 한다
                 //   (지연 선언 — 검증 해시와 계속 해시가 같은 프리픽스를 읽는다).
-                let mut hasher = nbeep_crypto::Sha256Stream::new();
+                let mut hasher = landchat_crypto::Sha256Stream::new();
                 let start = if resume_offset > 0 && resume_offset < total {
                     use std::io::{Read as _, Seek as _};
-                    let mut verify = nbeep_crypto::Sha256Stream::new();
+                    let mut verify = landchat_crypto::Sha256Stream::new();
                     let mut left = resume_offset;
                     let mut buf = vec![0u8; 1024 * 1024];
                     let mut ok = file.rewind().is_ok();
@@ -3658,7 +3658,7 @@ fn xfer_step(
                     if ok && left == 0 && verify.finalize() == prefix_sha {
                         resume_offset
                     } else {
-                        hasher = nbeep_crypto::Sha256Stream::new(); // 0부터 = 새 해시
+                        hasher = landchat_crypto::Sha256Stream::new(); // 0부터 = 새 해시
                         0
                     }
                 } else {
@@ -3681,7 +3681,7 @@ fn xfer_step(
                     from: start,
                     acked: start,
                     total,
-                    pacer: nbeep_core::Pacer::new(nbeep_core::negotiate(local, rate_cap)),
+                    pacer: landchat_core::Pacer::new(landchat_core::negotiate(local, rate_cap)),
                     rate_cap,
                     probed: false,
                     started_ms: xfer_now_ms(),
@@ -3693,15 +3693,15 @@ fn xfer_step(
         Ok(XferMsg::Reject { id, why, limit }) => {
             outgoing.remove(&id);
             let extra = if limit > 0 {
-                nbeep_core::tf(
-                    nbeep_core::Msg::PeerCapSuffix,
+                landchat_core::tf(
+                    landchat_core::Msg::PeerCapSuffix,
                     &[&format!("{}MiB", limit / (1024 * 1024))],
                 )
             } else {
                 String::new()
             };
-            fail(nbeep_core::tf(
-                nbeep_core::Msg::XferPeerRejected,
+            fail(landchat_core::tf(
+                landchat_core::Msg::XferPeerRejected,
                 &[&format!("{why:?}"), &extra],
             ));
         }
@@ -3735,8 +3735,8 @@ fn xfer_step(
                         }
                     }
                 }
-                Err(e) => fail(nbeep_core::tf(
-                    nbeep_core::Msg::XfRecvError,
+                Err(e) => fail(landchat_core::tf(
+                    landchat_core::Msg::XfRecvError,
                     &[&e.to_string()],
                 )),
             }
@@ -3750,7 +3750,7 @@ fn xfer_step(
                 if got.declared_sha256 == [0u8; 32] {
                     if sha256 == [0u8; 32] {
                         let _ = session.send(StreamId::File, &XferMsg::Failed { id }.encode());
-                        fail(nbeep_core::t(nbeep_core::Msg::XferNoIntegrity).into());
+                        fail(landchat_core::t(landchat_core::Msg::XferNoIntegrity).into());
                         return Ok(());
                     }
                     got.declared_sha256 = sha256;
@@ -3789,8 +3789,8 @@ fn xfer_step(
             }
             Err(e) => {
                 let _ = session.send(StreamId::File, &XferMsg::Failed { id }.encode());
-                fail(nbeep_core::tf(
-                    nbeep_core::Msg::XfDoneFailed,
+                fail(landchat_core::tf(
+                    landchat_core::Msg::XfDoneFailed,
                     &[&e.to_string()],
                 ));
             }
@@ -3867,17 +3867,17 @@ fn xfer_step(
                 Some((name, mine)) => {
                     let _ = proxy.send_event(AppEvent::XferFailed {
                         peer,
-                        why: nbeep_core::t(nbeep_core::Msg::XferPeerCanceled).into(),
+                        why: landchat_core::t(landchat_core::Msg::XferPeerCanceled).into(),
                         name,
                         mine,
                     });
                 }
                 // 미지 xid — 판정 불가: 종전대로 배치 실패(fail-closed).
-                None => fail(nbeep_core::t(nbeep_core::Msg::XferPeerCanceled).into()),
+                None => fail(landchat_core::t(landchat_core::Msg::XferPeerCanceled).into()),
             }
         }
-        Err(e) => fail(nbeep_core::tf(
-            nbeep_core::Msg::XfWireError,
+        Err(e) => fail(landchat_core::tf(
+            landchat_core::Msg::XfWireError,
             &[&e.to_string()],
         )),
     }
@@ -3944,25 +3944,25 @@ enum Role {
     /// 한 줄 이름 입력 모달(M5-1 — 그룹 생성·개명).
     NamePrompt,
     /// 그룹 스레드 창(M5-1 · Separate 모드 — 팬아웃 발신을 하나의 스레드로 · FR-G-3).
-    GroupChat(nbeep_core::group::GroupId),
+    GroupChat(landchat_core::group::GroupId),
 }
 
 /// 선택 모달(Role::Alert 2버튼)의 문맥 — 결과를 어디에 적용할지(M5-1g).
 /// 수신 제한 목록 창의 행(BL-3 · docs/38 §6) — 4축 항목 또는 그룹 초대 차단(GINV-1 S4 · DR-30 ⑤ 해제 자리 통합).
 #[derive(Clone, Debug)]
 enum BlockRow {
-    Entry(nbeep_core::BlockAxis),
-    Invite(nbeep_core::GroupUid),
+    Entry(landchat_core::BlockAxis),
+    Invite(landchat_core::GroupUid),
 }
 
 /// 수신 요청 대기 메시지(M5-3 2차 ⓒ) — 미확인 발신자의 메시지를 표시 전에 붙들어 둔다(수락 = 그대로 재처리 · 무시 = 폐기).
 struct HeldMsg {
-    text: nbeep_core::SafeText,
+    text: landchat_core::SafeText,
     seq: u64,
     sender: PeerId,
     importance: u8,
     broadcast: bool,
-    reply: Option<nbeep_core::ReplyRef>,
+    reply: Option<landchat_core::ReplyRef>,
 }
 
 /// ★ 청크 윈도(M4-10 ⓐ · 11-05): 수신 확인(`XferMsg::Progress`)이 안 된 바이트가 이만큼이면 발신 펌프가 쉰다(배압 · 수신측
@@ -4002,23 +4002,23 @@ impl Default for IpFilterState {
             accepts: HashMap::new(),
             fired: Vec::new(),
             accept_per_min: ACCEPT_PER_MIN,
-            auto_ms: nbeep_core::block::AUTO_TEMP_MS,
+            auto_ms: landchat_core::block::AUTO_TEMP_MS,
         }
     }
 }
 
 impl IpFilterState {
     /// 판정 — 규칙에 걸리면 true · TCP accept는 분당 계수도 센다(초과 = 임시 규칙 즉시 + fired).
-    fn check(&mut self, ip: std::net::IpAddr, kind: nbeep_net::InboundKind, now_ms: u64) -> bool {
+    fn check(&mut self, ip: std::net::IpAddr, kind: landchat_net::InboundKind, now_ms: u64) -> bool {
         let hit = self.rules.iter().any(|(a, p, until)| {
             until.is_none_or(|u| u > now_ms)
-                && nbeep_core::BlockAxis::Ip {
+                && landchat_core::BlockAxis::Ip {
                     addr: *a,
                     prefix: *p,
                 }
                 .covers_ip(ip)
         });
-        if hit || kind != nbeep_net::InboundKind::Accept || self.accept_per_min == 0 {
+        if hit || kind != landchat_net::InboundKind::Accept || self.accept_per_min == 0 {
             return hit;
         }
         let q = self.accepts.entry(ip).or_default();
@@ -4045,7 +4045,7 @@ impl IpFilterState {
 enum AlertCtx {
     /// 그룹 초대 — 수락/거절 대상.
     GroupInvite {
-        uid: nbeep_core::GroupUid,
+        uid: landchat_core::GroupUid,
         owner: PeerId,
         /// \"이 그룹 초대 다시 받지 않기\"(S3 · 체크박스 — 닫힐 때 호스트가 채운다 · S4 차단 목록의 입력).
         hard: bool,
@@ -4060,7 +4060,7 @@ enum AlertCtx {
     },
     /// 구성원 제외 확인(G4 · 08-15) — 긍정 = roster에서 제외·재배포(소유자만).
     GroupKick {
-        gid: nbeep_core::group::GroupId,
+        gid: landchat_core::group::GroupId,
         peer: PeerId,
     },
     /// 수신 제한 해제 확인(BL-3 · 목록 창 행 클릭) — 4축 항목 또는 그룹 초대 차단(S4).
@@ -4069,15 +4069,15 @@ enum AlertCtx {
     FirstContact { peer: PeerId, block: bool },
     /// 상대가 차단한(재초대 불가) 거절 메모 — 긍정 = 기록 지우기(S4).
     GroupForget {
-        gid: nbeep_core::group::GroupId,
-        uid: nbeep_core::GroupUid,
+        gid: landchat_core::group::GroupId,
+        uid: landchat_core::GroupUid,
         peer: PeerId,
     },
     /// 재초대/정리 선택(GINV-1 S2 · DR-30 · 11-04) — 구성원 모달의 "초대 대기"·"거절됨" 행 클릭. `in_roster`=false면 거절
     /// 메모만 남은 상대(아니오 = 기록 지우기) · true면 명부 안(아니오 = 제외).
     GroupReinvite {
-        gid: nbeep_core::group::GroupId,
-        uid: nbeep_core::GroupUid,
+        gid: landchat_core::group::GroupId,
+        uid: landchat_core::GroupUid,
         peer: PeerId,
         in_roster: bool,
     },
@@ -4092,7 +4092,7 @@ enum NamePurpose {
     /// 선택한 구성원으로 그룹 생성.
     CreateGroup(Vec<PeerId>),
     /// 기존 그룹 개명.
-    RenameGroup(nbeep_core::group::GroupId),
+    RenameGroup(landchat_core::group::GroupId),
     /// 공지 보내기(④ 08-20 · FR-M-6) — 입력 = 공지 본문(발견된 전체에게
     /// **Notice 등급** 팬아웃 · Urgent 공지는 만들지 않는다 — docs/24 "팬아웃
     /// Urgent 1단계 강등"의 정신을 발신에서 지킨다).
@@ -4105,17 +4105,17 @@ enum NamePurpose {
 
 /// 에코 봇 — 버스에 실물 신원으로 참여해 수신 세션을 받고, Chat 메시지를 에코한다.
 /// 발견 힌트의 `PeerId` == Noise 정적 키(실제 아키텍처 그대로 — 인증이 발견을 검증한다).
-fn spawn_echo_bot(bus: &std::sync::Arc<nbeep_net::inmem::InMemoryBus>, name: &str) {
-    use nbeep_core::mux::{MuxSession, StreamId};
-    use nbeep_core::{ChatMessage, DisplayName, MessageBody, Sequencer, Session as _};
-    let identity = nbeep_crypto::Identity::generate();
+fn spawn_echo_bot(bus: &std::sync::Arc<landchat_net::inmem::InMemoryBus>, name: &str) {
+    use landchat_core::mux::{MuxSession, StreamId};
+    use landchat_core::{ChatMessage, DisplayName, MessageBody, Sequencer, Session as _};
+    let identity = landchat_crypto::Identity::generate();
     let display = DisplayName::parse(name).unwrap();
-    let transport = bus.join(identity.peer_id(), display, nbeep_net::Caps::default());
+    let transport = bus.join(identity.peer_id(), display, landchat_net::Caps::default());
     std::thread::spawn(move || {
-        use nbeep_net::Transport as _;
+        use landchat_net::Transport as _;
         let incoming = transport.incoming();
         while let Ok(link) = incoming.recv() {
-            let Ok(session) = nbeep_crypto::NoiseSession::accept(link, &identity) else {
+            let Ok(session) = landchat_crypto::NoiseSession::accept(link, &identity) else {
                 continue;
             };
             let user = session.peer();
@@ -4132,7 +4132,7 @@ fn spawn_echo_bot(bus: &std::sync::Arc<nbeep_net::inmem::InMemoryBus>, name: &st
                     sender_device: identity.peer_id(),
                     seq: seq.issue(),
                     body: MessageBody::Text(format!("에코: {text}")),
-                    importance: nbeep_core::Importance::Normal,
+                    importance: landchat_core::Importance::Normal,
                     broadcast: false,
                 };
                 if mux.send(StreamId::Chat, &reply.encode()).is_err() {
@@ -4167,8 +4167,8 @@ impl Drop for InflightGuard {
 /// GUI로 넘긴다. TOFU 판정·대화 생성은 메인 스레드(user_event) 몫 — TrustStore가 거기 있다.
 /// ★ RL-13 ⓐ(11-04): 동시 핸드셰이크 ≤ `INBOUND_HANDSHAKE_CAP` · 링크마다 `INBOUND_HANDSHAKE_TIMEOUT` 수신 타임아웃.
 fn spawn_inbound_accept(
-    incoming: std::sync::mpsc::Receiver<Box<dyn nbeep_core::Link>>,
-    identity: std::sync::Arc<nbeep_crypto::Identity>,
+    incoming: std::sync::mpsc::Receiver<Box<dyn landchat_core::Link>>,
+    identity: std::sync::Arc<landchat_crypto::Identity>,
     proxy: winit::event_loop::EventLoopProxy<AppEvent>,
     psk: SharedPsk,
 ) {
@@ -4195,7 +4195,7 @@ fn spawn_inbound_accept(
                 // 경로 등급은 핸드셰이크 **전** 실소켓 주소로 판정(M5-3c) — 세션이
                 // 링크를 삼키기 전 마지막 관측 지점이다. 소켓 아님(None) = Local.
                 let ip = link.remote_ip();
-                let path = ip.map_or(nbeep_core::PathClass::Local, nbeep_core::class_of_ip);
+                let path = ip.map_or(landchat_core::PathClass::Local, landchat_core::class_of_ip);
                 // ★ 랑데부 인바운드(X-2 승격 · 11-06)도 이 펌프로 온다 — 배지(`via_server`)만 링크 표식으로 가른다.
                 let via_server = link.rendezvous();
                 // ★ 형제 기기 수락(ADR-0015 §3-3) — 내 PSK가 있으면 XX/XXpsk3를 첫 메시지로
@@ -4210,7 +4210,7 @@ fn spawn_inbound_accept(
                 };
                 // 핸드셰이크(블로킹) — 실패(자기 키 복제 U-P2 포함)면 조용히 버린다.
                 let (session, via_psk) =
-                    match nbeep_crypto::NoiseSession::accept_any(link, &identity, psk_now.as_ref())
+                    match landchat_crypto::NoiseSession::accept_any(link, &identity, psk_now.as_ref())
                     {
                         Ok(v) => v,
                         Err(_) => {
@@ -4261,20 +4261,20 @@ enum PickerPurpose {
 /// 대화창 입력을 명령으로 가른 결과(08-15).
 enum CmdOutcome {
     /// 보낼 것이 남았다(명령이 아니었다 — 첫 글자가 `/`가 아닌 입력 · 08-16 규칙).
-    Send(Option<nbeep_core::SafeText>),
+    Send(Option<landchat_core::SafeText>),
     /// 등급 명령(④ — /notice·/urgent)의 본문을 보낸다(0 일반 · 1 알림 · 2 긴급).
-    SendGraded(nbeep_core::SafeText, u8),
+    SendGraded(landchat_core::SafeText, u8),
     /// 명령으로 처리했다 — **상대에게 보내지 않는다**.
     Handled,
 }
 
 /// 신뢰 등급의 사람 말 라벨(`/trust` 출력 · 카드·목록 문구와 같은 어휘).
-fn trust_label(lv: nbeep_core::TrustLevel) -> &'static str {
-    use nbeep_core::TrustLevel as L;
+fn trust_label(lv: landchat_core::TrustLevel) -> &'static str {
+    use landchat_core::TrustLevel as L;
     match lv {
-        L::Unverified => nbeep_core::t(nbeep_core::Msg::TrustLabelUnverified),
-        L::Pinned => nbeep_core::t(nbeep_core::Msg::TrustLabelPinned),
-        L::FingerprintVerified => nbeep_core::t(nbeep_core::Msg::TrustLabelVerified),
+        L::Unverified => landchat_core::t(landchat_core::Msg::TrustLabelUnverified),
+        L::Pinned => landchat_core::t(landchat_core::Msg::TrustLabelPinned),
+        L::FingerprintVerified => landchat_core::t(landchat_core::Msg::TrustLabelVerified),
     }
 }
 
@@ -4290,19 +4290,19 @@ struct App {
     /// Single 모드에서 주 창에 표시 중인 대화(None = 목록).
     single_open: Option<PeerId>,
     /// 내 신원 — 발견·세션·발신 봉투가 전부 이 키 하나에서 나온다.
-    identity: std::sync::Arc<nbeep_crypto::Identity>,
-    seq: nbeep_core::Sequencer,
+    identity: std::sync::Arc<landchat_crypto::Identity>,
+    seq: landchat_core::Sequencer,
     /// 전송 — 데모(InMemory) 또는 실물(`LocalDirect`). 같은 `Transport` 트레이트라 App은 구별 안 함.
     /// `Arc` = 연결 수립 워커(M2-8)와 공유 — 죽은 상대 연결이 UI 스레드를 막지 않는다.
-    transport: std::sync::Arc<dyn nbeep_net::Transport + Send + Sync>,
+    transport: std::sync::Arc<dyn landchat_net::Transport + Send + Sync>,
     /// 연결 수립 중인 상대(M2-8 — 중복 클릭 가드).
     connecting: ConnectLatch,
     /// Managed 릴레이 서버 접속(X-2b · ADR-0013 §12-1) — 원천은 설정(`net.server.*`).
     /// Drop = 수락 스레드·클라 액터 정리(Weak 승격 실패). None = Unmanaged/미접속.
-    relay: Option<std::sync::Arc<nbeep_relay::RelayClient>>,
+    relay: Option<std::sync::Arc<landchat_relay::RelayClient>>,
     /// ★ 사다리 전송(X-2 승격 · 11-06) — `transport`와 **같은 객체**의 구체 핸들. 서버 접속이 붙고 떨어질 때
     /// `set_relay`로 랑데부 단을 갈아 끼운다(수명은 `relay`의 Arc — 사다리는 Weak). 데모(InMemory)는 None.
-    ladder: Option<std::sync::Arc<nbeep_relay::LadderTransport>>,
+    ladder: Option<std::sync::Arc<landchat_relay::LadderTransport>>,
     /// 서버 접속 워커 가동 중(중복 시도 가드 — 13 §12-1).
     relay_connecting: bool,
     /// 서버 재접속 백오프 — (단계, 다음 시도 at_ms). 핀 불일치 = `u64::MAX`(수동만).
@@ -4338,7 +4338,7 @@ struct App {
     user_glance: crate::userident::UserGlance,
     /// 내 후계 증명서 **사슬**(ADR-0015 §3-5 · S2-f · 09-06 연속 교체 대비) — 오래된 것이 앞 ·
     /// `data/user.succ`에 두고 세션마다 전부 제시(꺼져 있던 상대도 자기 기록에서 닿는 지점부터 잇는다).
-    succession: Vec<nbeep_core::Succession>,
+    succession: Vec<landchat_core::Succession>,
     /// 마지막 교체 실행 시각(ms · 0 = 없음) — 잠금 창.
     rotate_done_ms: u64,
     /// 적용한 후계(옛 공개키 → 새 공개키 · 런타임) — 키 봉인본 병합에서 "후계가 이긴다".
@@ -4365,14 +4365,14 @@ struct App {
     /// Some(사유) 동안 자동 접속이 서지 않는다. 해제 = 설정 변경 또는 다음 테스트.
     relay_test_failed: Option<String>,
     /// 목록 필터 바(08-22 사용자 확정 — 툴바 아래 칩 3그룹 · 설정 영속).
-    filter_bar: nbeep_ui::FilterBarWidget,
-    discovery: std::sync::mpsc::Receiver<nbeep_net::DiscoveryEvent>,
-    table: nbeep_core::PeerTable,
+    filter_bar: landchat_ui::FilterBarWidget,
+    discovery: std::sync::mpsc::Receiver<landchat_net::DiscoveryEvent>,
+    table: landchat_core::PeerTable,
     /// TOFU 신뢰 저장 — 파일 영속(M2-5a · 변경 즉시 암호화 저장 · R-17 해소).
-    trust: nbeep_store::FileTrustStore,
+    trust: landchat_store::FileTrustStore,
     /// 상대별 대화 상태 — 뷰와 무관하게 유지(동시 대화의 실체).
     conversations: HashMap<PeerId, Conversation>,
-    dedup: nbeep_core::DedupIndex,
+    dedup: landchat_core::DedupIndex,
     started: Instant,
     /// 주 창 하단 상태바 문구.
     status: String,
@@ -4381,13 +4381,13 @@ struct App {
     /// 설정 영속(M3-15 · ADR-0011) — 변경은 mark만, 저장은 tick/종료 flush가 1회씩.
     conf: conf::Store,
     /// 영역별 글꼴 설정(설정에서 파생 — 크기·굵기·기울임).
-    fonts: nbeep_ui::FontPrefs,
+    fonts: landchat_ui::FontPrefs,
     /// 열린 설정 창의 뷰(설정 창은 항상 별도 OS 창 1개).
     settings_view: Option<SettingsWidget>,
     /// 앱 창 아이콘(브랜딩 · 전 창 공통). 지원 안 되면 None.
     icon: Option<winit::window::Icon>,
     /// 파일 선택 대화상자(dlg FilePicker · docs/50 P3 — 열려 있을 때만 Some).
-    picker_view: Option<nbeep_ui::FilePicker>,
+    picker_view: Option<landchat_ui::FilePicker>,
     /// 열린 대화상자의 용도(결과를 어디로 보낼지).
     picker_purpose: Option<PickerPurpose>,
     /// 마지막으로 머문 폴더(세션 기억 — 다음 대화상자의 시작점 · 없으면 홈).
@@ -4405,7 +4405,7 @@ struct App {
     /// 발견이 닿지 않는 상대에게 사람이 알려줄 값이라 **화면에 항상 보여야 한다**(DR-19).
     listen_port: Option<u16>,
     /// 프로필 변경 화면 뷰(M3-17 — 열려 있을 때만 Some).
-    profile_view: Option<nbeep_ui::ProfileWidget>,
+    profile_view: Option<landchat_ui::ProfileWidget>,
     /// 상대 프로필(M3-17 — 세션 경유 수신 · 목록·제목 표시 우선).
     peer_profiles: HashMap<PeerId, PeerProfile>,
     /// ★ 상대 기기의 앱 버전(11-04 · 프로필 Info bit7 · 세션마다 프리페치로 들어온다 · 영속 안 함). 용도 = 상대가
@@ -4420,7 +4420,7 @@ struct App {
     /// 네트워크 점검 로거(netmon · 08-21 — `netmon.enabled` 옵트인) — None = 끔.
     netmon_log: Option<crate::statuslog::StatusLog>,
     /// netmon 직전 스냅숏(델타의 기준점).
-    netmon_prev: nbeep_net::netmon::NetSnapshot,
+    netmon_prev: landchat_net::netmon::NetSnapshot,
     /// netmon 마지막 기록 시각(unix 초).
     netmon_last_sec: u64,
     /// 마지막 공지(브로드캐스트) 발신 시각(ms) — 3초 1회 제한(08-21 사용자 확정).
@@ -4448,25 +4448,25 @@ struct App {
     wire_pending_ms: u64,
     /// 내장 12간지 아바타(키 → 그림 · 08-14) — 기동 시 1회 해석(NBAV1 fail-soft).
     /// 내장 아바타 캐시 — **지연 디코드**(MEM-1 ③ · 11-06): 처음 쓰는 키만 펼쳐 넣는다([`Self::builtin_avatar`]).
-    builtin_avatars: std::cell::RefCell<HashMap<String, Rc<nbeep_ui::IconImage>>>,
+    builtin_avatars: std::cell::RefCell<HashMap<String, Rc<landchat_ui::IconImage>>>,
     /// 내 사진(imgdec 디코드 완료본 · 08-14) — 툴바 프로필 버튼·프로필 프리뷰 공용.
-    my_avatar: Option<Rc<nbeep_ui::IconImage>>,
+    my_avatar: Option<Rc<landchat_ui::IconImage>>,
     /// 시스템 트레이(M3-2a · Windows — 비지원 OS는 None). 아이콘 = 내 아바타.
-    tray: Option<nbeep_plat::tray::TrayHandle>,
+    tray: Option<landchat_plat::tray::TrayHandle>,
     /// 상대 프로필 보기 뷰(우클릭 ▸ 프로필 보기 — 열려 있을 때만 Some).
-    peer_info_view: Option<nbeep_ui::PeerInfoWidget>,
+    peer_info_view: Option<landchat_ui::PeerInfoWidget>,
     /// 주소 입력 모달 뷰(DR-19 · M3-16 — 열려 있을 때만 Some).
-    addr_view: Option<nbeep_ui::AddrPromptWidget>,
+    addr_view: Option<landchat_ui::AddrPromptWidget>,
     /// About 뷰(열려 있을 때만 Some).
     about_view: Option<AboutWidget>,
     /// 내 기기 목록 창(10-09).
-    devices_view: Option<nbeep_ui::DevicesWidget>,
+    devices_view: Option<landchat_ui::DevicesWidget>,
     /// 기기 폐기 무장(기기, 시각 ms) — 5초 안 두 번째 클릭에서 실행("사용자 키 교체"와 같은 안전장치).
     revoke_armed: Option<(PeerId, u64)>,
     /// 설정 행동 "내 기기 목록 열기…" → `about_to_wait`에서 창 생성(`apply_settings`에는 이벤트 루프 핸들이 없다).
     want_devices_window: bool,
     /// 경고 모달 뷰(열려 있을 때만 Some).
-    alert_view: Option<nbeep_ui::AlertWidget>,
+    alert_view: Option<landchat_ui::AlertWidget>,
     /// 열어야 할 경고(제목, 본문, 진원 창) — 이벤트 루프 참조가 없는 지점에서
     /// 요청되면 `about_to_wait`가 연다(pending_picker와 같은 패턴). 진원 창이
     /// 소유·위치 기준(08-20 — 메인 소유면 경고가 뜰 때 메인 묶음이 대화창
@@ -4475,17 +4475,17 @@ struct App {
     /// DnD 수집 버퍼(08-20 4차) — winit은 파일당 이벤트라 한 번의 드롭을
     /// 여기 모았다가 about_to_wait에서 **요청 단위로 선판정**한다.
     pending_drops: Vec<(WindowId, std::path::PathBuf)>,
-    quarantine_view: Option<nbeep_ui::QuarantineWidget>,
+    quarantine_view: Option<landchat_ui::QuarantineWidget>,
     /// 대화함 뷰(M3-23 — 열려 있을 때만 Some).
-    convbox_view: Option<nbeep_ui::ConvboxWidget>,
+    convbox_view: Option<landchat_ui::ConvboxWidget>,
     /// 상대별 진행 중 전송(목록 막대·대화창 진척 줄 공용).
-    xfer_progress: HashMap<PeerId, nbeep_ui::XferProgress>,
+    xfer_progress: HashMap<PeerId, landchat_ui::XferProgress>,
     /// 상대별 대화 왕래 장부 — 파일 전송 자격(상호 확인)의 근거.
-    ledger: nbeep_core::ExchangeLedger,
+    ledger: landchat_core::ExchangeLedger,
     /// 전역 승인 정책(설정 `xfer.approval` · 기간 만료 시 자동 복귀).
-    approval: nbeep_core::ApprovalPolicy,
+    approval: landchat_core::ApprovalPolicy,
     /// 기간 자동 승인 길이(설정 `xfer.approval_window`).
-    approval_window: nbeep_core::AutoWindow,
+    approval_window: landchat_core::AutoWindow,
     /// 기간 자동 승인 시작 시각(Unix 초 · 표시용).
     approval_started_unix: Option<u64>,
     /// 하단 정보를 마지막으로 갱신한 초(1초 주기 판단).
@@ -4493,7 +4493,7 @@ struct App {
     /// 대기 시간(초 · 설정 `xfer.timeout_sec`) — 승인 창·발신 대기 공용.
     wait_timeout_sec: u64,
     /// 상대별 승인 화면(열려 있는 동안 유지).
-    approve_view: HashMap<PeerId, nbeep_ui::OfferPromptWidget>,
+    approve_view: HashMap<PeerId, landchat_ui::OfferPromptWidget>,
     /// 다음 루프에서 만들 승인 창.
     pending_approve_window: Option<PeerId>,
     /// 슬롯별 얼굴(설정 글꼴명으로 로드 · 없으면 기본 폰트).
@@ -4528,13 +4528,13 @@ struct App {
     /// 상대별 배치 집계 (보낸 파일 수, 총 파일 수, 보낸 바이트, 총 바이트).
     send_batch: HashMap<PeerId, (u32, u32, u64, u64)>,
     /// 발신 협상 대기 중인가(수락 전) — 큐 진행 판단.
-    awaiting_accept: HashMap<PeerId, nbeep_core::XferId>,
+    awaiting_accept: HashMap<PeerId, landchat_core::XferId>,
     /// 진행 중(수락 후) 발신 — 취소 라우팅용(08-16 · 배너 "취소" → CancelXfer).
-    active_send: HashMap<PeerId, nbeep_core::XferId>,
+    active_send: HashMap<PeerId, landchat_core::XferId>,
     /// 트레이 배지 마지막 적용값(M3-2e) — 바뀔 때만 `TrayHandle::update`(clip `refresh_sync_indicator` 비교 방식).
     tray_badges_last: Option<crate::userident::TrayBadges>,
     /// 진행 중(수락 후) 수신 — 위와 대칭.
-    active_recv: HashMap<PeerId, nbeep_core::XferId>,
+    active_recv: HashMap<PeerId, landchat_core::XferId>,
     /// 상대에게서 받은 마지막 메시지 seq(N-2 읽음 up-to · 읽음 ack 대상).
     last_recv_seq: HashMap<PeerId, u64>,
     /// 확대 미리보기 창 내용(08-16 — 단일 창 · [`Role::ImageView`]의 짝).
@@ -4553,7 +4553,7 @@ struct App {
     system_dark: Option<bool>,
     /// 발신 대기 창의 **승인 타임아웃 타이머**(상대별 · 렌더 안 함 — M4-2d는
     /// 창을 배치 패널로 바꿨다. 이건 순수 타이머로 남아 승인 무응답 시 취소한다).
-    send_wait: HashMap<PeerId, nbeep_ui::TimeoutButton>,
+    send_wait: HashMap<PeerId, landchat_ui::TimeoutButton>,
     /// 발신 배치 패널(M4-2d · 상대별) — 개수·총량·스크롤 목록·파일별 아이콘 제어.
     /// 일시정지된 발신 파일(M4-2d · 상대별 경로 집합) — 큐 펌프가 건너뛴다(대기
     /// 파일 pass) · 활성 전송은 P2에서 액터 pump gate로 확장.
@@ -4568,7 +4568,7 @@ struct App {
     /// 배치의 이후 오퍼는 재확인 없이 자동 거절·라인 종결(2파일 실기 구멍).
     batch_declined: HashMap<PeerId, Vec<(String, u64)>>,
     /// 수신 전송의 이름→xid(M4-2e — 수신측 ⏸▶✕가 1슬롯(active_recv)에 안 갇히게).
-    recv_xids: HashMap<PeerId, Vec<(String, nbeep_core::XferId)>>,
+    recv_xids: HashMap<PeerId, Vec<(String, landchat_core::XferId)>>,
     /// 발신측이 정지시킨 수신 파일 이름(M4-2e — 수신 배너 유지·전체취소 포함 판단).
     recv_paused: HashMap<PeerId, std::collections::HashSet<String>>,
     /// 수신 배치 집계(M4-2e — 배너 합산 표기): (완료 수, 총 수, 완료 바이트, 총 바이트).
@@ -4584,34 +4584,34 @@ struct App {
     /// 일시정지로 **보관 중인 발신**(M4-2e ⓐ · 상대별) — (이름, 크기, 경로, xid).
     /// 액터 parked 슬롯의 앱측 그림자: 다음 파일 펌프·재개 요청·취소·Closed
     /// 재-Offer 원료가 여기서 나온다.
-    paused_sends: HashMap<PeerId, Vec<(String, u64, std::path::PathBuf, nbeep_core::XferId)>>,
+    paused_sends: HashMap<PeerId, Vec<(String, u64, std::path::PathBuf, landchat_core::XferId)>>,
     /// 이번 배치에서 **용량 초과로 제외**된 파일(M4-2e · 상대별 이름·크기) —
     /// 전송하지 않지만 목록(스레드 라인·manifest)에는 보인다(사용자 확정 08-19
     /// "파일 단위 검사 · 제외 상태로 목록에"). 배치 종료 때 함께 비운다.
     send_excluded: HashMap<PeerId, Vec<(String, u64)>>,
     /// 다음 루프에서 만들 발신 대기 창(창 생성은 ActiveEventLoop가 필요하다).
     /// 보내기 속도 상한(설정 `xfer.send_rate`).
-    send_rate: nbeep_core::RateLimit,
+    send_rate: landchat_core::RateLimit,
     /// 받기 속도 상한(설정 `xfer.recv_rate`) — Accept로 상대에게 공지된다.
-    recv_rate: nbeep_core::RateLimit,
+    recv_rate: landchat_core::RateLimit,
     /// 처리량 계측 — 자동 모드의 근거(관측 최고치의 50%).
-    send_meter: nbeep_core::RateMeter,
-    recv_meter: nbeep_core::RateMeter,
+    send_meter: landchat_core::RateMeter,
+    recv_meter: landchat_core::RateMeter,
     /// 주 창 상단 Pull-down 메뉴(목록 모드 전용).
     menu: MenuBar,
     /// 주 창 툴바(메뉴 아래 · 이미지 버튼 · 목록 모드 전용).
     toolbar: Toolbar,
     /// 목록 정렬 드롭다운(08-15 — 툴바 행 좌측 끝 슬롯 · IconDropdown 첫 사용처).
     /// 값 = `ui.list_sort`(영속 · 설정 화면 Radio와 상호 동기화).
-    sort_drop: nbeep_ui::IconDropdown,
+    sort_drop: landchat_ui::IconDropdown,
     /// 세션이 끊긴 상대(AppEvent::Closed) — 목록 상태 점 Lost 근거. 재수립 시 제거.
     closed_peers: std::collections::HashSet<PeerId>,
     /// 내 신원 복제 경고를 이미 냈는가(R-12 U-P1 — 실행당 1회 · 탐지이지 방지가 아니다).
     clone_warned: bool,
     /// 남의 키 복제 관측(R-12 U-P1 제3자 · docs/21 §5) — 같은 키·다른 instance가 창 안에 번갈아 오는지.
-    clone_watch: nbeep_net::CloneWatch,
+    clone_watch: landchat_net::CloneWatch,
     /// 상대별 번갈음 횟수 — 재기동(1회 교체)과 구분하려고 [`CLONE_PEER_HITS`]회부터 복제로 본다.
-    clone_hits: HashMap<PeerId, (u8, nbeep_core::MonoInstant)>,
+    clone_hits: HashMap<PeerId, (u8, landchat_core::MonoInstant)>,
     /// 복제 의심으로 표식한 상대(행 `dup_key` · 이탈하면 풀린다).
     clone_peers: std::collections::HashSet<PeerId>,
     /// ★ Bye를 보내고 떠난 상대(M2-4b · 11-06) — `Closed`에서 자동 재연결을 걸지 않는 근거. 해제 = 발견에
@@ -4624,18 +4624,18 @@ struct App {
     /// (`install_conversation`)이 되찾아 간다 — 그전엔 끊김 = 스레드 통째 소실이었다.
     /// (영속 기록은 M2-5b — 이건 프로세스 수명 안의 보존이다.)
     parked_lines: HashMap<PeerId, Vec<ChatLine>>,
-    /// 격리함 썸네일 캐시(`.beepq` 경로 → 디코드 결과 · `None` = 요청 중/실패·비이미지).
+    /// 격리함 썸네일 캐시(`.landchatq` 경로 → 디코드 결과 · `None` = 요청 중/실패·비이미지).
     /// 채움은 워커(`Decoded(QThumb)`) — 행 재적재가 imgdec를 재호출하지 않게 한다.
     /// ★ MEM-1 ②(11-05): 값 = (썸네일, 마지막 접근 순번) · 상한 [`Self::QTHUMB_MAX`] — 넘치면 가장 오래
     ///   안 본 것부터 비운다(종전 무제한 — 1건 16KiB · 이미지 1,000건 = 16MB 상주). 비워진 행은
     ///   다시 보일 때 워커가 재생성(디스크 + imgdec · 보이는 행만).
-    qthumbs: HashMap<String, (Option<std::rc::Rc<nbeep_ui::IconImage>>, u64)>,
+    qthumbs: HashMap<String, (Option<std::rc::Rc<landchat_ui::IconImage>>, u64)>,
     /// `qthumbs` 접근 순번 시계(단조 증가).
     qthumb_clock: u64,
     /// **비발견 상대**(수동 등록·다른 서브넷 인바운드 — 사용자 실기 08-13) — 발견
     /// 테이블에 ANNOUNCE가 안 닿아도 목록에 유지한다(대화창을 닫으면 사라지던 버그).
     /// 이름은 성립 시 스냅샷(프로필 이름은 2줄째로 따로 표시된다).
-    extra_peers: HashMap<PeerId, nbeep_core::DisplayName>,
+    extra_peers: HashMap<PeerId, landchat_core::DisplayName>,
     /// 성공한 수동 등록 주소(DR-19) — 세션이 끊긴 뒤 목록에서 다시 클릭하면
     /// 발견 주소록에 없어도 이 주소로 재연결한다.
     manual_addrs: HashMap<PeerId, String>,
@@ -4646,8 +4646,8 @@ struct App {
     /// 알림 판정 기록(M3-8 잔여 · 11-06 · 헤드리스 `dump` 판정용 · 상한 32 · 봉투만 = 키·강도·사유).
     notify_log: VecDeque<(
         String,
-        nbeep_core::AlertLevel,
-        Option<nbeep_core::SuppressReason>,
+        landchat_core::AlertLevel,
+        Option<landchat_core::SuppressReason>,
     )>,
     /// 발신자별 `Urgent` 수신 시각(now_ms · 24h 유지 — FR-S-42 횟수 표시 + N분 속도 강등의 원천).
     urgent_log: HashMap<PeerId, VecDeque<u64>>,
@@ -4657,7 +4657,7 @@ struct App {
     /// 토큰은 OS를 불투명하게 왕복하고, 해석은 여기서만 한다(봉투 원리).
     notify_targets: HashMap<String, NotifyTarget>,
     /// 그 대화를 마지막으로 확인한 시각(뷰가 열려 있던 마지막 순간 — 목록에 표시).
-    last_read: HashMap<PeerId, nbeep_ui::WallTime>,
+    last_read: HashMap<PeerId, landchat_ui::WallTime>,
     /// 자동 재연결 스케줄(사용자 확정 08-13 ⓑ) — `(백오프 단계, 다음 시도 at_ms)`.
     /// 끊김·연결 실패 시 해제, 성공·수동 클릭·상한 도달 시 해제.
     reconnect: HashMap<PeerId, (u8, u64)>,
@@ -4672,15 +4672,15 @@ struct App {
     list_refresh_ms: u64,
     /// 그룹 저장(M5-1 · FR-G-1) — `groups.seg` 암호화 영속(트러스트와 같은 결 —
     /// 그룹 이름·구성원은 인간관계 목록이다).
-    groups: nbeep_store::FileGroupStore,
+    groups: landchat_store::FileGroupStore,
     /// 그룹 스레드(FR-G-3 — 팬아웃 발신을 하나의 스레드로) — 뷰와 분리(DR-26 동형).
-    group_threads: HashMap<nbeep_core::group::GroupId, Vec<ChatLine>>,
+    group_threads: HashMap<landchat_core::group::GroupId, Vec<ChatLine>>,
     /// 그룹 스레드 뷰(단일 모드 주 창 전환용) — 열려 있는 그룹.
-    single_open_group: Option<nbeep_core::group::GroupId>,
+    single_open_group: Option<landchat_core::group::GroupId>,
     /// 그룹 스레드 뷰들(그룹별 · 단일/별도 창 공용 — chats와 동형).
-    gchats: HashMap<nbeep_core::group::GroupId, ChatViewWidget>,
+    gchats: HashMap<landchat_core::group::GroupId, ChatViewWidget>,
     /// 이름 입력 모달 뷰(열려 있을 때만 Some) + 용도.
-    name_prompt: Option<nbeep_ui::TextPromptWidget>,
+    name_prompt: Option<landchat_ui::TextPromptWidget>,
     name_prompt_for: Option<NamePurpose>,
     /// ★ 1:1 **오프라인 대기 큐**(M4-6 · C-3 · 08-20 사용자 확정 — **재시작 유지**):
     /// 세션이 없을 때의 발신을 상대별로 보관했다가 성립 합류점에서 flush한다.
@@ -4692,12 +4692,12 @@ struct App {
     /// "자동 연결 시도 후 전송" · 보관 주체 = 송신자). 백오프 소진 시 실패 라인으로 종결.
     pending_group_sends: HashMap<PeerId, Vec<PendingGroupSend>>,
     /// 미연결 구성원에게 이어 보낼 그룹 파일 경로(M5-1g 파일 팬아웃 — 08-13).
-    pending_group_files: HashMap<PeerId, Vec<(nbeep_core::group::GroupId, std::path::PathBuf)>>,
+    pending_group_files: HashMap<PeerId, Vec<(landchat_core::group::GroupId, std::path::PathBuf)>>,
     /// 그룹발 파일 전송 집계(M5-1h · 08-23) — 방별 풍선 목록(카운터의 원료).
-    group_xfers: HashMap<nbeep_core::group::GroupId, Vec<GroupXfer>>,
+    group_xfers: HashMap<landchat_core::group::GroupId, Vec<GroupXfer>>,
     /// 그룹발 발신 표식(M5-1h) — (구성원, 원본 경로) → 방: 펌프·이벤트가 이
     /// 파일을 그룹 풍선으로 라우팅하는 키. 종결 시 제거 · 상한 64/상대(13 §12-1).
-    group_send_tags: HashMap<PeerId, Vec<(std::path::PathBuf, nbeep_core::group::GroupId)>>,
+    group_send_tags: HashMap<PeerId, Vec<(std::path::PathBuf, landchat_core::group::GroupId)>>,
     /// ★ 접힌 스레드 **기기마다 파일 오퍼** 집계(ADR-0015 §5-1 · S3 · 11-07 사용자 결정): 키 = 뷰 키(대표) ·
     /// `GroupXfer` 재사용(기기 = 구성원). 그룹 팬아웃과 같은 문법 — 기기별 1:1 전송 스택은 그대로, 이건 접어 보여 주는 장부.
     fold_xfers: HashMap<PeerId, Vec<GroupXfer>>,
@@ -4707,40 +4707,40 @@ struct App {
     recv_group_hints: HashMap<PeerId, Vec<(String, u64, [u8; 32])>>,
     /// 수신측 그룹 라우팅 장부(M5-1h) — 방별 (발신자, 이름, 크기): 그룹 스레드
     /// 수신 라인의 이벤트 라우팅·⏸▶✕ 대상 식별. 상한 32/방.
-    recv_group_live: HashMap<nbeep_core::group::GroupId, Vec<(PeerId, String, u64)>>,
+    recv_group_live: HashMap<landchat_core::group::GroupId, Vec<(PeerId, String, u64)>>,
     /// 미연결 구성원에게 이어 보낼 그룹 제어 프레임(초대·명부 — M5-1g).
     pending_invites: HashMap<PeerId, Vec<Vec<u8>>>,
     // (삭제 11-04 · GINV-1 S1) 수락 확인 집합 `group_accepts`는 메모리뿐이라 소유자 재시작마다 전원이 "초대 대기"로
     // 보였다 → 구성원 상태 메모는 `groups.seg` v4(`FileGroupStore::note_member`/`member_meta`)가 영속한다.
     /// 방 미확인 메시지 수(M5-1g — 그룹판 unread).
-    gunread: HashMap<nbeep_core::group::GroupId, u32>,
+    gunread: HashMap<landchat_core::group::GroupId, u32>,
     /// 열린 선택 모달의 문맥(초대 수락/거절 등) — Role::Alert 결과 라우팅.
     alert_ctx: Option<AlertCtx>,
     /// 요청 대기 중인 원격 인바운드 세션(M5-3b · §6) — 슬롯 1개(모달 1개 규칙).
     /// 점유 중 추가 원격 인바운드는 드롭(fail-closed). 거절·불일치 = 드롭 = 소켓 닫힘.
     pending_remote: Option<PendingRemote>,
     /// 구성원 모달 열기 대기(08-15 — el은 about_to_wait에 있다 · 내용은 열 때 계산).
-    pending_members: Option<nbeep_core::group::GroupId>,
+    pending_members: Option<landchat_core::group::GroupId>,
     /// 상대 카드 열기 대기(`/verify` — el은 about_to_wait에 있다 · pending_members와 같은 문법).
     pending_peer_info: Option<PeerId>,
     /// 지문 대조를 이미 권한 상대(대화당 1회 — 반복되면 소음이 되고 안 읽힌다).
     /// 열려 있는 구성원 모달의 문맥(G4) — (방, 표시 순서의 구성원, 내가 소유자인가).
     /// 행 클릭(제외)의 인덱스 해석 근거 — 모달 내용과 같은 순서로 만든다.
-    members_ctx: Option<(nbeep_core::group::GroupId, Vec<PeerId>, bool)>,
+    members_ctx: Option<(landchat_core::group::GroupId, Vec<PeerId>, bool)>,
     /// 초대 만료 틱 다음 시각(S2 · 60초 페이스).
     invite_expire_at: u64,
     /// ★ 기록 저장 디바운스(RL-7 · 11-04): 더티 상대 → 처음 더티가 된 시각(ms). 쓰기는 `history_flush_tick`이
     /// quiet(`HISTORY_QUIET_MS`) 또는 max(`HISTORY_MAX_DELAY_MS`)에 한 번 — 메시지 연타·파일 종결 3연타가 1회로 접힌다.
     history_dirty: HashMap<PeerId, u64>,
     /// 더티 그룹 → 처음 더티 시각(ms) — 1:1과 같은 틱이 비운다.
-    group_history_dirty: HashMap<nbeep_core::group::GroupId, u64>,
+    group_history_dirty: HashMap<landchat_core::group::GroupId, u64>,
     /// 마지막 더티 표시 시각(ms) — quiet 판정.
     history_mark_at: u64,
     /// 마지막 flush 뒤 더티 표시 횟수(접힘 비율 계측 · 로그 `coalesced`).
     history_marks: u32,
     /// ★ RL-7 2단(11-05): 세그먼트별(파일 stem) 마지막으로 쓴 평문의 모양 — 앞부분 불변이면 새 레코드만 **append**(O(new)) ·
     /// 바뀌었거나 프레임 상한이면 전량 재작성. 부팅 복원이 채우고, 빈 스레드 삭제가 지운다. 없는 stem = 다음 쓰기는 전량(v1 → v2 이관).
-    history_seg: HashMap<String, nbeep_store::histfile::SegState>,
+    history_seg: HashMap<String, landchat_store::histfile::SegState>,
     /// 이벤트 루프 틱 수(RL-10 계측 · `[idle] ticks=` · PAINT_TRACE).
     tick_count: u64,
     /// ack 왕복 계측(INS-6 · ACK_TRACE): 발신 seq → 발신 시각 · 도착한 Delivered ack의 왕복 ms.
@@ -4753,12 +4753,12 @@ struct App {
     /// 비교로는 dedup이 안 된다 · 평문은 어차피 설정 메모리에 있다).
     pii_last: Option<String>,
     /// 거절 실행 취소 대기(S3): uid → (소유자, hard, 보낼 시각 ms). 방 행 클릭 = 취소.
-    pending_declines: HashMap<nbeep_core::GroupUid, (PeerId, bool, u64)>,
+    pending_declines: HashMap<landchat_core::GroupUid, (PeerId, bool, u64)>,
     /// 방금 보낸 따라잡기 청구(S4-GLARE) — (형제, 스레드, 원 발신 기기) → (after_seq, 보낸 시각 ms).
     recent_sync_pulls: HashMap<(PeerId, PeerId, PeerId), (u64, u64)>,
     /// ★ 수신 제한 목록(docs/38 · BL-1~4 · 11-05) — `blocks.seg` 봉인 영속. Peer 축은 trust `blocked` 플래그와 동기해
     /// 핸드셰이크 판정(`TrustedSession::wrap`)을 그대로 재사용한다.
-    blocks: nbeep_store::FileBlockList,
+    blocks: landchat_store::FileBlockList,
     /// 전송 계층 소켓 스레드와 공유하는 IP 규칙 스냅샷 + accept 계수(BL-2/4).
     ip_filter: std::sync::Arc<std::sync::Mutex<IpFilterState>>,
     /// 상대별 메시지 수신 시각 창(BL-4 · 초당 5건 × 10초 초과 = 자동 임시 차단).
@@ -4780,7 +4780,7 @@ struct App {
     /// 설정 초기화 확인 대기(08-15 · 고급 — 확인 모달은 about_to_wait에서 연다).
     pending_reset: bool,
     /// ★ 보안 설정 확인 훅(M3-11 · 11-06) — 모달을 기다리는 변경 (키, 새 값, 이전 값, 본문 문구). 모달은 about_to_wait(el).
-    pending_setting_confirm: Option<(&'static str, String, String, nbeep_core::Msg)>,
+    pending_setting_confirm: Option<(&'static str, String, String, landchat_core::Msg)>,
     /// ★ M3-1b ①(11-06) 휠 관성(Win/Linux 합성 · 노치 LineDelta만): 창별 아직 흘려보내지 않은 (세로, 가로) px. 노치가 오면
     /// 전부 한 번에 보내지 않고 ~60Hz로 45%씩 감쇠해 보낸다(mac 트랙패드 PixelDelta는 이미 부드러워 그대로).
     wheel_ease: HashMap<WindowId, (i32, i32)>,
@@ -4823,7 +4823,7 @@ struct App {
     /// 세션 액터가 GUI를 깨우는 통로(M2-7).
     proxy: winit::event_loop::EventLoopProxy<AppEvent>,
     /// 종료 신호(R-16 · FR-P-7) — SIGINT/SIGTERM 시 el.exit() → Drop 체인이 GOODBYE·정리.
-    shutdown: nbeep_plat::shutdown::Shutdown,
+    shutdown: landchat_plat::shutdown::Shutdown,
 }
 
 impl App {
@@ -4905,7 +4905,7 @@ impl App {
                     if let Some(tb) = self
                         .picker_view
                         .as_mut()
-                        .and_then(nbeep_ui::FilePicker::focused_textbox)
+                        .and_then(landchat_ui::FilePicker::focused_textbox)
                     {
                         tb.set_preedit(&text, &mut inv);
                     }
@@ -4923,7 +4923,7 @@ impl App {
         }
         let menu_h = (30.0 * scale).round() as i32;
         let tb_h = (self.toolbar.preferred_height() as f32 * scale).round() as i32;
-        let fb_h = (nbeep_ui::FILTER_H as f32 * scale).round() as i32; // 필터 바(08-22)
+        let fb_h = (landchat_ui::FILTER_H as f32 * scale).round() as i32; // 필터 바(08-22)
         menu_h + tb_h + fb_h
     }
 
@@ -4931,7 +4931,7 @@ impl App {
     /// dir3 메뉴 선례): 테마 = OS 다크/라이트(판정 불가면 접미 없음) · 언어 = `system`이 풀리는 언어 이름.
     /// 설정 창을 열 때 · OS 테마 전이 · 언어 변경 뒤에 부른다(판정은 여기 · 위젯은 표기만).
     fn refresh_system_option_labels(&mut self) {
-        use nbeep_core::{t, Lang, Msg};
+        use landchat_core::{t, Lang, Msg};
         let Some(sv) = &mut self.settings_view else {
             return;
         };
@@ -5040,7 +5040,7 @@ impl App {
             .win_attrs()
             .with_title(format!(
                 "{APP_TITLE} — {}",
-                nbeep_core::t(nbeep_core::Msg::WinAlert)
+                landchat_core::t(landchat_core::Msg::WinAlert)
             ))
             .with_inner_size(winit::dpi::LogicalSize::new(400.0, win_h))
             .with_resizable(false)
@@ -5076,7 +5076,7 @@ impl App {
                 blinks: true,
             },
         );
-        self.alert_view = Some(nbeep_ui::AlertWidget::new(title, message));
+        self.alert_view = Some(landchat_ui::AlertWidget::new(title, message));
         self.layout_window(id);
         self.request_redraw(id);
     }
@@ -5107,7 +5107,7 @@ impl App {
     /// 컨텍스트 메뉴를 열기 직전 **클립보드 유무**를 대상 위젯에 주입(08-10 — "붙여넣기" 활성 근거는 호스트만 안다 ·
     /// 여는 순간 1회). 우클릭과 메뉴 키(M3-4 ③ · 11-07)가 공용.
     fn inject_clip_caps(&mut self, id: WindowId) {
-        let has_clip = nbeep_plat::clipboard::get_text()
+        let has_clip = landchat_plat::clipboard::get_text()
             .is_some_and(|t| !t.trim_matches(char::from(0)).is_empty());
         if let Some(peer) = self.chat_peer_for(id) {
             if let Some(c) = self.chats.get_mut(&peer) {
@@ -5233,7 +5233,7 @@ impl App {
     }
 
     /// 이 창에서 열려 있는 그룹 방(M5-1g) — `chat_peer_for`의 그룹판.
-    fn group_chat_for(&self, id: WindowId) -> Option<nbeep_core::group::GroupId> {
+    fn group_chat_for(&self, id: WindowId) -> Option<landchat_core::group::GroupId> {
         match self.windows.get(&id).map(|e| e.role) {
             Some(Role::GroupChat(gid)) => Some(gid),
             Some(Role::Main) => self.single_open_group,
@@ -5257,8 +5257,8 @@ impl App {
     fn sync_lines_max(&self) -> u16 {
         #[allow(clippy::cast_possible_truncation)] // 200 · 500
         let (dflt, hard) = (
-            nbeep_core::SYNC_LINES_MAX as u16,
-            nbeep_core::SYNC_LINES_HARD_MAX as u16,
+            landchat_core::SYNC_LINES_MAX as u16,
+            landchat_core::SYNC_LINES_HARD_MAX as u16,
         );
         self.settings
             .get("user.sync_lines")
@@ -5268,7 +5268,7 @@ impl App {
     }
 
     /// 따라잡기 세션당 응답 예산(설정 `user.sync_budget_mb` · 1~16MiB · 기본 1MiB) — 세션 성립 때
-    /// 한 번 읽어 그 세션의 [`nbeep_core::SyncBudget`]에 박는다(바꾼 값은 다음 세션부터).
+    /// 한 번 읽어 그 세션의 [`landchat_core::SyncBudget`]에 박는다(바꾼 값은 다음 세션부터).
     fn sync_budget_bytes(&self) -> usize {
         self.settings
             .get("user.sync_budget_mb")
@@ -5292,9 +5292,9 @@ impl App {
         }
         let proxy = self.proxy.clone();
         std::thread::spawn(move || {
-            let png = match nbeep_plat::clipboard::get_image() {
-                Some(nbeep_plat::clipboard::ClipImage::Png(b)) => Some(b),
-                Some(nbeep_plat::clipboard::ClipImage::Rgba { w, h, data }) => {
+            let png = match landchat_plat::clipboard::get_image() {
+                Some(landchat_plat::clipboard::ClipImage::Png(b)) => Some(b),
+                Some(landchat_plat::clipboard::ClipImage::Rgba { w, h, data }) => {
                     crate::imgdec::encode_raw_isolated(w, h, &data)
                 }
                 None => None,
@@ -5329,8 +5329,8 @@ impl App {
             };
             if attempted + paths.len() > max {
                 self.pending_alert = Some((
-                    nbeep_core::t(nbeep_core::Msg::WarnBatchLimitTitle).to_string(),
-                    nbeep_core::tf(nbeep_core::Msg::WarnBatchLimitBody, &[&max.to_string()]),
+                    landchat_core::t(landchat_core::Msg::WarnBatchLimitTitle).to_string(),
+                    landchat_core::tf(landchat_core::Msg::WarnBatchLimitBody, &[&max.to_string()]),
                     Some(id),
                 ));
                 self.request_redraw(id);
@@ -5350,7 +5350,7 @@ impl App {
             return;
         }
         let Some(peer) = self.chat_peer_for(id) else {
-            self.set_status(nbeep_core::t(nbeep_core::Msg::StXferNeedPeer));
+            self.set_status(landchat_core::t(landchat_core::Msg::StXferNeedPeer));
             self.request_redraw(id);
             return;
         };
@@ -5361,25 +5361,25 @@ impl App {
         // 사전 점검 — 핀 미고정·차단은 여전히 막는다. **상호 미왕래는 경고 후 진행**
         // (08-13 확정: 수신측이 수동 승인으로 강등해 받으므로 발신을 막을 이유가 없다).
         {
-            if let Err(reason) = nbeep_core::check_send_eligibility(
+            if let Err(reason) = landchat_core::check_send_eligibility(
                 self.effective_trust(peer),
                 self.ledger.get(peer),
             ) {
-                if matches!(reason, nbeep_core::DenyReason::NoMutualConversation) {
-                    self.push_peer_note(peer, nbeep_core::t(nbeep_core::Msg::NoticeFirstContact));
+                if matches!(reason, landchat_core::DenyReason::NoMutualConversation) {
+                    self.push_peer_note(peer, landchat_core::t(landchat_core::Msg::NoticeFirstContact));
                 } else {
                     // 모달로 세운다(08-13 사용자 실기 — 상태바 한 줄은 지나쳐서 "그냥
                     // 전송이 안 된다"로 보였다). 창 생성은 about_to_wait 몫.
                     self.status =
-                        nbeep_core::tf(nbeep_core::Msg::StfCannotSend, &[reason.message()]);
+                        landchat_core::tf(landchat_core::Msg::StfCannotSend, &[reason.message()]);
                     let how = match reason {
-                        nbeep_core::DenyReason::NotPinned => {
-                            nbeep_core::t(nbeep_core::Msg::NotPinnedHint)
+                        landchat_core::DenyReason::NotPinned => {
+                            landchat_core::t(landchat_core::Msg::NotPinnedHint)
                         }
                         _ => "",
                     };
                     self.pending_alert = Some((
-                        nbeep_core::t(nbeep_core::Msg::AlertCannotSendFile).into(),
+                        landchat_core::t(landchat_core::Msg::AlertCannotSendFile).into(),
                         format!("{}{how}", reason.message()),
                         Some(id),
                     ));
@@ -5394,13 +5394,13 @@ impl App {
             // ★ 경우 분리(08-22 사용자 확정) — 서버 경유는 설정 옵션 안내를,
             //   인터넷 직결은 지문 대조 우선 안내를(둘 다 옵션으로도 열린다).
             let body = if self.conversations.get(&peer).is_some_and(|c| c.via_server) {
-                nbeep_core::t(nbeep_core::Msg::RemoteFileServerOff)
+                landchat_core::t(landchat_core::Msg::RemoteFileServerOff)
             } else {
-                nbeep_core::t(nbeep_core::Msg::RemoteFileInternetOff)
+                landchat_core::t(landchat_core::Msg::RemoteFileInternetOff)
             };
-            self.status = nbeep_core::t(nbeep_core::Msg::StRemoteFileBlocked).to_string();
+            self.status = landchat_core::t(landchat_core::Msg::StRemoteFileBlocked).to_string();
             self.pending_alert = Some((
-                nbeep_core::t(nbeep_core::Msg::AlertCannotSendFile).to_string(),
+                landchat_core::t(landchat_core::Msg::AlertCannotSendFile).to_string(),
                 body.to_string(),
                 Some(id),
             ));
@@ -5414,7 +5414,7 @@ impl App {
         // ★ 폴더 전송 불가(08-20 확정) — 제외 대상으로 목록에 남긴다(상한 합산 포함).
         if path.is_dir() {
             self.push_excluded_line(peer, true, &name, 0);
-            self.set_status(nbeep_core::tf(nbeep_core::Msg::StfFolderExcluded, &[&name]));
+            self.set_status(landchat_core::tf(landchat_core::Msg::StfFolderExcluded, &[&name]));
             self.send_manifest(peer);
             self.request_redraw(id);
             return;
@@ -5448,8 +5448,8 @@ impl App {
                 + self.send_excluded.get(&peer).map_or(0, Vec::len);
             if attempted >= max {
                 self.pending_alert = Some((
-                    nbeep_core::t(nbeep_core::Msg::WarnBatchLimitTitle).to_string(),
-                    nbeep_core::tf(nbeep_core::Msg::WarnBatchLimitBody, &[&max.to_string()]),
+                    landchat_core::t(landchat_core::Msg::WarnBatchLimitTitle).to_string(),
+                    landchat_core::tf(landchat_core::Msg::WarnBatchLimitBody, &[&max.to_string()]),
                     Some(id),
                 ));
                 self.request_redraw(id);
@@ -5477,8 +5477,8 @@ impl App {
         b.1 += 1;
         b.3 += size;
         let total = b.3;
-        self.set_status(nbeep_core::tf(
-            nbeep_core::Msg::StfSendQueued,
+        self.set_status(landchat_core::tf(
+            landchat_core::Msg::StfSendQueued,
             &[
                 &self
                     .send_queue
@@ -5501,7 +5501,7 @@ impl App {
     /// 발신 게이트는 1:1과 **동일 적용**(사용자 확정) — 걸린 구성원만 "제외" 카운트.
     fn offer_file_group(
         &mut self,
-        gid: nbeep_core::group::GroupId,
+        gid: landchat_core::group::GroupId,
         id: WindowId,
         path: &std::path::Path,
     ) {
@@ -5517,13 +5517,13 @@ impl App {
                     .collect::<Vec<PeerId>>(),
             ),
             None => {
-                self.set_status(nbeep_core::t(nbeep_core::Msg::StGroupGone));
+                self.set_status(landchat_core::t(landchat_core::Msg::StGroupGone));
                 self.request_redraw(id);
                 return;
             }
         };
         if members.is_empty() {
-            self.set_status(nbeep_core::t(nbeep_core::Msg::StGroupNoMembers));
+            self.set_status(landchat_core::t(landchat_core::Msg::StGroupNoMembers));
             self.request_redraw(id);
             return;
         }
@@ -5539,11 +5539,11 @@ impl App {
                 None,
                 &name,
                 0,
-                nbeep_ui::XferLineState::Failed {
-                    why: nbeep_core::t(nbeep_core::Msg::XferExcluded).into(),
+                landchat_ui::XferLineState::Failed {
+                    why: landchat_core::t(landchat_core::Msg::XferExcluded).into(),
                 },
             );
-            self.set_status(nbeep_core::tf(nbeep_core::Msg::StfFolderExcluded, &[&name]));
+            self.set_status(landchat_core::tf(landchat_core::Msg::StfFolderExcluded, &[&name]));
             self.request_redraw(id);
             return;
         }
@@ -5555,7 +5555,7 @@ impl App {
         }) {
             self.set_status(format!(
                 "{name} — {}",
-                nbeep_core::t(nbeep_core::Msg::XferWaiting)
+                landchat_core::t(landchat_core::Msg::XferWaiting)
             ));
             self.request_redraw(id);
             return;
@@ -5570,8 +5570,8 @@ impl App {
                 .map_or(0, |v| v.iter().filter(|x| !x.closed).count());
             if attempted >= max {
                 self.pending_alert = Some((
-                    nbeep_core::t(nbeep_core::Msg::WarnBatchLimitTitle).to_string(),
-                    nbeep_core::tf(nbeep_core::Msg::WarnBatchLimitBody, &[&max.to_string()]),
+                    landchat_core::t(landchat_core::Msg::WarnBatchLimitTitle).to_string(),
+                    landchat_core::tf(landchat_core::Msg::WarnBatchLimitBody, &[&max.to_string()]),
                     Some(id),
                 ));
                 self.request_redraw(id);
@@ -5587,11 +5587,11 @@ impl App {
             // ③ 핀 미고정·차단 = 그 구성원만 제외(1:1은 모달 차단 — 그룹은 카운터).
             //   상호 미왕래는 1:1과 동일하게 경고 후 진행(수신측 수동 승인 강등).
             {
-                if let Err(reason) = nbeep_core::check_send_eligibility(
+                if let Err(reason) = landchat_core::check_send_eligibility(
                     self.effective_trust(*m),
                     self.ledger.get(*m),
                 ) {
-                    if matches!(reason, nbeep_core::DenyReason::NoMutualConversation) {
+                    if matches!(reason, landchat_core::DenyReason::NoMutualConversation) {
                         first_contact.push(self.peer_title(*m));
                     } else {
                         states.insert(*m, GxState::Excluded);
@@ -5668,7 +5668,7 @@ impl App {
             None,
             &name,
             size,
-            nbeep_ui::XferLineState::GroupAgg {
+            landchat_ui::XferLineState::GroupAgg {
                 done: 0,
                 active: 0,
                 waiting: 0,
@@ -5684,7 +5684,7 @@ impl App {
         for m in &connected {
             if let Some(conv) = self.conversations.get(m) {
                 let _ = conv.out_tx.send(SessionCmd::Control(vec![
-                    nbeep_core::xfer::encode_group_hint(&uid.0, &name, size),
+                    landchat_core::xfer::encode_group_hint(&uid.0, &name, size),
                 ]));
             }
             self.send_manifest(*m);
@@ -5699,15 +5699,15 @@ impl App {
             let mut inv = Invalidations::default();
             self.push_group_note(
                 gid,
-                &nbeep_core::tf(
-                    nbeep_core::Msg::GroupFirstContactNote,
+                &landchat_core::tf(
+                    landchat_core::Msg::GroupFirstContactNote,
                     &[&first_contact.join(", ")],
                 ),
                 &mut inv,
             );
         }
-        self.set_status(nbeep_core::tf(
-            nbeep_core::Msg::StfGroupFileOffer,
+        self.set_status(landchat_core::tf(
+            landchat_core::Msg::StfGroupFileOffer,
             &[&connected.len().to_string(), &waiting.len().to_string()],
         ));
         self.request_redraw(id);
@@ -5716,7 +5716,7 @@ impl App {
     /// 1:1 스레드에 시스템 안내 라인(그룹판 `push_group_note`와 동형).
     fn push_peer_note(&mut self, peer: PeerId, note: &str) {
         let (at_ms, wall) = now_stamp();
-        let line = ChatLine::text(false, nbeep_core::sanitize_message(note), at_ms, wall);
+        let line = ChatLine::text(false, landchat_core::sanitize_message(note), at_ms, wall);
         if let Some(conv) = self.conversations.get_mut(&peer) {
             conv.lines.push(line.clone());
         }
@@ -5786,15 +5786,15 @@ impl App {
                     self.set_xfer_line(
                         peer,
                         true,
-                        nbeep_ui::XferLineState::Failed {
-                            why: nbeep_core::tf(
-                                nbeep_core::Msg::XferTooBigWhy,
+                        landchat_ui::XferLineState::Failed {
+                            why: landchat_core::tf(
+                                landchat_core::Msg::XferTooBigWhy,
                                 &[&human_size(cap)],
                             ),
                         },
                     );
-                    self.set_status(nbeep_core::tf(
-                        nbeep_core::Msg::XferTooBigLocal,
+                    self.set_status(landchat_core::tf(
+                        landchat_core::Msg::XferTooBigLocal,
                         &[&name, &human_size(cap)],
                     ));
                     self.redraw_conversation(peer);
@@ -5811,7 +5811,7 @@ impl App {
             .file_name()
             .map_or_else(|| "file".to_string(), |n| n.to_string_lossy().into_owned());
         let mut xid = [0u8; 16];
-        xid.copy_from_slice(&nbeep_crypto::Identity::generate().peer_id().as_bytes()[..16]);
+        xid.copy_from_slice(&landchat_crypto::Identity::generate().peer_id().as_bytes()[..16]);
         // 그룹발(M5-1h) — 오퍼 직전 그룹 표식 재공지(멱등 · 수신 재시작 대비:
         // 표식이 사라진 수신자는 1:1로 강등 수신하므로 매 오퍼마다 값싸게 동행).
         if let Some(guid) = self
@@ -5820,7 +5820,7 @@ impl App {
         {
             if let Some(conv) = self.conversations.get(&peer) {
                 let _ = conv.out_tx.send(SessionCmd::Control(vec![
-                    nbeep_core::xfer::encode_group_hint(&guid.0, &name, fsize),
+                    landchat_core::xfer::encode_group_hint(&guid.0, &name, fsize),
                 ]));
             }
         }
@@ -5836,7 +5836,7 @@ impl App {
                 .is_ok()
         });
         if !sent {
-            self.set_status(nbeep_core::t(nbeep_core::Msg::StSessionDropSend));
+            self.set_status(landchat_core::t(landchat_core::Msg::StSessionDropSend));
             self.send_queue.remove(&peer);
             self.send_batch.remove(&peer);
             self.send_excluded.remove(&peer); // 배치 종료 = 제외 목록도 마감(M4-2e)
@@ -5844,8 +5844,8 @@ impl App {
             return;
         }
         self.awaiting_accept.insert(peer, xid);
-        self.set_status(nbeep_core::tf(
-            nbeep_core::Msg::StfFileOffer,
+        self.set_status(landchat_core::tf(
+            landchat_core::Msg::StfFileOffer,
             &[&name, &human_size(fsize)],
         ));
         self.push_xfer_line(peer, true, &name, fsize);
@@ -5874,7 +5874,7 @@ impl App {
             if !self.cap_req_deadline.contains_key(&peer) {
                 if let Some(conv) = self.conversations.get(&peer) {
                     let _ = conv.out_tx.send(SessionCmd::Control(vec![
-                        nbeep_core::xfer::encode_cap_request(),
+                        landchat_core::xfer::encode_cap_request(),
                     ]));
                 }
                 self.cap_req_deadline.insert(peer, now + 2_000);
@@ -5890,15 +5890,15 @@ impl App {
                 self.set_xfer_line(
                     peer,
                     true,
-                    nbeep_ui::XferLineState::Failed {
-                        why: nbeep_core::tf(
-                            nbeep_core::Msg::XferPeerCapBlock,
+                    landchat_ui::XferLineState::Failed {
+                        why: landchat_core::tf(
+                            landchat_core::Msg::XferPeerCapBlock,
                             &[&human_size(pcap)],
                         ),
                     },
                 );
-                self.set_status(nbeep_core::tf(
-                    nbeep_core::Msg::XferPeerCapBlockStatus,
+                self.set_status(landchat_core::tf(
+                    landchat_core::Msg::XferPeerCapBlockStatus,
                     &[&name, &human_size(pcap)],
                 ));
                 self.redraw_conversation(peer);
@@ -5911,7 +5911,7 @@ impl App {
                 .file_name()
                 .map_or_else(|| "file".to_string(), |n| n.to_string_lossy().into_owned());
             self.push_xfer_line(peer, true, &name, fsize);
-            self.set_status(nbeep_core::tf(nbeep_core::Msg::XferHashing, &[&name]));
+            self.set_status(landchat_core::tf(landchat_core::Msg::XferHashing, &[&name]));
             self.redraw_conversation(peer);
         }
         self.preparing_send.insert(peer);
@@ -5924,7 +5924,7 @@ impl App {
             let sha = (|| {
                 use std::io::Read as _;
                 let mut f = std::fs::File::open(&path).ok()?;
-                let mut h = nbeep_crypto::Sha256Stream::new();
+                let mut h = landchat_crypto::Sha256Stream::new();
                 let mut buf = vec![0u8; 1024 * 1024];
                 let mut done = 0u64;
                 let mut last_pct = 0u8;
@@ -5961,7 +5961,7 @@ impl App {
     /// 배치 패널을 갱신한다(M4-2d). 타이머는 렌더하지 않는다(패널이 화면을 갖는다).
     fn open_send_wait(&mut self, peer: PeerId, _name: &str) {
         let ms = self.wait_timeout_sec.saturating_mul(1000);
-        let mut tb = nbeep_ui::TimeoutButton::new(String::new(), ms);
+        let mut tb = landchat_ui::TimeoutButton::new(String::new(), ms);
         tb.start(self.now_ms());
         self.send_wait.insert(peer, tb);
         self.refresh_send_batch(peer);
@@ -6004,19 +6004,19 @@ impl App {
                     Some(from),
                     name,
                     size,
-                    nbeep_ui::XferLineState::Failed {
-                        why: nbeep_core::t(nbeep_core::Msg::XferExcluded).into(),
+                    landchat_ui::XferLineState::Failed {
+                        why: landchat_core::t(landchat_core::Msg::XferExcluded).into(),
                     },
                 );
                 return;
             }
         }
         let (at_ms, wall) = now_stamp();
-        let safe = nbeep_core::sanitize_message(name);
+        let safe = landchat_core::sanitize_message(name);
         let mut line = ChatLine::xfer(mine, safe, size, at_ms, wall);
-        if let nbeep_ui::ChatBody::Xfer(x) = &mut line.body {
-            x.state = nbeep_ui::XferLineState::Failed {
-                why: nbeep_core::t(nbeep_core::Msg::XferExcluded).into(),
+        if let landchat_ui::ChatBody::Xfer(x) = &mut line.body {
+            x.state = landchat_ui::XferLineState::Failed {
+                why: landchat_core::t(landchat_core::Msg::XferExcluded).into(),
             };
         }
         if let Some(conv) = self.conversations.get_mut(&peer) {
@@ -6035,7 +6035,7 @@ impl App {
         }
         self.set_status(format!(
             "{name} — {}",
-            nbeep_core::t(nbeep_core::Msg::XferExcluded)
+            landchat_core::t(landchat_core::Msg::XferExcluded)
         ));
         self.redraw_conversation(peer);
     }
@@ -6065,7 +6065,7 @@ impl App {
         }
         if let Some(conv) = self.conversations.get(&peer) {
             let _ = conv.out_tx.send(SessionCmd::Control(vec![
-                nbeep_core::xfer::encode_batch_manifest(&entries),
+                landchat_core::xfer::encode_batch_manifest(&entries),
             ]));
         }
     }
@@ -6113,8 +6113,8 @@ impl App {
             self.set_xfer_line(
                 peer,
                 true,
-                nbeep_ui::XferLineState::Failed {
-                    why: nbeep_core::t(nbeep_core::Msg::XferCanceled).into(),
+                landchat_ui::XferLineState::Failed {
+                    why: landchat_core::t(landchat_core::Msg::XferCanceled).into(),
                 },
             );
             self.pump_send_queue(peer); // 다음 파일(배치 계속)
@@ -6156,11 +6156,11 @@ impl App {
         self.set_xfer_line(
             peer,
             true,
-            nbeep_ui::XferLineState::Failed {
+            landchat_ui::XferLineState::Failed {
                 why: if by_timeout {
-                    nbeep_core::t(nbeep_core::Msg::XferTimeoutCancel).into()
+                    landchat_core::t(landchat_core::Msg::XferTimeoutCancel).into()
                 } else {
-                    nbeep_core::t(nbeep_core::Msg::XferCanceled).into()
+                    landchat_core::t(landchat_core::Msg::XferCanceled).into()
                 },
             },
         );
@@ -6179,17 +6179,17 @@ impl App {
         self.fail_pending_xfer_lines(
             peer,
             true,
-            nbeep_core::t(nbeep_core::Msg::XferCanceled).to_string(),
+            landchat_core::t(landchat_core::Msg::XferCanceled).to_string(),
         ); // 대기·정지 라인 일괄 종결(M4-2e)
         self.close_send_wait(peer);
         self.clear_xfer(peer);
         self.set_status(if by_timeout {
-            nbeep_core::tf(
-                nbeep_core::Msg::StfXferTimeoutCanceled,
+            landchat_core::tf(
+                landchat_core::Msg::StfXferTimeoutCanceled,
                 &[&self.wait_timeout_sec.to_string()],
             )
         } else {
-            nbeep_core::t(nbeep_core::Msg::StXferCanceled).to_string()
+            landchat_core::t(landchat_core::Msg::StXferCanceled).to_string()
         });
         if let Some(mid) = self.main_id {
             self.request_redraw(mid);
@@ -6207,7 +6207,7 @@ impl App {
             .get_mut(&peer)
             .and_then(VecDeque::pop_front)
         else {
-            self.set_status(nbeep_core::t(nbeep_core::Msg::StNoPendingOffer));
+            self.set_status(landchat_core::t(landchat_core::Msg::StNoPendingOffer));
             self.request_redraw(id);
             return;
         };
@@ -6218,7 +6218,7 @@ impl App {
         };
         let resumed = resume.as_ref().map(|r| r.prefix_len);
         let ok =
-            self.send_xfer_decision(peer, xid, accept, nbeep_core::RejectWhy::Declined, resume);
+            self.send_xfer_decision(peer, xid, accept, landchat_core::RejectWhy::Declined, resume);
         if accept && ok {
             self.arm_batch_approval(peer, &name, size); // 요청 단위 승인(M4-2e)
         } else if !accept {
@@ -6227,15 +6227,15 @@ impl App {
             self.fail_pending_xfer_lines(
                 peer,
                 false,
-                nbeep_core::t(nbeep_core::Msg::XferDeclined).to_string(),
+                landchat_core::t(landchat_core::Msg::XferDeclined).to_string(),
             );
             self.recv_batch.remove(&peer);
             self.recv_batch_sizes.remove(&peer);
             self.clear_xfer(peer);
         }
         if let Some(got) = resumed {
-            self.set_status(nbeep_core::tf(
-                nbeep_core::Msg::StfResumeFrom,
+            self.set_status(landchat_core::tf(
+                landchat_core::Msg::StfResumeFrom,
                 &[&name, &(got * 100 / size.max(1)).to_string()],
             ));
         }
@@ -6243,31 +6243,31 @@ impl App {
             self.set_xfer_line(
                 peer,
                 false,
-                nbeep_ui::XferLineState::Failed {
-                    why: nbeep_core::t(nbeep_core::Msg::XferDeclined).into(),
+                landchat_ui::XferLineState::Failed {
+                    why: landchat_core::t(landchat_core::Msg::XferDeclined).into(),
                 },
             );
         }
         let left = self.pending_offers.get(&peer).map_or(0, VecDeque::len);
         self.set_status(if ok {
             let head = if accept {
-                nbeep_core::tf(nbeep_core::Msg::StfAcceptStart, &[&name])
+                landchat_core::tf(landchat_core::Msg::StfAcceptStart, &[&name])
             } else {
-                nbeep_core::tf(nbeep_core::Msg::StfDeclineName, &[&name])
+                landchat_core::tf(landchat_core::Msg::StfDeclineName, &[&name])
             };
             if left > 0 {
-                nbeep_core::tf(nbeep_core::Msg::StfMoreOffers, &[&head, &left.to_string()])
+                landchat_core::tf(landchat_core::Msg::StfMoreOffers, &[&head, &left.to_string()])
             } else {
                 head
             }
         } else {
-            nbeep_core::t(nbeep_core::Msg::StSessionGoneNoReply).into()
+            landchat_core::t(landchat_core::Msg::StSessionGoneNoReply).into()
         });
         self.request_redraw(id);
     }
 
     /// 대기열 맨 앞 제안으로 승인 화면 내용을 만든다(없으면 `None`).
-    fn front_offer_info(&self, peer: PeerId) -> Option<nbeep_ui::OfferInfo> {
+    fn front_offer_info(&self, peer: PeerId) -> Option<landchat_ui::OfferInfo> {
         let secret = self.identity.wrap_secret();
         let q = self.pending_offers.get(&peer)?;
         let (_, name, size, sha) = q.front()?;
@@ -6285,17 +6285,17 @@ impl App {
         let sender = if self.ledger.get(peer).is_mutual() {
             sender
         } else {
-            nbeep_core::tf(nbeep_core::Msg::SenderNotMutual, &[&sender])
+            landchat_core::tf(landchat_core::Msg::SenderNotMutual, &[&sender])
         };
         // 강등 안내(08-16 실기 — "자동승인 켰는데 왜 묻지?"가 버그로 오인됐다):
         // 자동(즉시·기간)이 켜져 있는데 이 창이 떴다 = 첫 왕래 전 강등이 이유다.
         let auto_on = matches!(
             self.approval.tick(self.now_ms()).0,
-            nbeep_core::ApprovalPolicy::Basic(nbeep_core::BasicApproval::Auto)
-                | nbeep_core::ApprovalPolicy::TimedAuto { .. }
+            landchat_core::ApprovalPolicy::Basic(landchat_core::BasicApproval::Auto)
+                | landchat_core::ApprovalPolicy::TimedAuto { .. }
         );
         let downgrade_note = if auto_on && !self.ledger.get(peer).is_mutual() {
-            nbeep_core::t(nbeep_core::Msg::AutoDowngradeNote).to_string()
+            landchat_core::t(landchat_core::Msg::AutoDowngradeNote).to_string()
         } else {
             String::new()
         };
@@ -6333,10 +6333,10 @@ impl App {
             .and_then(|gid| self.groups.shared_by_id(gid))
             .map(|s| s.roster.name.as_str().to_string())
             .unwrap_or_default();
-        Some(nbeep_ui::OfferInfo {
+        Some(landchat_ui::OfferInfo {
             sender,
             group,
-            when: nbeep_plat::clock::local_hms(unix_now()).hms(),
+            when: landchat_plat::clock::local_hms(unix_now()).hms(),
             name: bname,
             size: bsize,
             count: bcount,
@@ -6359,8 +6359,8 @@ impl App {
         let w = self
             .approve_view
             .entry(peer)
-            .or_insert_with(|| nbeep_ui::OfferPromptWidget::new(info.clone(), secs));
-        *w = nbeep_ui::OfferPromptWidget::new(info, secs); // 다음 건 = 시간도 새로 센다
+            .or_insert_with(|| landchat_ui::OfferPromptWidget::new(info.clone(), secs));
+        *w = landchat_ui::OfferPromptWidget::new(info, secs); // 다음 건 = 시간도 새로 센다
         w.start(now);
         if let Some((wid, _)) = self
             .windows
@@ -6421,8 +6421,8 @@ impl App {
         self.batch_declined.remove(&peer);
     }
 
-    fn run_offer_choice(&mut self, peer: PeerId, choice: nbeep_ui::OfferChoice) {
-        use nbeep_ui::OfferChoice;
+    fn run_offer_choice(&mut self, peer: PeerId, choice: landchat_ui::OfferChoice) {
+        use landchat_ui::OfferChoice;
         let front = self
             .pending_offers
             .get_mut(&peer)
@@ -6435,26 +6435,26 @@ impl App {
             OfferChoice::ApproveFresh => {
                 // 처음부터(M4-10c) — 보존분은 의사 표시로 폐기하고 새로 받는다.
                 crate::part::remove_partial(crate::gate::CH_GUI, &sha);
-                self.send_xfer_decision(peer, xid, true, nbeep_core::RejectWhy::Declined, None);
+                self.send_xfer_decision(peer, xid, true, landchat_core::RejectWhy::Declined, None);
                 self.arm_batch_approval(peer, &name, size); // 요청 단위 승인(M4-2e)
-                self.set_status(nbeep_core::tf(nbeep_core::Msg::StfAcceptRecv, &[&name]));
+                self.set_status(landchat_core::tf(landchat_core::Msg::StfAcceptRecv, &[&name]));
             }
             OfferChoice::Approve => {
                 let resume = self.load_resume(peer, &sha, size);
                 let resumed = resume.as_ref().map(|r| r.prefix_len);
-                self.send_xfer_decision(peer, xid, true, nbeep_core::RejectWhy::Declined, resume);
+                self.send_xfer_decision(peer, xid, true, landchat_core::RejectWhy::Declined, resume);
                 self.arm_batch_approval(peer, &name, size); // 요청 단위 승인(M4-2e)
                 self.set_status(if let Some(got) = resumed {
-                    nbeep_core::tf(
-                        nbeep_core::Msg::StfResumeFrom,
+                    landchat_core::tf(
+                        landchat_core::Msg::StfResumeFrom,
                         &[&name, &(got * 100 / size.max(1)).to_string()],
                     )
                 } else {
-                    nbeep_core::tf(nbeep_core::Msg::StfAcceptRecv, &[&name])
+                    landchat_core::tf(landchat_core::Msg::StfAcceptRecv, &[&name])
                 });
             }
             OfferChoice::Cancel { by_timeout } => {
-                self.send_xfer_decision(peer, xid, false, nbeep_core::RejectWhy::Declined, None);
+                self.send_xfer_decision(peer, xid, false, landchat_core::RejectWhy::Declined, None);
                 // 거절 = 요청(배치) 전체 결정(M4-2e · 08-20) — 잔여 오퍼 자동 거절
                 // 무장(경합 안전망) + **잔여 수신 라인 즉시 종결**(발신자가 남은
                 // 파일을 다시 오퍼하지 않으므로 라인을 지금 닫아야 한다).
@@ -6462,7 +6462,7 @@ impl App {
                 self.fail_pending_xfer_lines(
                     peer,
                     false,
-                    nbeep_core::t(nbeep_core::Msg::XferDeclined).to_string(),
+                    landchat_core::t(landchat_core::Msg::XferDeclined).to_string(),
                 );
                 self.recv_batch.remove(&peer);
                 self.recv_batch_sizes.remove(&peer);
@@ -6472,29 +6472,29 @@ impl App {
                     false,
                     &name,
                     size,
-                    nbeep_ui::XferLineState::Failed {
+                    landchat_ui::XferLineState::Failed {
                         why: if by_timeout {
-                            nbeep_core::t(nbeep_core::Msg::XferTimeoutReject).into()
+                            landchat_core::t(landchat_core::Msg::XferTimeoutReject).into()
                         } else {
-                            nbeep_core::t(nbeep_core::Msg::XferDeclined).into()
+                            landchat_core::t(landchat_core::Msg::XferDeclined).into()
                         },
                     },
                 );
                 // 그룹 수신 라인(M5-1h) — 거절 = 요청(배치) 전체 결정: 이 발신자의
                 // 그룹 스레드 대기 라인도 같은 사유로 닫는다(1:1 fail_pending과 짝).
-                self.fail_group_recv_lines(peer, nbeep_core::t(nbeep_core::Msg::XferDeclined));
+                self.fail_group_recv_lines(peer, landchat_core::t(landchat_core::Msg::XferDeclined));
                 self.set_status(if by_timeout {
-                    nbeep_core::tf(
-                        nbeep_core::Msg::StfTimeoutDeclined,
+                    landchat_core::tf(
+                        landchat_core::Msg::StfTimeoutDeclined,
                         &[&self.wait_timeout_sec.to_string(), &name],
                     )
                 } else {
-                    nbeep_core::tf(nbeep_core::Msg::StfDeclineName, &[&name])
+                    landchat_core::tf(landchat_core::Msg::StfDeclineName, &[&name])
                 });
             }
             OfferChoice::AutoFor(code) => {
                 // 설정 화면까지 가지 않고 여기서 기간 자동 수락을 켠다(설정 값도 함께 맞춘다).
-                if let Some(w) = nbeep_core::AutoWindow::from_code(code) {
+                if let Some(w) = landchat_core::AutoWindow::from_code(code) {
                     let now = self.now_ms();
                     self.approval_window = w;
                     self.approval = self.approval.start_timed(w, now);
@@ -6510,9 +6510,9 @@ impl App {
                     self.refresh_approval_ui();
                 }
                 let resume = self.load_resume(peer, &sha, size);
-                self.send_xfer_decision(peer, xid, true, nbeep_core::RejectWhy::Declined, resume);
-                self.set_status(nbeep_core::tf(
-                    nbeep_core::Msg::StfAutoAcceptStart,
+                self.send_xfer_decision(peer, xid, true, landchat_core::RejectWhy::Declined, resume);
+                self.set_status(landchat_core::tf(
+                    landchat_core::Msg::StfAutoAcceptStart,
                     &[&name],
                 ));
             }
@@ -6542,9 +6542,9 @@ impl App {
     fn send_xfer_decision(
         &mut self,
         peer: PeerId,
-        xid: nbeep_core::XferId,
+        xid: landchat_core::XferId,
         accept: bool,
-        why: nbeep_core::RejectWhy,
+        why: landchat_core::RejectWhy,
         resume: Option<crate::spool::Resume>,
     ) -> bool {
         dlog!(self, DL::Xfer, DV::Decide, "xfer_decision", |r| {
@@ -6647,7 +6647,7 @@ impl App {
         self.fail_pending_xfer_lines(
             peer,
             true,
-            nbeep_core::t(nbeep_core::Msg::XferCanceled).to_string(),
+            landchat_core::t(landchat_core::Msg::XferCanceled).to_string(),
         );
         // 수신 역할 정리.
         self.active_recv.remove(&peer);
@@ -6664,12 +6664,12 @@ impl App {
         self.fail_pending_xfer_lines(
             peer,
             false,
-            nbeep_core::t(nbeep_core::Msg::XferCanceled).to_string(),
+            landchat_core::t(landchat_core::Msg::XferCanceled).to_string(),
         );
         // 그룹발 마감(M5-1h) — 발신 몫은 실패 종결(카운터 반영) · 수신 그룹 라인도
         // 같은 사유로 닫는다(1:1 fail_pending과 짝 — 조용히 남기지 않는다).
         self.gx_mark_peer(peer, GxState::Failed);
-        self.fail_group_recv_lines(peer, nbeep_core::t(nbeep_core::Msg::XferCanceled));
+        self.fail_group_recv_lines(peer, landchat_core::t(landchat_core::Msg::XferCanceled));
         self.recv_group_hints.remove(&peer);
         // 공통 마감.
         self.close_send_wait(peer);
@@ -6683,7 +6683,7 @@ impl App {
         if let Some(c) = self.conversations.get(&peer) {
             let _ = c
                 .out_tx
-                .send(SessionCmd::Control(vec![nbeep_core::xfer::encode_qpause(
+                .send(SessionCmd::Control(vec![landchat_core::xfer::encode_qpause(
                     name, pause,
                 )]));
         }
@@ -6692,7 +6692,7 @@ impl App {
     fn send_cancel_all_notice(&mut self, peer: PeerId) {
         if let Some(c) = self.conversations.get(&peer) {
             let _ = c.out_tx.send(SessionCmd::Control(vec![
-                nbeep_core::xfer::encode_cancel_all(),
+                landchat_core::xfer::encode_cancel_all(),
             ]));
         }
     }
@@ -6701,18 +6701,18 @@ impl App {
     /// 반복 갱신으로, Paused(FIFO가 건너뜀)는 직접 순회로 Failed 처리한다.
     fn fail_pending_xfer_lines(&mut self, peer: PeerId, mine: bool, why: String) {
         while self.conversations.get_mut(&peer).is_some_and(|conv| {
-            nbeep_ui::update_xfer_in(
+            landchat_ui::update_xfer_in(
                 &mut conv.lines,
                 mine,
-                nbeep_ui::XferLineState::Failed { why: why.clone() },
+                landchat_ui::XferLineState::Failed { why: why.clone() },
             )
         }) {}
         if let Some(conv) = self.conversations.get_mut(&peer) {
             for line in conv.lines.iter_mut() {
                 if line.mine == mine {
-                    if let nbeep_ui::ChatBody::Xfer(x) = &mut line.body {
-                        if matches!(x.state, nbeep_ui::XferLineState::Paused { .. }) {
-                            x.state = nbeep_ui::XferLineState::Failed { why: why.clone() };
+                    if let landchat_ui::ChatBody::Xfer(x) = &mut line.body {
+                        if matches!(x.state, landchat_ui::XferLineState::Paused { .. }) {
+                            x.state = landchat_ui::XferLineState::Failed { why: why.clone() };
                         }
                     }
                 }
@@ -6722,7 +6722,7 @@ impl App {
         if let Some(chat) = self.chats.get_mut(&self.view_key(peer)) {
             while chat.update_xfer_line(
                 mine,
-                nbeep_ui::XferLineState::Failed { why: why.clone() },
+                landchat_ui::XferLineState::Failed { why: why.clone() },
                 &mut inv,
             ) {}
             chat.fail_paused_lines(mine, &why, &mut inv);
@@ -6763,7 +6763,7 @@ impl App {
                 Some(from),
                 name,
                 size,
-                nbeep_ui::XferLineState::Waiting,
+                landchat_ui::XferLineState::Waiting,
             );
             return;
         } else {
@@ -6776,14 +6776,14 @@ impl App {
         }
         // 파일명은 원격 제공 값일 수 있다 — 스레드 표시 전 무해화(RLO 등).
         let (at_ms, wall) = now_stamp();
-        let safe = nbeep_core::sanitize_message(name);
+        let safe = landchat_core::sanitize_message(name);
         // ★ 재활성화 우선(M4-10c · 08-18 실기) — 끊김 후 재-Offer는 같은 전송의
         //   연속이다: 미종결 동일 항목이 있으면 **항목 하나로 유지**(승인 대기로
         //   되돌림). 종전엔 새 항목이 추가되고, 진행률 갱신(미종결 첫 항목 대상)이
         //   옛 항목에 붙어 두 항목이 서로 어긋났다.
         let mut inv = Invalidations::default();
         let re_store = self.conversations.get_mut(&peer).is_some_and(|conv| {
-            nbeep_ui::reactivate_xfer_in(&mut conv.lines, mine, safe.as_str(), size)
+            landchat_ui::reactivate_xfer_in(&mut conv.lines, mine, safe.as_str(), size)
         });
         let re_view = self
             .chats
@@ -6812,7 +6812,7 @@ impl App {
     }
 
     /// 진행 중 전송 항목(방향 일치·마지막 미종결)의 상태 갱신 — 저장소+뷰 동시.
-    fn set_xfer_line(&mut self, peer: PeerId, mine: bool, state: nbeep_ui::XferLineState) {
+    fn set_xfer_line(&mut self, peer: PeerId, mine: bool, state: landchat_ui::XferLineState) {
         // ★ 그룹발 라우팅(M5-1h) — FIFO 이벤트는 현재 파일로 신원을 되찾는다.
         if mine {
             if let Some(name) = self
@@ -6836,11 +6836,11 @@ impl App {
         let hit_store = self
             .conversations
             .get_mut(&peer)
-            .is_some_and(|conv| nbeep_ui::update_xfer_in(&mut conv.lines, mine, state.clone()));
+            .is_some_and(|conv| landchat_ui::update_xfer_in(&mut conv.lines, mine, state.clone()));
         // 종결(Done/Failed) 갱신이면 기록 영속(M2-5b — 진행 중은 이력 아님).
         if matches!(
             state,
-            nbeep_ui::XferLineState::Done { .. } | nbeep_ui::XferLineState::Failed { .. }
+            landchat_ui::XferLineState::Done { .. } | landchat_ui::XferLineState::Failed { .. }
         ) {
             self.record_history(peer);
         }
@@ -6852,7 +6852,7 @@ impl App {
         // ★ 수신 그룹 폴백(M5-1h) — 1:1에 대상이 없으면 이 상대의 그룹 수신 라인
         //   중 가장 오래된 미종결이 대상(FIFO 동형 — 거절·취소의 이름 없는 이벤트).
         if !mine && !hit_store && !hit_view {
-            let cands: Vec<(nbeep_core::group::GroupId, String, u64)> = self
+            let cands: Vec<(landchat_core::group::GroupId, String, u64)> = self
                 .recv_group_live
                 .iter()
                 .flat_map(|(gid, v)| {
@@ -6872,9 +6872,9 @@ impl App {
     }
 
     /// 확인 대기(발신) 항목을 수신 ack로 종결한다(M4-9 — `Received`→완료 · `Failed`→실패).
-    fn ack_xfer_line(&mut self, peer: PeerId, terminal: nbeep_ui::XferLineState) {
+    fn ack_xfer_line(&mut self, peer: PeerId, terminal: landchat_ui::XferLineState) {
         if let Some(conv) = self.conversations.get_mut(&peer) {
-            nbeep_ui::update_xfer_ack(&mut conv.lines, true, terminal.clone());
+            landchat_ui::update_xfer_ack(&mut conv.lines, true, terminal.clone());
         }
         self.record_history(peer); // 종단 ack로 종결 = 기록 영속(M2-5b)
         let mut inv = Invalidations::default();
@@ -6886,7 +6886,7 @@ impl App {
 
     /// 승인 정책 만료 확인 — 기간이 끝났으면 **직전 방식으로 되돌리고** 알린다.
     fn tick_approval(&mut self) -> bool {
-        use nbeep_core::{ApprovalPolicy, BasicApproval};
+        use landchat_core::{ApprovalPolicy, BasicApproval};
         let now = self.now_ms();
         let (next, reverted) = self.approval.tick(now);
         if reverted {
@@ -6904,7 +6904,7 @@ impl App {
                 let mut inv = Invalidations::default();
                 sv.set_value("xfer.approval", code, &mut inv);
             }
-            self.set_status(nbeep_core::t(nbeep_core::Msg::StAutoRevert));
+            self.set_status(landchat_core::t(landchat_core::Msg::StAutoRevert));
             self.refresh_approval_ui();
         }
         reverted
@@ -6962,7 +6962,7 @@ impl App {
             self.statuslog =
                 crate::statuslog::StatusLog::start(self.data_dir.join("logs"), "landchat", days, mb);
             if self.statuslog.is_none() {
-                self.set_status(nbeep_core::t(nbeep_core::Msg::StLogDirFail));
+                self.set_status(landchat_core::t(landchat_core::Msg::StLogDirFail));
             }
         }
     }
@@ -7013,7 +7013,7 @@ impl App {
             // ⑤ 서버 해제 — 다음 server_tick이 게이트에서 떼어낸다(즉시 당긴다).
             self.relay_check_at = 0;
             if announce {
-                self.set_status(nbeep_core::t(nbeep_core::Msg::StPresenceOffline));
+                self.set_status(landchat_core::t(landchat_core::Msg::StPresenceOffline));
             }
         } else {
             self.relay_check_at = 0; // 서버 재접속은 다음 틱(검증 게이트 그대로)
@@ -7023,7 +7023,7 @@ impl App {
                 self.reconnect.entry(p).or_insert((0, 0));
             }
             if announce {
-                self.set_status(nbeep_core::t(nbeep_core::Msg::StPresenceOnline));
+                self.set_status(landchat_core::t(landchat_core::Msg::StPresenceOnline));
             }
         }
         let mut inv = Invalidations::default();
@@ -7042,24 +7042,24 @@ impl App {
     /// 설정 경로는 `log.enabled`가 꺼져 있으면 싱크가 없으니 마스크도 0(비용 0 보장).
     fn refresh_devlog(&mut self) {
         let mask = match std::env::var("DEVLOG") {
-            Ok(spec) => nbeep_core::devlog::parse_layers(&spec),
+            Ok(spec) => landchat_core::devlog::parse_layers(&spec),
             Err(_) => {
                 if self.settings.get("log.enabled") == "on"
                     && self.settings.get("log.dev_mode") == "on"
                 {
                     let spec = self.settings.get("log.dev_layers");
                     if spec.trim().is_empty() {
-                        nbeep_core::devlog::mask_all()
+                        landchat_core::devlog::mask_all()
                     } else {
-                        nbeep_core::devlog::parse_layers(spec)
+                        landchat_core::devlog::parse_layers(spec)
                     }
                 } else {
                     0
                 }
             }
         };
-        let prev = nbeep_core::devlog::mask();
-        nbeep_core::devlog::set_mask(mask);
+        let prev = landchat_core::devlog::mask();
+        landchat_core::devlog::set_mask(mask);
         if mask != prev {
             dlog!(self, DL::App, DV::Decide, "devlog", |r| r
                 .arg("mask", format!("{mask:#x}"))
@@ -7082,7 +7082,7 @@ impl App {
                 crate::statuslog::StatusLog::start(self.data_dir.join("logs"), "netmon", days, mb);
             match &self.netmon_log {
                 Some(l) => {
-                    self.netmon_prev = nbeep_net::netmon::snapshot();
+                    self.netmon_prev = landchat_net::netmon::snapshot();
                     self.netmon_last_sec = unix_now();
                     l.log(&format!(
                         "netmon start interval_s={}",
@@ -7090,7 +7090,7 @@ impl App {
                     ));
                 }
                 None => {
-                    self.set_status(nbeep_core::t(nbeep_core::Msg::StNetmonDirFail));
+                    self.set_status(landchat_core::t(landchat_core::Msg::StNetmonDirFail));
                 }
             }
         }
@@ -7115,18 +7115,18 @@ impl App {
         if now.saturating_sub(self.netmon_last_sec) < interval {
             return;
         }
-        let cur = nbeep_net::netmon::snapshot();
+        let cur = landchat_net::netmon::snapshot();
         let dt_ms = now
             .saturating_sub(self.netmon_last_sec)
             .saturating_mul(1000);
         // 임계 = 설정(NETMON-1 ⓒ · 0 = 그 축 끔 · 비었거나 못 읽으면 종전 상수).
-        let d = nbeep_net::netmon::Thresholds::default();
-        let th = nbeep_net::netmon::Thresholds {
+        let d = landchat_net::netmon::Thresholds::default();
+        let th = landchat_net::netmon::Thresholds {
             disco_tx_pps: self.block_setting("netmon.disco_tx_pps", d.disco_tx_pps),
             disco_rx_pps: self.block_setting("netmon.disco_rx_pps", d.disco_rx_pps),
             conn_per_min: self.block_setting("netmon.conn_per_min", d.conn_per_min),
         };
-        let (mut line, warns) = nbeep_net::netmon::report_line(&self.netmon_prev, &cur, dt_ms, &th);
+        let (mut line, warns) = landchat_net::netmon::report_line(&self.netmon_prev, &cur, dt_ms, &th);
         // ⓑ 원인 상대(NETMON-1 ⓑ · 11-05 — 새 축을 열지 않고 **BL-4 계수기를 그대로 읽는다**: 발견 수신 폭주 =
         //   `disc_rate`(상대별 1초 창) 최다 상대의 지문 short · 연결 폭풍 = `ip_filter.accepts`(IP별 분당) 최다 IP.
         //   봉투 원리 상충은 BL-4가 자동 임시 차단을 위해 이미 감수한 범위 안 — 여기선 계수기를 **읽기만** 한다).
@@ -7177,8 +7177,8 @@ impl App {
         self.netmon_prev = cur;
         self.netmon_last_sec = now;
         if !warns.is_empty() {
-            self.set_status(nbeep_core::tf(
-                nbeep_core::Msg::StfNetmonWarn,
+            self.set_status(landchat_core::tf(
+                landchat_core::Msg::StfNetmonWarn,
                 &[&warns.join(",")],
             ));
         }
@@ -7218,12 +7218,12 @@ impl App {
                 let elapsed = unix_now().saturating_sub(start_unix);
                 let remain_secs = remain_ms / 1000;
                 let end_unix = start_unix + elapsed + remain_secs;
-                let st = nbeep_plat::clock::local_hms(start_unix);
-                let en = nbeep_plat::clock::local_hms(end_unix);
+                let st = landchat_plat::clock::local_hms(start_unix);
+                let en = landchat_plat::clock::local_hms(end_unix);
                 (
                     st.hms(),
-                    nbeep_plat::clock::clock_hms(elapsed),
-                    nbeep_plat::clock::clock_hms(remain_secs),
+                    landchat_plat::clock::clock_hms(elapsed),
+                    landchat_plat::clock::clock_hms(remain_secs),
                     en.hms(),
                 )
             } else {
@@ -7232,8 +7232,8 @@ impl App {
             };
         sv.set_row_note(
             "xfer.approval_window",
-            &nbeep_core::tf(
-                nbeep_core::Msg::AutoAcceptCountdown,
+            &landchat_core::tf(
+                landchat_core::Msg::AutoAcceptCountdown,
                 &[&start_s, &elapsed_s, &remain_s, &end_s],
             ),
             &mut inv,
@@ -7256,13 +7256,13 @@ impl App {
         sv.set_row_note_toned(
             "net.server.port",
             &srv_port,
-            nbeep_ui::NoteTone::Info,
+            landchat_ui::NoteTone::Info,
             &mut inv,
         );
         sv.set_row_note_toned(
             "net.server.type",
             &srv_type,
-            nbeep_ui::NoteTone::Info,
+            landchat_ui::NoteTone::Info,
             &mut inv,
         );
         // ★ 잠금은 **여기 한 곳에서 전량 계산**한다 — set_disabled가 전체 교체라
@@ -7288,11 +7288,11 @@ impl App {
         match sv.pw_arm_remaining_ms() {
             Some(ms) => sv.set_row_note_toned(
                 "user.passphrase",
-                &nbeep_core::tf(
-                    nbeep_core::Msg::StfNoteRegenArm,
+                &landchat_core::tf(
+                    landchat_core::Msg::StfNoteRegenArm,
                     &[&ms.div_ceil(1000).to_string()],
                 ),
-                nbeep_ui::NoteTone::Warn,
+                landchat_ui::NoteTone::Warn,
                 &mut inv,
             ),
             None => sv.set_row_note("user.passphrase", &usr_strength, &mut inv),
@@ -7302,24 +7302,24 @@ impl App {
             (Some(ms), _) => {
                 sv.set_row_note_toned(
                     "user.rotate",
-                    &nbeep_core::tf(
-                        nbeep_core::Msg::StfNoteRotateArm,
+                    &landchat_core::tf(
+                        landchat_core::Msg::StfNoteRotateArm,
                         &[&ms.div_ceil(1000).to_string()],
                     ),
-                    nbeep_ui::NoteTone::Warn,
+                    landchat_ui::NoteTone::Warn,
                     &mut inv,
                 );
                 sv.set_action_tone(
                     "user.rotate",
-                    nbeep_ui::controls::ButtonTone::Danger,
+                    landchat_ui::controls::ButtonTone::Danger,
                     &mut inv,
                 );
             }
             (None, Some(done)) => {
-                sv.set_row_note_toned("user.rotate", &done, nbeep_ui::NoteTone::Ok, &mut inv);
+                sv.set_row_note_toned("user.rotate", &done, landchat_ui::NoteTone::Ok, &mut inv);
                 sv.set_action_tone(
                     "user.rotate",
-                    nbeep_ui::controls::ButtonTone::Default,
+                    landchat_ui::controls::ButtonTone::Default,
                     &mut inv,
                 );
             }
@@ -7327,7 +7327,7 @@ impl App {
                 sv.set_row_note("user.rotate", "", &mut inv);
                 sv.set_action_tone(
                     "user.rotate",
-                    nbeep_ui::controls::ButtonTone::Default,
+                    landchat_ui::controls::ButtonTone::Default,
                     &mut inv,
                 );
             }
@@ -7362,18 +7362,18 @@ impl App {
 
     /// 발견 이벤트를 PeerTable에 접고 목록을 다시 만든다.
     fn poll_discovery(&mut self) {
-        use nbeep_net::DiscoveryEvent;
+        use landchat_net::DiscoveryEvent;
         // ★ R-12 U-P1(docs/21 §5 "막을 수 없는 것은 알려 준다") — 내 키인데 다른 instance의 광고가 2장 이상
         //   들어오면(1장 = 재기동 직후 떠돌던 옛 패킷일 수 있다) 실행당 1회 알린다. 필터·세션 동작은 그대로다.
         if !self.clone_warned {
-            let n = nbeep_net::netmon::disco_clone();
+            let n = landchat_net::netmon::disco_clone();
             if n >= 2 {
                 self.clone_warned = true;
                 dlog!(self, DL::Disc, DV::Decide, "clone", |r| r
                     .arg("packets", n)
                     .rule("instance", "differs under my key")
                     .fail("identity key in use by another running copy"));
-                self.set_status(nbeep_core::t(nbeep_core::Msg::StCloneSelf));
+                self.set_status(landchat_core::t(landchat_core::Msg::StCloneSelf));
             }
         }
         if self.is_offline() {
@@ -7382,11 +7382,11 @@ impl App {
             return;
         }
         let mut changed = false;
-        let now = nbeep_core::MonoInstant(
+        let now = landchat_core::MonoInstant(
             u64::try_from(self.started.elapsed().as_nanos()).unwrap_or(u64::MAX),
         );
         // 이탈(goodbye·만료) 모음 — 아래 한 곳에서 같은 강등 규칙을 적용한다.
-        let mut departed: Vec<nbeep_core::PeerEvent> = Vec::new();
+        let mut departed: Vec<landchat_core::PeerEvent> = Vec::new();
         while let Ok(ev) = self.discovery.try_recv() {
             match ev {
                 // ★ 사용자 힌트(ADR-0015 §3-4) — 내 태그와 같으면 형제 후보(미검증 · 판정은 XXpsk3).
@@ -7404,7 +7404,7 @@ impl App {
                     }
                     // ★ 랑데부 명부 힌트(X-2f · 11-06) — 광고가 아니라 이벤트(Up/Down · 상한은 전송이 걸었다): 감쇠에 걸리면
                     //   재등장이 없어 영구 누락이므로 감쇠·LAN 프로필 동기 재연결(최대 4096명 폭주)은 LAN 광고에만 적용한다.
-                    let rendezvous = hint.origin == nbeep_core::HintOrigin::Rendezvous;
+                    let rendezvous = hint.origin == landchat_core::HintOrigin::Rendezvous;
                     // ★ R-12 U-P1 제3자 관측 — 감쇠보다 먼저 본다(감쇠가 번갈음을 지우지 않게). 탐지뿐이고 연결·신뢰
                     //   동작은 그대로다: 행에 경고 표식 + 상대당 1회 안내. instance 0(명부·미래 와이어)은 근거가 아니다.
                     if !rendezvous
@@ -7422,8 +7422,8 @@ impl App {
                                 .arg("peer", hint.peer.short())
                                 .rule("instance", "alternates under one key")
                                 .fail("peer identity key advertised by two running copies"));
-                            self.set_status(nbeep_core::tf(
-                                nbeep_core::Msg::StfClonePeer,
+                            self.set_status(landchat_core::tf(
+                                landchat_core::Msg::StfClonePeer,
                                 &[hint.name.as_str()],
                             ));
                         }
@@ -7437,18 +7437,18 @@ impl App {
                     // 무변화 관측(생존 비컨)은 재조립 사유가 아니다(RL-16ⓑ ·
                     // 08-18) — observe의 None을 버리고 무조건 dirty를 세우면
                     // 상대가 광고하는 한 1.5초마다 목록 재조립·재도색이 영구다.
-                    let obs = nbeep_core::Observation {
+                    let obs = landchat_core::Observation {
                         peer: hint.peer,
                         name: hint.name,
                         gen: hint.gen,
-                        source: nbeep_core::SourceId(hint.source),
+                        source: landchat_core::SourceId(hint.source),
                         origin: hint.origin,
                         liveness: hint.liveness,
                         profile: hint.profile,
                     };
                     // 병합 판정은 PeerTable(FR-D-6 · ADR-0003 §9 C) — 출처는 경로 토큰으로 접힌다(LAN 0 · 랑데부 세대별).
                     let observed = self.table.observe_with(obs, now);
-                    if matches!(observed, Some(nbeep_core::PeerEvent::Appeared(_))) {
+                    if matches!(observed, Some(landchat_core::PeerEvent::Appeared(_))) {
                         // ★ 재등장(Bye · 11-06) — 정중히 떠난 상대가 다시 나타났다: 표식을 지워 재연결 사다리를 허용.
                         self.bye_peers.remove(&hint.peer);
                     }
@@ -7499,7 +7499,7 @@ impl App {
                 // ★ 경로 하나의 이탈(X-2f) — LAN goodbye(source 0)와 랑데부 Down/해제(세대 토큰)가 같은 접기: 마지막 경로였을 때만
                 //   이탈, 남은 경로가 있으면 강등 `Updated`(행 유지 · 재조립만).
                 DiscoveryEvent::Withdrawn { peer, source } => {
-                    if let Some(ev) = self.table.goodbye(peer, nbeep_core::SourceId(source)) {
+                    if let Some(ev) = self.table.goodbye(peer, landchat_core::SourceId(source)) {
                         changed = true;
                         departed.push(ev);
                     }
@@ -7507,7 +7507,7 @@ impl App {
                 DiscoveryEvent::Vanished(peer) => {
                     // goodbye 이탈도 만료 이탈과 **같은 강등 규칙**을 탄다(09-03 —
                     // 종전엔 sweep 쪽만 시드해, 명시 goodbye는 부팅 시드에 기대고 있었다).
-                    if let Some(ev) = self.table.goodbye(peer, nbeep_core::SourceId(0)) {
+                    if let Some(ev) = self.table.goodbye(peer, landchat_core::SourceId(0)) {
                         changed = true;
                         dlog!(self, DL::Disc, DV::Detail, "discovery", |r| r
                             .arg("peer", peer.short())
@@ -7528,7 +7528,7 @@ impl App {
             departed.push(ev);
         }
         for ev in departed {
-            let nbeep_core::PeerEvent::Departed(p, _) = ev else {
+            let landchat_core::PeerEvent::Departed(p, _) = ev else {
                 continue;
             };
             // 아는 상대(핀·대화·수동 주소)는 **오프라인 행으로 강등해 유지** —
@@ -7546,7 +7546,7 @@ impl App {
                     .get(&p)
                     .and_then(|pr| pr.name.clone())
                     .or(last)
-                    .unwrap_or_else(|| nbeep_core::default_display_name(None, &p));
+                    .unwrap_or_else(|| landchat_core::default_display_name(None, &p));
                 hold_row_name(&mut self.extra_peers, p, name);
             }
         }
@@ -7582,7 +7582,7 @@ impl App {
 
     /// 목록 행 재구성 — 발견(PeerTable) + 신뢰(TrustStore)의 조립.
     fn refresh_rows(&mut self, inv: &mut Invalidations) {
-        use nbeep_core::TrustStore as _;
+        use landchat_core::TrustStore as _;
         // 어떤 경로로든 재조립했으면 발견발 대기분도 함께 소화된 것(주기 스로틀 기준점).
         self.rows_dirty = false;
         self.last_rows_ms = self.now_ms();
@@ -7591,7 +7591,7 @@ impl App {
         let mut entries = self.table.list();
         for (&peer, name) in &self.extra_peers {
             if self.table.get(peer).is_none() {
-                entries.push(nbeep_core::PeerEntry {
+                entries.push(landchat_core::PeerEntry {
                     peer,
                     name: name.clone(),
                     paths: 0, // 발견 경로 없음 — 세션·수동 주소로만 닿는 상대
@@ -7653,7 +7653,7 @@ impl App {
             //   그룹1 'Server'를 골랐을 때만 나타난다. 핀·인증·세션이 생기면 전체로.
             let roster_only = e.rendezvous_only()
                 && !self.conversations.contains_key(&e.peer)
-                && lvl == nbeep_core::TrustLevel::Unverified;
+                && lvl == landchat_core::TrustLevel::Unverified;
             if roster_only && fpath != "server" {
                 return false;
             }
@@ -7673,9 +7673,9 @@ impl App {
                 _ => {}
             }
             match ftrust.as_str() {
-                "verified" if lvl != nbeep_core::TrustLevel::FingerprintVerified => return false,
-                "pinned" if lvl != nbeep_core::TrustLevel::Pinned => return false,
-                "new" if lvl != nbeep_core::TrustLevel::Unverified => return false,
+                "verified" if lvl != landchat_core::TrustLevel::FingerprintVerified => return false,
+                "pinned" if lvl != landchat_core::TrustLevel::Pinned => return false,
+                "new" if lvl != landchat_core::TrustLevel::Unverified => return false,
                 _ => {}
             }
             true
@@ -7684,7 +7684,7 @@ impl App {
         // (`ui.list_sort` — 최근 접속/최근 대화/접속 우선/이름)의 속성 사슬로.
         let mode = self.settings.get("ui.list_sort").to_string();
         entries.sort_by(|a, b| {
-            let key = |e: &nbeep_core::PeerEntry| {
+            let key = |e: &landchat_core::PeerEntry| {
                 // 접속 계층 — 세션 중(0) > 발견됨(1) > 오프라인(2).
                 let tier = if self.conversations.contains_key(&e.peer) {
                     0
@@ -7737,7 +7737,7 @@ impl App {
                         entry.profile.as_ref().and_then(|c| {
                             let v = if c.bio.is_empty() { &c.email } else { &c.bio };
                             (!v.is_empty()).then(|| {
-                                nbeep_core::DisplayName::parse(v)
+                                landchat_core::DisplayName::parse(v)
                                     .map(|d| d.as_str().to_string())
                                     .unwrap_or_else(|_| v.clone())
                             })
@@ -7770,7 +7770,7 @@ impl App {
                 let last_read = (unread > 0)
                     .then(|| {
                         self.last_read.get(&vkey).map(|w| {
-                            nbeep_ui::fmt_hm(*w, self.settings.get("chat.time_24h") != "off")
+                            landchat_ui::fmt_hm(*w, self.settings.get("chat.time_24h") != "off")
                         })
                     })
                     .flatten();
@@ -7782,7 +7782,7 @@ impl App {
                 // ★ 프로필 필드로 확장(ADR-0008 docs/22:52 · M3-17 남김 · 11-06): 프로필 이름이 다른 키의 이름 이력과 겹치거나,
                 //   같은 이메일을 다른 키가 주장하면 충돌(연락처는 표시 이름보다 사칭 유인이 크다).
                 let profile_name_conflict =
-                    nbeep_core::DisplayName::parse(profile_name.as_deref().unwrap_or(""))
+                    landchat_core::DisplayName::parse(profile_name.as_deref().unwrap_or(""))
                         .ok()
                         .is_some_and(|dn| self.trust.name_conflict(entry.peer, &dn).is_some());
                 let conflict = self.trust.name_conflict(entry.peer, &entry.name).is_some()
@@ -7813,7 +7813,7 @@ impl App {
                     bio: if compatible {
                         bio
                     } else {
-                        Some(nbeep_core::t(nbeep_core::Msg::PeerIncompatible).to_string())
+                        Some(landchat_core::t(landchat_core::Msg::PeerIncompatible).to_string())
                     },
                     avatar,
                     border,
@@ -7835,17 +7835,17 @@ impl App {
         // ★ Invited(수락 전)도 표시한다(08-19 개정 — 종전엔 숨겨 재시작 후 초대
         //   카드가 사라지면 수락할 길이 없었다). "초대됨" 표식 + 클릭 = 수락 모달.
         let me = self.identity.peer_id();
-        let grows: Vec<nbeep_ui::GroupRow> = self
+        let grows: Vec<landchat_ui::GroupRow> = self
             .groups
             .shared_list()
             .iter()
-            .map(|s| nbeep_ui::GroupRow {
+            .map(|s| landchat_ui::GroupRow {
                 id: s.local_id,
-                name: if s.mine == nbeep_store::MineState::Invited {
+                name: if s.mine == landchat_store::MineState::Invited {
                     format!(
                         "{} · {}",
                         s.roster.name.as_str(),
-                        nbeep_core::t(nbeep_core::Msg::GroupInvitedTag)
+                        landchat_core::t(landchat_core::Msg::GroupInvitedTag)
                     )
                 } else {
                     s.roster.name.as_str().to_string()
@@ -7965,7 +7965,7 @@ impl App {
             use winit::raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
             if let Ok(h) = window.window_handle() {
                 if let RawWindowHandle::Win32(h) = h.as_raw() {
-                    let _ = nbeep_plat::endsession::install(h.hwnd.get(), self.shutdown.flag());
+                    let _ = landchat_plat::endsession::install(h.hwnd.get(), self.shutdown.flag());
                 }
             }
         }
@@ -8096,7 +8096,7 @@ impl App {
                         .filter(|n| !n.is_empty())
                         .filter_map(|n| self.script_find_peer(n))
                         .collect();
-                    match nbeep_core::DisplayName::parse(name.trim()) {
+                    match landchat_core::DisplayName::parse(name.trim()) {
                         Ok(dn) if !members.is_empty() => self.create_shared_group(dn, members),
                         _ => eprintln!("[script] group.create: 이름/구성원 오류 '{spec}'"),
                     }
@@ -8108,15 +8108,15 @@ impl App {
                 Some(("block.peer", spec)) => {
                     let (who, dur) = spec.split_once(':').unwrap_or((spec, "forever"));
                     let dur_ms = match dur.trim() {
-                        "1h" => Some(nbeep_core::block::DUR_1H_MS),
-                        "24h" => Some(nbeep_core::block::DUR_24H_MS),
-                        "7d" => Some(nbeep_core::block::DUR_7D_MS),
+                        "1h" => Some(landchat_core::block::DUR_1H_MS),
+                        "24h" => Some(landchat_core::block::DUR_24H_MS),
+                        "7d" => Some(landchat_core::block::DUR_7D_MS),
                         _ => None,
                     };
                     match self.script_find_peer(who.trim()) {
                         Some(peer) => {
-                            self.apply_block(nbeep_core::BlockEntry::manual(
-                                nbeep_core::BlockAxis::Peer(peer),
+                            self.apply_block(landchat_core::BlockEntry::manual(
+                                landchat_core::BlockAxis::Peer(peer),
                                 unix_now_ms(),
                                 dur_ms,
                             ));
@@ -8138,7 +8138,7 @@ impl App {
                         .entries()
                         .iter()
                         .filter_map(|e| match e.axis {
-                            nbeep_core::BlockAxis::Peer(p) => Some(p),
+                            landchat_core::BlockAxis::Peer(p) => Some(p),
                             _ => None,
                         })
                         .filter(|p| {
@@ -8148,7 +8148,7 @@ impl App {
                         })
                         .collect();
                     for p in &peers {
-                        let _ = self.remove_block(&nbeep_core::BlockAxis::Peer(*p));
+                        let _ = self.remove_block(&landchat_core::BlockAxis::Peer(*p));
                     }
                     eprintln!("[script] block.unblock: {}", peers.len());
                     self.refresh_and_redraw();
@@ -8204,9 +8204,9 @@ impl App {
                     match (self.script_group(), peers.is_empty()) {
                         (Some(gid), false) => {
                             let a = if step.starts_with("group.add") {
-                                nbeep_ui::GroupAction::AddMembers(gid, peers)
+                                landchat_ui::GroupAction::AddMembers(gid, peers)
                             } else {
-                                nbeep_ui::GroupAction::RemoveMembers(gid, peers)
+                                landchat_ui::GroupAction::RemoveMembers(gid, peers)
                             };
                             self.handle_group_action(a, el);
                         }
@@ -8233,7 +8233,7 @@ impl App {
                             let mut inv = Invalidations::default();
                             self.send_group_text(
                                 gid,
-                                nbeep_core::sanitize_message(text),
+                                landchat_core::sanitize_message(text),
                                 reply,
                                 &mut inv,
                             );
@@ -8270,7 +8270,7 @@ impl App {
                             let mut inv = Invalidations::default();
                             self.send_direct_text(
                                 p,
-                                nbeep_core::sanitize_message(text),
+                                landchat_core::sanitize_message(text),
                                 0,
                                 None,
                                 &mut inv,
@@ -8295,7 +8295,7 @@ impl App {
                                 let mut inv = Invalidations::default();
                                 self.send_direct_text(
                                     p,
-                                    nbeep_core::sanitize_message(&format!("{prefix}-{i}")),
+                                    landchat_core::sanitize_message(&format!("{prefix}-{i}")),
                                     0,
                                     None,
                                     &mut inv,
@@ -8345,7 +8345,7 @@ impl App {
                     eprintln!("[script] {step}: {}", peers.len());
                 }
                 None if step == "block.clear" => {
-                    let axes: Vec<nbeep_core::BlockAxis> = self
+                    let axes: Vec<landchat_core::BlockAxis> = self
                         .blocks
                         .entries()
                         .iter()
@@ -8358,7 +8358,7 @@ impl App {
                     self.refresh_and_redraw();
                 }
                 None if step == "group.unblock" => {
-                    let uids: Vec<nbeep_core::GroupUid> = self
+                    let uids: Vec<landchat_core::GroupUid> = self
                         .groups
                         .blocked_invites()
                         .iter()
@@ -8392,7 +8392,7 @@ impl App {
                             }
                             self.send_direct_text(
                                 p,
-                                nbeep_core::sanitize_message(text),
+                                landchat_core::sanitize_message(text),
                                 0,
                                 reply,
                                 &mut inv,
@@ -8439,10 +8439,10 @@ impl App {
                     }
                 }
                 Some(("windows.dump", path)) => self.script_windows_dump(path.trim()),
-                // ★ 격리물 실체화(M4-12 ⑤ 실측용 · 11-07): 격리함 n번째(.beepq 이름순 · 0부터) 파일을 승인 경로 그대로
+                // ★ 격리물 실체화(M4-12 ⑤ 실측용 · 11-07): 격리함 n번째(.landchatq 이름순 · 0부터) 파일을 승인 경로 그대로
                 //   실체화한다(스트리밍 피크를 헤드리스로 잰다 — `--quarantine-demo`는 fs::read 전량이라 대표성 없음).
                 Some(("materialize", n)) => {
-                    let paths = nbeep_safe::QuarantineDir::open(crate::gate::quarantine_root(
+                    let paths = landchat_safe::QuarantineDir::open(crate::gate::quarantine_root(
                         crate::gate::CH_GUI,
                     ))
                     .and_then(|q| q.list())
@@ -8454,7 +8454,7 @@ impl App {
                         (Some(path), Some(id)) => {
                             let path = path.to_string_lossy().into_owned();
                             eprintln!("[script] materialize: {path}");
-                            self.run_quarantine_action(nbeep_ui::QAction::Approve(path), id);
+                            self.run_quarantine_action(landchat_ui::QAction::Approve(path), id);
                             eprintln!("[script] materialize done: {}", self.status);
                         }
                         (None, _) => {
@@ -8508,15 +8508,15 @@ impl App {
                 // 64자리 지문은 모달처럼 그대로 넘긴다(서버 랑데부).
                 Some(("add", v)) => {
                     let v = v.trim();
-                    let addr = if nbeep_relay::parse_peer_hex(v).is_some() {
+                    let addr = if landchat_relay::parse_peer_hex(v).is_some() {
                         Some(v.to_ascii_lowercase())
                     } else {
                         // 기본 포트 = 모달과 같은 규칙(내 수신 포트 · 0이면 표준 기본).
                         let port = match session_port_from(&self.settings) {
-                            0 => nbeep_ui::addr_prompt::DEFAULT_PORT,
+                            0 => landchat_ui::addr_prompt::DEFAULT_PORT,
                             p => p,
                         };
-                        nbeep_core::endpoint::normalize_endpoint(v, port)
+                        landchat_core::endpoint::normalize_endpoint(v, port)
                     };
                     match addr {
                         Some(a) => self.commit_manual_add(a, el),
@@ -8595,7 +8595,7 @@ impl App {
         }
         for k in open {
             for l in self.thread_lines(k) {
-                if let nbeep_ui::ChatBody::Text(t) = &l.body {
+                if let landchat_ui::ChatBody::Text(t) = &l.body {
                     // 답장 줄(11-02) = ` reply=<원본 short>#<seq>:<발췌>` 꼬리(자동화 판정 근거).
                     let reply = l.reply.as_ref().map_or(String::new(), |r| {
                         format!(" reply={}#{}:{}", r.origin.short(), r.seq, r.quote)
@@ -8624,9 +8624,9 @@ impl App {
                         "me"
                     } else {
                         match self.groups.member_meta(sg.roster.uid, *m).map(|x| x.state) {
-                            Some(nbeep_store::MemberState::Joined) => "joined",
-                            Some(nbeep_store::MemberState::Invited) => "invited",
-                            Some(nbeep_store::MemberState::Declined) => "declined",
+                            Some(landchat_store::MemberState::Joined) => "joined",
+                            Some(landchat_store::MemberState::Invited) => "invited",
+                            Some(landchat_store::MemberState::Declined) => "declined",
                             None => "unknown",
                         }
                     };
@@ -8639,7 +8639,7 @@ impl App {
                 .members_meta_of(sg.roster.uid)
                 .into_iter()
                 .filter(|(p, m)| {
-                    m.state == nbeep_store::MemberState::Declined && !sg.roster.has_member(*p)
+                    m.state == landchat_store::MemberState::Declined && !sg.roster.has_member(*p)
                 })
                 .map(|(p, m)| format!("{}{}", p.short(), if m.hard { "!" } else { "" }))
                 .collect();
@@ -8658,7 +8658,7 @@ impl App {
             );
             if let Some(lines) = self.group_threads.get(&sg.local_id) {
                 for l in lines {
-                    if let nbeep_ui::ChatBody::Text(t) = &l.body {
+                    if let landchat_ui::ChatBody::Text(t) = &l.body {
                         let reply = l.reply.as_ref().map_or(String::new(), |r| {
                             format!(" reply={}#{}:{}", r.origin.short(), r.seq, r.quote)
                         });
@@ -8691,9 +8691,9 @@ impl App {
         // 수신 제한(BL-3) — `[dump] block <peer|ip|name> <값> auto=<0|1> until=<ms|0>`.
         for e in self.blocks.entries() {
             let kind = match e.axis {
-                nbeep_core::BlockAxis::Peer(_) => "peer",
-                nbeep_core::BlockAxis::Ip { .. } => "ip",
-                nbeep_core::BlockAxis::Name(_) => "name",
+                landchat_core::BlockAxis::Peer(_) => "peer",
+                landchat_core::BlockAxis::Ip { .. } => "ip",
+                landchat_core::BlockAxis::Name(_) => "name",
             };
             eprintln!(
                 "[dump] block {kind} {} auto={} until={}",
@@ -8716,7 +8716,7 @@ impl App {
         // 알림 백엔드 상태(12-13) — `[dump] notify_backend <상태 한 줄>`(mac 번들 = UN 권한·계수·OS 오류).
         eprintln!(
             "[dump] notify_backend {}",
-            nbeep_plat::notify::backend_status()
+            landchat_plat::notify::backend_status()
         );
         // 서버 접속(11-22) — `[dump] server live=<bool> note=<설정 › 서버 상태 노트 원문>`. 서버 모드가 꺼져 있으면
         // 줄이 없다. 노트 = 화면에 보이는 문자열 그대로(접속됐으면 "· 서버 <버전>" 꼬리표 포함)라 표시 판정에 쓴다.
@@ -8737,11 +8737,11 @@ impl App {
 
     /// 스크립트 `group.accept` — 대기 중인 초대 전부 수락 + 초대 카드 모달 닫기(11-04).
     fn script_group_accept(&mut self) {
-        let pending: Vec<(nbeep_core::GroupUid, PeerId)> = self
+        let pending: Vec<(landchat_core::GroupUid, PeerId)> = self
             .groups
             .shared_list()
             .iter()
-            .filter(|s| s.mine == nbeep_store::MineState::Invited)
+            .filter(|s| s.mine == landchat_store::MineState::Invited)
             .map(|s| (s.roster.uid, s.roster.owner))
             .collect();
         if pending.is_empty() {
@@ -8769,11 +8769,11 @@ impl App {
 
     /// `group.decline`/`group.decline_hard` 본체(S4 · hard = "다시 받지 않기").
     fn script_group_decline_with(&mut self, hard: bool) {
-        let pending: Vec<(nbeep_core::GroupUid, PeerId)> = self
+        let pending: Vec<(landchat_core::GroupUid, PeerId)> = self
             .groups
             .shared_list()
             .iter()
-            .filter(|s| s.mine == nbeep_store::MineState::Invited)
+            .filter(|s| s.mine == landchat_store::MineState::Invited)
             .map(|s| (s.roster.uid, s.roster.owner))
             .collect();
         if pending.is_empty() {
@@ -8816,12 +8816,12 @@ impl App {
     }
 
     /// 스크립트 방 — 열린 방, 없으면 들어가 있는(수락한·소유한) 첫 공유 그룹.
-    fn script_group(&self) -> Option<nbeep_core::group::GroupId> {
+    fn script_group(&self) -> Option<landchat_core::group::GroupId> {
         self.single_open_group.or_else(|| {
             self.groups
                 .shared_list()
                 .iter()
-                .find(|s| s.mine != nbeep_store::MineState::Invited)
+                .find(|s| s.mine != landchat_store::MineState::Invited)
                 .map(|s| s.local_id)
         })
     }
@@ -8829,21 +8829,21 @@ impl App {
     /// 방 스레드의 마지막 열쇠 줄에 대한 답장 참조(+ 인용 라벨) — 뷰 없이 기록에서(헤드리스 `group.reply`).
     fn group_last_reply_ref(
         &self,
-        gid: nbeep_core::group::GroupId,
-    ) -> Option<(nbeep_core::ReplyRef, String)> {
+        gid: landchat_core::group::GroupId,
+    ) -> Option<(landchat_core::ReplyRef, String)> {
         self.group_threads.get(&gid)?.iter().rev().find_map(|l| {
             let (o, sq) = l.reply_key()?;
-            let nbeep_ui::ChatBody::Text(t) = &l.body else {
+            let landchat_ui::ChatBody::Text(t) = &l.body else {
                 return None;
             };
             let name = l.from.clone().unwrap_or_else(|| {
                 if l.mine {
-                    nbeep_core::t(nbeep_core::Msg::ReplyYou).to_string()
+                    landchat_core::t(landchat_core::Msg::ReplyYou).to_string()
                 } else {
                     String::new()
                 }
             });
-            Some((nbeep_core::ReplyRef::new(o, sq, t.as_str()), name))
+            Some((landchat_core::ReplyRef::new(o, sq, t.as_str()), name))
         })
     }
 
@@ -8864,7 +8864,7 @@ impl App {
         }
         #[cfg(not(target_os = "linux"))]
         let _ = (el, activate);
-        nbeep_plat::dock::set_dock_visible(true); // mac Accessory → Regular(다른 OS no-op)
+        landchat_plat::dock::set_dock_visible(true); // mac Accessory → Regular(다른 OS no-op)
         if let Some(e) = self.main_id.and_then(|m| self.windows.get(&m)) {
             if !headless() {
                 e.window.set_visible(true);
@@ -8876,7 +8876,7 @@ impl App {
                 //    있으면 xdg_activation.activate → **진짜 포커스**(08-29 실기: 앱 자체
                 //    토큰은 "앱이 준비되었습니다" 알림으로 강등됐다).
                 // ② 없거나 X11/실패 = 종전 주의 요청(Dock 강조 → 클릭 복귀).
-                let activated = nbeep_plat::tray::take_activation_token()
+                let activated = landchat_plat::tray::take_activation_token()
                     .is_some_and(|tok| wayland_activate(&e.window, &tok));
                 if !activated {
                     e.window
@@ -8900,7 +8900,7 @@ impl App {
         e.window.set_minimized(false);
         #[cfg(target_os = "linux")]
         {
-            let activated = nbeep_plat::tray::take_activation_token()
+            let activated = landchat_plat::tray::take_activation_token()
                 .is_some_and(|tok| wayland_activate(&e.window, &tok));
             if !activated {
                 e.window
@@ -8916,9 +8916,9 @@ impl App {
         let light = self.effective_light();
         let mut t = if light { Theme::light() } else { Theme::dark() };
         let prefix = if light { "theme.light" } else { "theme.dark" };
-        let ov = |settings: &SettingsState, field: &mut nbeep_ui::Color, key: &str| {
+        let ov = |settings: &SettingsState, field: &mut landchat_ui::Color, key: &str| {
             if let Some(c) =
-                nbeep_ui::theme::color_from_hex(settings.get(&format!("{prefix}.{key}")))
+                landchat_ui::theme::color_from_hex(settings.get(&format!("{prefix}.{key}")))
             {
                 *field = c;
             }
@@ -9019,7 +9019,7 @@ impl App {
         if self.is_offline() {
             // 내 상태 = 오프라인(10-19) — 서버도 떼어낸다(roster·랑데부 전부 없음).
             if self.relay.take().is_some() {
-                self.set_status(nbeep_core::t(nbeep_core::Msg::StServerDetached));
+                self.set_status(landchat_core::t(landchat_core::Msg::StServerDetached));
                 self.refresh_toolbar_server();
             }
             return;
@@ -9031,7 +9031,7 @@ impl App {
         );
         let Some(raw) = want else {
             if self.relay.take().is_some() {
-                self.set_status(nbeep_core::t(nbeep_core::Msg::StServerDetached));
+                self.set_status(landchat_core::t(landchat_core::Msg::StServerDetached));
                 self.refresh_toolbar_server();
             }
             return;
@@ -9060,7 +9060,7 @@ impl App {
             self.relay = None;
             self.relay_backoff = (0, now.saturating_add(hint));
             self.refresh_toolbar_server(); // 명부 이탈은 전송 펌프가 Withdrawn으로(X-2f)
-            self.set_status(nbeep_core::t(nbeep_core::Msg::StServerLost));
+            self.set_status(landchat_core::t(landchat_core::Msg::StServerLost));
         }
         if now < self.relay_backoff.1 {
             return;
@@ -9074,27 +9074,27 @@ impl App {
         let extra = self.user_pair_rids();
         // 접속·Noise·DNS는 워커에서(수 초 블로킹 — UI 불가침). 결과는 이벤트로.
         std::thread::spawn(move || {
-            let outcome = match nbeep_relay::attach(&raw, &identity, &pin, &extra) {
+            let outcome = match landchat_relay::attach(&raw, &identity, &pin, &extra) {
                 Ok(at) => Ok(Box::new(at)),
-                Err(nbeep_relay::AttachError::Resolve) => Err(ServerAttachFail::Resolve),
-                Err(nbeep_relay::AttachError::Relay(nbeep_relay::RelayError::PinMismatch {
+                Err(landchat_relay::AttachError::Resolve) => Err(ServerAttachFail::Resolve),
+                Err(landchat_relay::AttachError::Relay(landchat_relay::RelayError::PinMismatch {
                     ..
                 })) => Err(ServerAttachFail::PinMismatch),
-                Err(nbeep_relay::AttachError::Relay(
-                    nbeep_relay::RelayError::VersionMismatch { server_major },
+                Err(landchat_relay::AttachError::Relay(
+                    landchat_relay::RelayError::VersionMismatch { server_major },
                 )) => Err(ServerAttachFail::Generation(server_major)),
                 // 사유는 함축으로(08-22 사용자 확정 — Debug 포장 제거: Io는
                 // OS 문구("connection timed out")만, 나머지는 한 단어).
-                Err(nbeep_relay::AttachError::Relay(e)) => Err(ServerAttachFail::Other(match e {
-                    nbeep_relay::RelayError::Io(io) => io.to_string(),
-                    nbeep_relay::RelayError::Handshake => "handshake failed".to_string(),
-                    nbeep_relay::RelayError::Protocol => "protocol error".to_string(),
-                    nbeep_relay::RelayError::Rejected { reason, .. } => {
+                Err(landchat_relay::AttachError::Relay(e)) => Err(ServerAttachFail::Other(match e {
+                    landchat_relay::RelayError::Io(io) => io.to_string(),
+                    landchat_relay::RelayError::Handshake => "handshake failed".to_string(),
+                    landchat_relay::RelayError::Protocol => "protocol error".to_string(),
+                    landchat_relay::RelayError::Rejected { reason, .. } => {
                         format!("rejected: {reason}")
                     }
                     // 핀·세대 불일치는 위 갈래가 소진 — 방어적 문구만.
-                    nbeep_relay::RelayError::PinMismatch { .. } => "pin mismatch".to_string(),
-                    nbeep_relay::RelayError::VersionMismatch { .. } => {
+                    landchat_relay::RelayError::PinMismatch { .. } => "pin mismatch".to_string(),
+                    landchat_relay::RelayError::VersionMismatch { .. } => {
                         "generation mismatch".to_string()
                     }
                 })),
@@ -9110,7 +9110,7 @@ impl App {
     fn relay_reattach_soft(&mut self) {
         self.relay_gen = self.relay_gen.wrapping_add(1);
         if self.relay.take().is_some() {
-            self.set_status(nbeep_core::t(nbeep_core::Msg::StServerDetached));
+            self.set_status(landchat_core::t(landchat_core::Msg::StServerDetached));
         }
         self.relay_backoff = (0, 0);
         self.relay_check_at = 0;
@@ -9123,7 +9123,7 @@ impl App {
         //   Unmanaged 전환 후에도 마지막 "Server verified" 문구가 남아 연결 중처럼
         //   보였다. drop = Shutdown 전파라 실제 연결은 끊긴 상태였다).
         if self.relay.take().is_some() {
-            self.set_status(nbeep_core::t(nbeep_core::Msg::StServerDetached));
+            self.set_status(landchat_core::t(landchat_core::Msg::StServerDetached));
         }
         self.relay_backoff = (0, 0);
         self.relay_check_at = 0;
@@ -9162,7 +9162,7 @@ impl App {
         if name.is_empty() && email.is_empty() && bio.is_empty() {
             return Vec::new();
         }
-        nbeep_relay::encode_card(&name, &email, &bio)
+        landchat_relay::encode_card(&name, &email, &bio)
     }
 
     /// 공개 카드 재공지(08-22) — 프로필·공유 토글 변경 합류점이 부른다(서버가
@@ -9183,22 +9183,22 @@ impl App {
             .as_ref()
             .filter(|c| c.is_alive())
             .and_then(|c| display_server_version(&c.server_info().version))
-            .map(|v| nbeep_core::tf(nbeep_core::Msg::StfSrvVersionSuffix, &[&v]))
+            .map(|v| landchat_core::tf(landchat_core::Msg::StfSrvVersionSuffix, &[&v]))
             .unwrap_or_default()
     }
 
     /// 툴바 서버 접속 표시(08-22) — 접속 성립/해제 지점들이 부른다.
     fn refresh_toolbar_server(&mut self) {
         use crate::userident::ServerLink;
-        use nbeep_core::{t, tf, Msg};
+        use landchat_core::{t, tf, Msg};
         let link = self.server_link();
         // 아이콘 = 통로의 모양·열림: LAN만 = 집(흐림) · 서버 = 경유점(열림 accent · 닫힘 흐림).
         let (alpha, dim) = match link {
-            ServerLink::Local => (nbeep_ui::icons::path::HOUSE_ALPHA, true),
+            ServerLink::Local => (landchat_ui::icons::path::HOUSE_ALPHA, true),
             ServerLink::Held | ServerLink::Reconnecting => {
-                (nbeep_ui::icons::path::WAYPOINTS_ALPHA, true)
+                (landchat_ui::icons::path::WAYPOINTS_ALPHA, true)
             }
-            ServerLink::Connected(_) => (nbeep_ui::icons::path::WAYPOINTS_ALPHA, false),
+            ServerLink::Connected(_) => (landchat_ui::icons::path::WAYPOINTS_ALPHA, false),
         };
         let tip = match link {
             ServerLink::Local => t(Msg::TipServerLocal).to_string(),
@@ -9217,8 +9217,8 @@ impl App {
         self.toolbar.set_item_icon(
             "server",
             ToolIcon::StatusMask {
-                w: nbeep_ui::icons::path::SIZE,
-                h: nbeep_ui::icons::path::SIZE,
+                w: landchat_ui::icons::path::SIZE,
+                h: landchat_ui::icons::path::SIZE,
                 alpha,
                 size: 16,
                 dim,
@@ -9270,19 +9270,19 @@ impl App {
         .unwrap_or_default()
     }
 
-    fn server_kind_msg(kind: crate::userident::ServerKind) -> nbeep_core::Msg {
+    fn server_kind_msg(kind: crate::userident::ServerKind) -> landchat_core::Msg {
         use crate::userident::ServerKind;
         match kind {
-            ServerKind::Relay => nbeep_core::Msg::ServerKindRelay,
-            ServerKind::Content => nbeep_core::Msg::ServerKindContent,
-            ServerKind::Registered => nbeep_core::Msg::ServerKindRegistered,
+            ServerKind::Relay => landchat_core::Msg::ServerKindRelay,
+            ServerKind::Content => landchat_core::Msg::ServerKindContent,
+            ServerKind::Registered => landchat_core::Msg::ServerKindRegistered,
         }
     }
 
     /// 상태바 경로 칩 문구(09-07).
     fn path_chip_text(&self) -> String {
         use crate::userident::ServerLink;
-        use nbeep_core::{t, tf, Msg};
+        use landchat_core::{t, tf, Msg};
         match self.server_link() {
             ServerLink::Local => t(Msg::ChipLan).to_string(),
             ServerLink::Held => t(Msg::ChipServerHeld).to_string(),
@@ -9359,14 +9359,14 @@ impl App {
     }
 
     /// 아바타 링 색·툴팁(09-07) — 한눈 상태에서 파생.
-    fn user_glance_ring_and_tip(&self) -> (Option<nbeep_ui::Color>, String) {
+    fn user_glance_ring_and_tip(&self) -> (Option<landchat_ui::Color>, String) {
         use crate::userident::{UserHint, UserLevel};
-        use nbeep_core::{t, tf, Msg};
+        use landchat_core::{t, tf, Msg};
         let g = &self.user_glance;
         match g.level {
             UserLevel::Off => (None, t(Msg::TipUserOff).to_string()),
             UserLevel::Blocked => (
-                Some(nbeep_ui::Color(0x00F5_9E0B)), // 호박(경고) — 설정에서 손볼 것이 있다
+                Some(landchat_ui::Color(0x00F5_9E0B)), // 호박(경고) — 설정에서 손볼 것이 있다
                 t(Msg::TipUserBlocked).to_string(),
             ),
             UserLevel::Local | UserLevel::Seeking | UserLevel::Paired => {
@@ -9388,9 +9388,9 @@ impl App {
                     }));
                 }
                 let ring = if g.hints.contains(&UserHint::PassMismatch) {
-                    nbeep_ui::Color(0x00F5_9E0B) // 암호 불일치 의심 = 경고색으로 튄다
+                    landchat_ui::Color(0x00F5_9E0B) // 암호 불일치 의심 = 경고색으로 튄다
                 } else {
-                    nbeep_ui::peer_list::OWN_DEVICE_COLOR // "내 기기" 보라와 같은 색
+                    landchat_ui::peer_list::OWN_DEVICE_COLOR // "내 기기" 보라와 같은 색
                 };
                 (Some(ring), tip)
             }
@@ -9400,7 +9400,7 @@ impl App {
     /// 상태바 사용자 칩 문구(09-07).
     fn user_chip_text(&self) -> String {
         use crate::userident::UserLevel;
-        use nbeep_core::{t, tf, Msg};
+        use landchat_core::{t, tf, Msg};
         let g = &self.user_glance;
         match g.level {
             UserLevel::Off => t(Msg::ChipUserOff).to_string(),
@@ -9428,10 +9428,10 @@ impl App {
     }
 
     /// 설정 › 사용자 노트·잠금(표시 전용 파생) — (인증 행 노트, 톤, 암호 강도 노트, 잠글 키).
-    fn user_note_texts(&self) -> (String, nbeep_ui::NoteTone, String, Vec<&'static str>) {
+    fn user_note_texts(&self) -> (String, landchat_ui::NoteTone, String, Vec<&'static str>) {
         use crate::userident::{pass_grade, UserState, Validity};
-        use nbeep_core::{t, tf, Msg};
-        use nbeep_ui::NoteTone;
+        use landchat_core::{t, tf, Msg};
+        use landchat_ui::NoteTone;
         let enabled = self.settings.get("user.enabled") == "on";
         if !enabled {
             return (
@@ -9570,7 +9570,7 @@ impl App {
     /// 인증 테스트(행위) — 워커에서 KP 파생(60k)·`user.key` 봉인 열기/생성. UI 무정지.
     fn user_test(&mut self) {
         if self.settings.get("user.enabled") != "on" || !self.user_state.can_test() {
-            self.set_status(nbeep_core::t(nbeep_core::Msg::StUserNeedBoth));
+            self.set_status(landchat_core::t(landchat_core::Msg::StUserNeedBoth));
             return;
         }
         let handle = self.settings.get("user.handle").to_string();
@@ -9578,8 +9578,8 @@ impl App {
         self.user_gen = self.user_gen.wrapping_add(1);
         let gen = self.user_gen;
         self.user_state = crate::userident::UserState::Testing;
-        self.set_status(nbeep_core::tf(
-            nbeep_core::Msg::StfUserTesting,
+        self.set_status(landchat_core::tf(
+            landchat_core::Msg::StfUserTesting,
             &[crate::userident::normalize_handle(&handle)],
         ));
         self.refresh_approval_ui();
@@ -9637,8 +9637,8 @@ impl App {
                     self.settings.set("user.verified", "on".to_string());
                     self.conf_mark();
                 }
-                self.set_status(nbeep_core::tf(
-                    nbeep_core::Msg::StfUserTestOk,
+                self.set_status(landchat_core::tf(
+                    landchat_core::Msg::StfUserTestOk,
                     &[
                         crate::userident::normalize_handle(self.settings.get("user.handle")),
                         &user_id.short(),
@@ -9653,7 +9653,7 @@ impl App {
                     self.settings.set("user.verified", "off".to_string());
                     self.conf_mark();
                 }
-                self.set_status(nbeep_core::tf(nbeep_core::Msg::StfUserTestFail, &[&why]));
+                self.set_status(landchat_core::tf(landchat_core::Msg::StfUserTestFail, &[&why]));
                 self.user_apply_runtime();
             }
         }
@@ -9709,13 +9709,13 @@ impl App {
         let Some((hh, initiator)) = conv.binding else {
             return;
         };
-        let proof = nbeep_crypto::userkey::session_proof(&psk, &hh, initiator);
+        let proof = landchat_crypto::userkey::session_proof(&psk, &hh, initiator);
         if conv.proof_sent {
             conv.proof_replied = true; // 회신 재송신(09-26) — 1회 상한
         }
         conv.proof_sent = true;
         let _ = conv.out_tx.send(SessionCmd::Control(vec![
-            nbeep_core::UserProof { proof }.encode()
+            landchat_core::UserProof { proof }.encode()
         ]));
         self.utrace("proof_sent_to", None, || {
             format!(
@@ -9744,8 +9744,8 @@ impl App {
             return;
         };
         let ok = conv.proof_fails < 3 && {
-            let want = nbeep_crypto::userkey::session_proof(&psk, &hh, !initiator);
-            nbeep_crypto::userkey::proof_eq(&want, &proof)
+            let want = landchat_crypto::userkey::session_proof(&psk, &hh, !initiator);
+            landchat_crypto::userkey::proof_eq(&want, &proof)
         };
         if !ok {
             conv.proof_fails = conv.proof_fails.saturating_add(1);
@@ -9762,7 +9762,7 @@ impl App {
         self.send_user_key_blob(peer); // 승격 경로도 키 동기(D-32-8)
         self.send_sync_digest(peer); // S4 따라잡기 — 형제 확정 뒤 디제스트 1회
         let title = self.peer_title(peer);
-        self.set_status(nbeep_core::tf(self.connected_msg(peer), &[&title]));
+        self.set_status(landchat_core::tf(self.connected_msg(peer), &[&title]));
         let mut inv = Invalidations::default();
         self.refresh_rows(&mut inv);
         if let Some(id) = self.main_id {
@@ -9841,7 +9841,7 @@ impl App {
     }
 
     /// 릴레이에 함께 등록할 페어링 RID(어제·오늘·내일) — 미인증이면 빈 목록.
-    fn user_pair_rids(&self) -> Vec<nbeep_relay::Rid> {
+    fn user_pair_rids(&self) -> Vec<landchat_relay::Rid> {
         if !self.user_state.active() {
             return Vec::new();
         }
@@ -9865,14 +9865,14 @@ impl App {
     ///   이 판정이 푸는 것은 안내·표시뿐(승인·ack·무음은 세션이 있어야 일어난다).
     ///   설정 `user.offline_trust`(고급 › 신뢰 판정 · 기본 on · 사용자 확정 10-19)가 이 층을 켜고 끈다 —
     ///   끄면 세션 없는 동안은 내 기기로 인식하지 않는다(핀 등급 = 종전 동작).
-    fn effective_trust(&self, peer: PeerId) -> nbeep_core::TrustLevel {
-        use nbeep_core::TrustStore as _;
+    fn effective_trust(&self, peer: PeerId) -> landchat_core::TrustLevel {
+        use landchat_core::TrustStore as _;
         if self.siblings.contains(&peer)
             || (!self.conversations.contains_key(&peer)
                 && self.settings.get("user.offline_trust") != "off"
                 && self.is_own_device(peer))
         {
-            nbeep_core::TrustLevel::FingerprintVerified
+            landchat_core::TrustLevel::FingerprintVerified
         } else {
             self.trust.level(peer)
         }
@@ -9880,11 +9880,11 @@ impl App {
 
     /// 세션 성립 상태 문구 — 내 기기(XXpsk3 형제)면 별도 문구(S1 실기 확인 지점 ·
     /// 같은 핸들러 안에서 `note_sibling`의 문구가 최종 문구에 덮이던 것).
-    fn connected_msg(&self, peer: PeerId) -> nbeep_core::Msg {
+    fn connected_msg(&self, peer: PeerId) -> landchat_core::Msg {
         if self.siblings.contains(&peer) {
-            nbeep_core::Msg::StfConnectedOwnOpen
+            landchat_core::Msg::StfConnectedOwnOpen
         } else {
-            nbeep_core::Msg::StfConnectedOpen
+            landchat_core::Msg::StfConnectedOpen
         }
     }
 
@@ -9896,8 +9896,8 @@ impl App {
         });
         if via_psk && self.siblings.insert(peer) {
             let title = self.peer_title(peer);
-            self.set_status(nbeep_core::tf(
-                nbeep_core::Msg::StfConnectedOwnOpen,
+            self.set_status(landchat_core::tf(
+                landchat_core::Msg::StfConnectedOwnOpen,
                 &[&title],
             ));
             self.refresh_user_glance(); // 형제 성립 = 한눈 상태 Paired(09-07)
@@ -9919,7 +9919,7 @@ impl App {
         let frames: Vec<Vec<u8>> = self
             .succession
             .iter()
-            .map(nbeep_core::Succession::encode)
+            .map(landchat_core::Succession::encode)
             .collect();
         let last_ver = self.succession.last().map_or(0, |d| d.ver);
         let Some(conv) = self.conversations.get_mut(&peer) else {
@@ -9940,7 +9940,7 @@ impl App {
     }
 
     /// 내 사슬에 문서 추가(중복 = 무시) + 파일 저장(상한 초과 = 오래된 것부터 버림).
-    fn push_my_succession(&mut self, doc: nbeep_core::Succession) {
+    fn push_my_succession(&mut self, doc: landchat_core::Succession) {
         if self
             .succession
             .iter()
@@ -9949,13 +9949,13 @@ impl App {
             return;
         }
         self.succession.push(doc);
-        if self.succession.len() > nbeep_core::SUCC_CHAIN_MAX {
-            let drop = self.succession.len() - nbeep_core::SUCC_CHAIN_MAX;
+        if self.succession.len() > landchat_core::SUCC_CHAIN_MAX {
+            let drop = self.succession.len() - landchat_core::SUCC_CHAIN_MAX;
             self.succession.drain(..drop);
         }
-        let _ = nbeep_store::privfile::write_atomic(
+        let _ = landchat_store::privfile::write_atomic(
             &self.succ_path(),
-            &nbeep_core::encode_chain(&self.succession),
+            &landchat_core::encode_chain(&self.succession),
         );
     }
 
@@ -9964,7 +9964,7 @@ impl App {
     /// 카드 경고 · 사용자가 다른 채널로 확인). 통과 = 옛 공개키를 제시했던 기기 기록을 새 공개키로
     /// 접고(revoked는 사용자 기록 폐기) · 옛 키가 **내 키**고 제시자가 형제면 문서를 내 것으로 삼는다
     /// (새 비밀키는 뒤따르는 봉인본이 "후계가 이긴다"로 채택).
-    fn on_succession(&mut self, peer: PeerId, doc: &nbeep_core::Succession) {
+    fn on_succession(&mut self, peer: PeerId, doc: &landchat_core::Succession) {
         if !doc.devices.contains(&peer) || doc.revoked.contains(&peer) {
             self.utrace("succession_from", Some(false), || {
                 format!("succession from {} rejected: presenter", peer.short())
@@ -9972,8 +9972,8 @@ impl App {
             return;
         }
         let msg = doc.to_sign();
-        if !nbeep_crypto::userkey::verify(&doc.old_pub, &msg, &doc.sig_old)
-            || !nbeep_crypto::userkey::verify(&doc.new_pub, &msg, &doc.sig_new)
+        if !landchat_crypto::userkey::verify(&doc.old_pub, &msg, &doc.sig_old)
+            || !landchat_crypto::userkey::verify(&doc.new_pub, &msg, &doc.sig_new)
         {
             self.utrace("succession_from", Some(false), || {
                 format!("succession from {} rejected: signature", peer.short())
@@ -9988,7 +9988,7 @@ impl App {
                 self.utrace("succession_conflict_for", Some(false), || {
                     format!("succession CONFLICT for old key (ver {v})")
                 });
-                self.set_status(nbeep_core::t(nbeep_core::Msg::CardSuccessionConflict));
+                self.set_status(landchat_core::t(landchat_core::Msg::CardSuccessionConflict));
                 self.refresh_peer_info_card(peer);
                 return;
             }
@@ -10049,7 +10049,7 @@ impl App {
     /// 살아 있는 전 세션에 후계·새 UserHello.
     fn user_rotate(&mut self) {
         if !self.user_state.active() {
-            self.set_status(nbeep_core::t(nbeep_core::Msg::StNoteUserUntested));
+            self.set_status(landchat_core::t(landchat_core::Msg::StNoteUserUntested));
             return;
         }
         let now = self.now_ms();
@@ -10066,7 +10066,7 @@ impl App {
         if self.rotate_armed_ms == 0 || now.saturating_sub(self.rotate_armed_ms) > ROTATE_ARM_MS {
             self.rotate_armed_ms = now;
             self.rotate_note = None;
-            self.set_status(nbeep_core::t(nbeep_core::Msg::StUserRotateArm));
+            self.set_status(landchat_core::t(landchat_core::Msg::StUserRotateArm));
             self.refresh_approval_ui(); // 행 노트·빨강 즉시(설정 창에서 바로 보이게 — 사용자 요청)
             return;
         }
@@ -10093,19 +10093,19 @@ impl App {
         else {
             return None;
         };
-        let Ok(new) = nbeep_crypto::userkey::UserKey::generate() else {
-            self.set_status(nbeep_core::t(nbeep_core::Msg::StRngFail));
+        let Ok(new) = landchat_crypto::userkey::UserKey::generate() else {
+            self.set_status(landchat_core::t(landchat_core::Msg::StRngFail));
             return None;
         };
         let ver = self.user_list_ver().max(1) + 1;
-        let msg = nbeep_core::Succession::signing_bytes(
+        let msg = landchat_core::Succession::signing_bytes(
             &old.public(),
             &new.public(),
             &devices,
             &revoked,
             ver,
         );
-        let doc = nbeep_core::Succession {
+        let doc = landchat_core::Succession {
             old_pub: old.public(),
             new_pub: new.public(),
             devices,
@@ -10129,10 +10129,10 @@ impl App {
             }
         };
         if let Err(e) =
-            nbeep_store::privfile::write_atomic(&self.data_dir.join("user.key"), &sealed)
+            landchat_store::privfile::write_atomic(&self.data_dir.join("user.key"), &sealed)
         {
-            self.set_status(nbeep_core::tf(
-                nbeep_core::Msg::StfUserKeySaveFail,
+            self.set_status(landchat_core::tf(
+                landchat_core::Msg::StfUserKeySaveFail,
                 &[&e.to_string()],
             ));
             return None;
@@ -10162,8 +10162,8 @@ impl App {
             }
             self.send_user_hello(p);
         }
-        let done = nbeep_core::tf(
-            nbeep_core::Msg::StfUserRotated,
+        let done = landchat_core::tf(
+            landchat_core::Msg::StfUserRotated,
             &[&old_id.short(), &new_id.short()],
         );
         Some(done)
@@ -10185,7 +10185,7 @@ impl App {
             .filter(|p| *p != peer)
             .collect();
         if self.issue_succession(devices, vec![peer], now).is_some() {
-            let msg = nbeep_core::tf(nbeep_core::Msg::DevfRevoked, &[&peer.short()]);
+            let msg = landchat_core::tf(landchat_core::Msg::DevfRevoked, &[&peer.short()]);
             self.set_status(msg.clone());
             let mut inv = Invalidations::default();
             if let Some(dv) = &mut self.devices_view {
@@ -10208,12 +10208,12 @@ impl App {
             }
             return;
         }
-        let dv = nbeep_ui::DevicesWidget::new(self.devices_view_data());
+        let dv = landchat_ui::DevicesWidget::new(self.devices_view_data());
         let attrs = self
             .win_attrs()
             .with_title(format!(
                 "{APP_TITLE} — {}",
-                nbeep_core::t(nbeep_core::Msg::DevTitle)
+                landchat_core::t(landchat_core::Msg::DevTitle)
             ))
             .with_inner_size(winit::dpi::LogicalSize::new(600.0, 320.0))
             .with_min_inner_size(winit::dpi::LogicalSize::new(480.0, 240.0))
@@ -10247,7 +10247,7 @@ impl App {
     /// 자리 통합)을 한 모달에. 행 = `축 · 값 · 남은 기간[ · 자동]` · 행 클릭 = 해제 확인(`AlertCtx::BlockUnblock`). 빈 목록이면 안내 한 줄.
     fn open_block_list(&mut self, el: &ActiveEventLoop) {
         let now = unix_now_ms();
-        let title = nbeep_core::t(nbeep_core::Msg::WinBlockList).to_string();
+        let title = landchat_core::t(landchat_core::Msg::WinBlockList).to_string();
         let mut order: Vec<BlockRow> = self
             .blocks
             .entries()
@@ -10264,7 +10264,7 @@ impl App {
         let lines: Vec<(LinkState, String)> = if order.is_empty() {
             vec![(
                 LinkState::Idle,
-                nbeep_core::t(nbeep_core::Msg::BlockListNone).to_string(),
+                landchat_core::t(landchat_core::Msg::BlockListNone).to_string(),
             )]
         } else {
             order
@@ -10315,7 +10315,7 @@ impl App {
                 blinks: true,
             },
         );
-        let mut av = nbeep_ui::AlertWidget::new(title, "");
+        let mut av = landchat_ui::AlertWidget::new(title, "");
         let mut inv = Invalidations::default();
         av.set_status_list(lines, &mut inv);
         av.set_rows_clickable(clickable);
@@ -10333,12 +10333,12 @@ impl App {
     fn on_recv(
         &mut self,
         peer: PeerId,
-        text: nbeep_core::SafeText,
+        text: landchat_core::SafeText,
         seq: u64,
         sender: PeerId,
         importance: u8,
         broadcast: bool,
-        reply: Option<nbeep_core::ReplyRef>,
+        reply: Option<landchat_core::ReplyRef>,
         accepted: bool,
     ) {
         // ★ 차단된 상대의 **이미 큐에 든** 메시지(11-22): 차단은 세션을 끊지만(`cut_peer`) 액터가 앞서 올린 `Recv`
@@ -10383,8 +10383,8 @@ impl App {
             if first {
                 self.want_first_card = Some(peer);
             }
-            self.set_status(nbeep_core::tf(
-                nbeep_core::Msg::StfFirstContactHeld,
+            self.set_status(landchat_core::tf(
+                landchat_core::Msg::StfFirstContactHeld,
                 &[&title],
             ));
             return;
@@ -10415,10 +10415,10 @@ impl App {
         self.trust.note_chat(peer, unix_now_ms()); // 최근 대화(08-15)
                                                    // ★ 알림 강도 판정(M3-8 잔여 · 11-06 · ADR-0010 §3-3) — 발신자의 주장 × 내 신뢰 × 경로 × 공지 팬아웃 × 같은
                                                    //   발신자 Urgent 속도. 본문은 판정(핀 = 내용 숨김)에 따라 — text가 move되기 전에 뜬다.
-        let imp = nbeep_core::Importance::from_nibble(importance);
+        let imp = landchat_core::Importance::from_nibble(importance);
         let urgent_in_window = self.note_urgent(peer, imp);
         let decision =
-            nbeep_core::decide_alert(self.alert_input(peer, imp, broadcast, urgent_in_window));
+            landchat_core::decide_alert(self.alert_input(peer, imp, broadcast, urgent_in_window));
         let notify_body = self.notify_body(text.as_str(), decision.hide_preview);
         let (at_ms, wall) = now_stamp();
         // 발신자 표시 이름(08-19 사용자 요청 — 1:1도 수신 풍선 위에 이름).
@@ -10427,7 +10427,7 @@ impl App {
         let from = if broadcast {
             format!(
                 "{} · {}",
-                nbeep_core::t(nbeep_core::Msg::BroadcastTag),
+                landchat_core::t(landchat_core::Msg::BroadcastTag),
                 self.peer_title(peer)
             )
         } else {
@@ -10451,12 +10451,12 @@ impl App {
                                    //   수동 버튼(M3-9). 액터가 아니라 여기서 — 설정이 단일 원천(hot-swap).
         {
             let on = self.settings.get("chat.send_delivered") == "on";
-            let verified = self.effective_trust(peer) != nbeep_core::TrustLevel::Unverified;
+            let verified = self.effective_trust(peer) != landchat_core::TrustLevel::Unverified;
             if on && verified {
                 if let Some(conv) = self.conversations.get(&peer) {
-                    let ack = nbeep_core::ChatAck {
+                    let ack = landchat_core::ChatAck {
                         target_seq: seq,
-                        kind: nbeep_core::AckKind::Delivered,
+                        kind: landchat_core::AckKind::Delivered,
                     };
                     let _ = conv.out_tx.send(SessionCmd::Control(vec![ack.encode()]));
                 }
@@ -10470,12 +10470,12 @@ impl App {
         self.note_incoming(peer);
         // OS 알림(M3-8) — 강도는 위 판정(decision) · Badge = 배지만 · Toast = 뒤에 있을 때 · Alarm = 소리+주의.
         let mut title = self.peer_title(peer);
-        if imp == nbeep_core::Importance::Urgent {
+        if imp == landchat_core::Importance::Urgent {
             // FR-S-42 — 최근 24h Urgent 횟수를 보이게(막지 않고 보인다 · 사회적 문제는 가시성으로).
             let n = self.urgent_log.get(&peer).map_or(0, VecDeque::len);
             title = format!(
                 "{title} · {}",
-                nbeep_core::tf(nbeep_core::Msg::NotifyUrgentCount, &[&n.to_string()])
+                landchat_core::tf(landchat_core::Msg::NotifyUrgentCount, &[&n.to_string()])
             );
         }
         self.notify_user(
@@ -10503,7 +10503,7 @@ impl App {
         let human = |l: &ChatLine| -> bool {
             l.mine
                 || l.from.is_some()
-                || !matches!(&l.body, nbeep_ui::ChatBody::Text(t) if is_local_notice(t.as_str()))
+                || !matches!(&l.body, landchat_ui::ChatBody::Text(t) if is_local_notice(t.as_str()))
         };
         let has_lines = self
             .conversations
@@ -10534,12 +10534,12 @@ impl App {
         let title = self.peer_title(peer);
         self.open_choice_ex(
             el,
-            nbeep_core::t(nbeep_core::Msg::WinFirstContact),
-            &nbeep_core::tf(nbeep_core::Msg::FirstContactAsk, &[&title, &preview]),
-            nbeep_core::t(nbeep_core::Msg::BtnAccept),
-            nbeep_core::t(nbeep_core::Msg::BtnIgnore),
+            landchat_core::t(landchat_core::Msg::WinFirstContact),
+            &landchat_core::tf(landchat_core::Msg::FirstContactAsk, &[&title, &preview]),
+            landchat_core::t(landchat_core::Msg::BtnAccept),
+            landchat_core::t(landchat_core::Msg::BtnIgnore),
             None,
-            Some(nbeep_core::t(nbeep_core::Msg::ChkBlockSender)),
+            Some(landchat_core::t(landchat_core::Msg::ChkBlockSender)),
             AlertCtx::FirstContact { peer, block: false },
         );
     }
@@ -10551,14 +10551,14 @@ impl App {
 
     /// Peer 축 판정 — trust `blocked` 플래그(핸드셰이크 판정과 같은 원천) ∨ 목록(기간부 · 만료는 게으른 판정).
     fn peer_blocked(&self, peer: PeerId) -> bool {
-        nbeep_core::TrustStore::is_blocked(&self.trust, peer)
+        landchat_core::TrustStore::is_blocked(&self.trust, peer)
             || self.blocks.is_peer_blocked(peer, unix_now_ms())
     }
 
     /// 목록 행 라벨의 값 부분(해제 확인 문구에도 쓴다) — Peer = 표시 이름 · Ip/Name = 값 · Invite = 방 이름.
     fn block_row_value(&self, row: &BlockRow) -> String {
         match row {
-            BlockRow::Entry(nbeep_core::BlockAxis::Peer(p)) => self.peer_title(*p),
+            BlockRow::Entry(landchat_core::BlockAxis::Peer(p)) => self.peer_title(*p),
             BlockRow::Entry(ax) => ax.value_text(),
             BlockRow::Invite(uid) => self
                 .groups
@@ -10572,7 +10572,7 @@ impl App {
 
     /// 목록 행 한 줄 — `축 · 값 · 남은 기간[ · 자동]`.
     fn block_row_line(&self, row: &BlockRow, now_ms: u64) -> String {
-        use nbeep_core::{t, Msg};
+        use landchat_core::{t, Msg};
         let value = self.block_row_value(row);
         match row {
             BlockRow::Invite(uid) => {
@@ -10590,9 +10590,9 @@ impl App {
             }
             BlockRow::Entry(axis) => {
                 let axis_label = match axis {
-                    nbeep_core::BlockAxis::Peer(_) => t(Msg::BlockAxisPeer),
-                    nbeep_core::BlockAxis::Ip { .. } => t(Msg::BlockAxisIp),
-                    nbeep_core::BlockAxis::Name(_) => t(Msg::BlockAxisName),
+                    landchat_core::BlockAxis::Peer(_) => t(Msg::BlockAxisPeer),
+                    landchat_core::BlockAxis::Ip { .. } => t(Msg::BlockAxisIp),
+                    landchat_core::BlockAxis::Name(_) => t(Msg::BlockAxisName),
                 };
                 let e = self.blocks.get(axis);
                 let remain = match e.and_then(|e| e.remaining_ms(now_ms)) {
@@ -10611,16 +10611,16 @@ impl App {
 
     /// 등재 + 축별 후속(docs/38 §3): Peer = trust 플래그 동기 + 살아 있는 세션 끊기 + 목록·재연결에서 제거 · Ip = 전송 필터
     /// 동기 · Name = 지금 그 이름인 발견 상대를 목록에서 걷기. 기존 대화 기록은 남는다(뷰에서만 숨김).
-    fn apply_block(&mut self, entry: nbeep_core::BlockEntry) {
+    fn apply_block(&mut self, entry: landchat_core::BlockEntry) {
         let axis = entry.axis.clone();
         self.blocks.add(entry);
         match &axis {
-            nbeep_core::BlockAxis::Peer(p) => {
-                nbeep_core::TrustStore::block(&mut self.trust, *p);
+            landchat_core::BlockAxis::Peer(p) => {
+                landchat_core::TrustStore::block(&mut self.trust, *p);
                 self.cut_peer(*p);
             }
-            nbeep_core::BlockAxis::Ip { .. } => self.sync_ip_filter(),
-            nbeep_core::BlockAxis::Name(_) => {
+            landchat_core::BlockAxis::Ip { .. } => self.sync_ip_filter(),
+            landchat_core::BlockAxis::Name(_) => {
                 let now = unix_now_ms();
                 let gone: Vec<PeerId> = self
                     .table
@@ -10642,14 +10642,14 @@ impl App {
     }
 
     /// 해제 — Peer 축이면 trust 플래그도 내린다 · Ip 축이면 전송 필터 동기. 반환 = 바뀌었는가.
-    fn remove_block(&mut self, axis: &nbeep_core::BlockAxis) -> bool {
+    fn remove_block(&mut self, axis: &landchat_core::BlockAxis) -> bool {
         let removed = self.blocks.remove(axis);
         match axis {
-            nbeep_core::BlockAxis::Peer(p) => {
-                let _ = nbeep_core::TrustStore::unblock(&mut self.trust, *p);
+            landchat_core::BlockAxis::Peer(p) => {
+                let _ = landchat_core::TrustStore::unblock(&mut self.trust, *p);
             }
-            nbeep_core::BlockAxis::Ip { .. } => self.sync_ip_filter(),
-            nbeep_core::BlockAxis::Name(_) => {}
+            landchat_core::BlockAxis::Ip { .. } => self.sync_ip_filter(),
+            landchat_core::BlockAxis::Name(_) => {}
         }
         removed
     }
@@ -10751,13 +10751,13 @@ impl App {
         let n = q.len();
         let title = self.peer_title(peer);
         let dur = self.auto_block_ms();
-        self.apply_block(nbeep_core::BlockEntry::auto_temp_for(
-            nbeep_core::BlockAxis::Peer(peer),
+        self.apply_block(landchat_core::BlockEntry::auto_temp_for(
+            landchat_core::BlockAxis::Peer(peer),
             now,
             &format!("msg {n}/10s"),
             dur,
         ));
-        self.set_status(nbeep_core::tf(nbeep_core::Msg::StfAutoBlocked, &[&title]));
+        self.set_status(landchat_core::tf(landchat_core::Msg::StfAutoBlocked, &[&title]));
         true
     }
 
@@ -10771,8 +10771,8 @@ impl App {
         let mut changed = false;
         for e in self.blocks.purge_expired(now) {
             changed = true;
-            if let nbeep_core::BlockAxis::Peer(p) = e.axis {
-                let _ = nbeep_core::TrustStore::unblock(&mut self.trust, p);
+            if let landchat_core::BlockAxis::Peer(p) = e.axis {
+                let _ = landchat_core::TrustStore::unblock(&mut self.trust, p);
             }
         }
         let fired = match self.ip_filter.lock() {
@@ -10783,8 +10783,8 @@ impl App {
             changed = true;
             let full = if ip.is_ipv4() { 32 } else { 128 };
             let dur = self.auto_block_ms();
-            self.blocks.add(nbeep_core::BlockEntry::auto_temp_for(
-                nbeep_core::BlockAxis::Ip {
+            self.blocks.add(landchat_core::BlockEntry::auto_temp_for(
+                landchat_core::BlockAxis::Ip {
                     addr: ip,
                     prefix: full,
                 },
@@ -10792,8 +10792,8 @@ impl App {
                 &format!("accept {n}/min"),
                 dur,
             ));
-            self.set_status(nbeep_core::tf(
-                nbeep_core::Msg::StfAutoBlocked,
+            self.set_status(landchat_core::tf(
+                landchat_core::Msg::StfAutoBlocked,
                 &[&ip.to_string()],
             ));
         }
@@ -10820,8 +10820,8 @@ impl App {
                 .set("block.first_contact_ack", "on".to_string());
         }
         for e in self.blocks.purge_expired(now) {
-            if let nbeep_core::BlockAxis::Peer(p) = e.axis {
-                let _ = nbeep_core::TrustStore::unblock(&mut self.trust, p);
+            if let landchat_core::BlockAxis::Peer(p) = e.axis {
+                let _ = landchat_core::TrustStore::unblock(&mut self.trust, p);
             }
         }
         let flagged: Vec<PeerId> = self
@@ -10832,9 +10832,9 @@ impl App {
             .map(|r| r.peer)
             .collect();
         for p in flagged {
-            if self.blocks.get(&nbeep_core::BlockAxis::Peer(p)).is_none() {
-                self.blocks.add(nbeep_core::BlockEntry::manual(
-                    nbeep_core::BlockAxis::Peer(p),
+            if self.blocks.get(&landchat_core::BlockAxis::Peer(p)).is_none() {
+                self.blocks.add(landchat_core::BlockEntry::manual(
+                    landchat_core::BlockAxis::Peer(p),
                     now,
                     None,
                 ));
@@ -10845,13 +10845,13 @@ impl App {
             .entries()
             .iter()
             .filter_map(|e| match e.axis {
-                nbeep_core::BlockAxis::Peer(p) => Some(p),
+                landchat_core::BlockAxis::Peer(p) => Some(p),
                 _ => None,
             })
             .collect();
         for p in peers {
-            if !nbeep_core::TrustStore::is_blocked(&self.trust, p) {
-                nbeep_core::TrustStore::block(&mut self.trust, p);
+            if !landchat_core::TrustStore::is_blocked(&self.trust, p) {
+                landchat_core::TrustStore::block(&mut self.trust, p);
             }
         }
         self.sync_ip_filter();
@@ -10868,26 +10868,26 @@ impl App {
 
     /// 설정 › 고급 › 수신 제한 수동 추가 입력 적용(BL-3) — IP/CIDR(기본 24시간 · B-4) · 이름(영구 · 정규화).
     fn apply_block_input(&mut self, purpose: NamePurpose, input: &str) {
-        use nbeep_core::{t, tf, Msg};
+        use landchat_core::{t, tf, Msg};
         let now = unix_now_ms();
         match purpose {
-            NamePurpose::BlockIp => match nbeep_core::BlockAxis::parse_ip(input) {
+            NamePurpose::BlockIp => match landchat_core::BlockAxis::parse_ip(input) {
                 Some(ax) => {
                     let v = ax.value_text();
-                    self.apply_block(nbeep_core::BlockEntry::manual(
+                    self.apply_block(landchat_core::BlockEntry::manual(
                         ax,
                         now,
-                        Some(nbeep_core::block::DUR_24H_MS),
+                        Some(landchat_core::block::DUR_24H_MS),
                     ));
                     self.set_status(tf(Msg::StfBlocked, &[&v, t(Msg::Hours24)]));
                     self.want_block_window = true;
                 }
                 None => self.set_status(t(Msg::StBlockBadIp)),
             },
-            NamePurpose::BlockName => match nbeep_core::BlockAxis::name(input) {
+            NamePurpose::BlockName => match landchat_core::BlockAxis::name(input) {
                 Some(ax) => {
                     let v = ax.value_text();
-                    self.apply_block(nbeep_core::BlockEntry::manual(ax, now, None));
+                    self.apply_block(landchat_core::BlockEntry::manual(ax, now, None));
                     self.set_status(tf(Msg::StfBlocked, &[&v, t(Msg::DurForever)]));
                     self.want_block_window = true;
                 }
@@ -10924,8 +10924,8 @@ impl App {
     }
 
     /// 내 기기 목록 보기 — 단일 원천은 `my_devices`(서명 목록) · 접속 = `siblings` · 마지막 접속 = trust.seg `last_seen`.
-    fn devices_view_data(&self) -> nbeep_ui::DevView {
-        use nbeep_core::{t, Msg};
+    fn devices_view_data(&self) -> landchat_ui::DevView {
+        use landchat_core::{t, Msg};
         let me = self.identity.peer_id();
         let now = unix_now_ms();
         let handle = self.settings.get("user.handle").to_string();
@@ -10955,7 +10955,7 @@ impl App {
                 } else {
                     self.peer_title(p)
                 };
-                nbeep_ui::DevRow {
+                landchat_ui::DevRow {
                     peer: p,
                     name,
                     id_short: p.short(),
@@ -10965,7 +10965,7 @@ impl App {
                 }
             })
             .collect();
-        nbeep_ui::DevView {
+        landchat_ui::DevView {
             handle,
             user_id,
             rows,
@@ -11005,14 +11005,14 @@ impl App {
     }
 
     /// 내 기기 창 행동 — 닫기 · 폐기(첫 클릭 = 5초 무장 안내 · 두 번째 = 발행).
-    fn devices_action(&mut self, id: WindowId, a: nbeep_ui::DevAction, inv: &mut Invalidations) {
+    fn devices_action(&mut self, id: WindowId, a: landchat_ui::DevAction, inv: &mut Invalidations) {
         match a {
-            nbeep_ui::DevAction::Close => {
+            landchat_ui::DevAction::Close => {
                 self.devices_view = None;
                 self.revoke_armed = None;
                 self.windows.remove(&id);
             }
-            nbeep_ui::DevAction::Revoke(peer) => {
+            landchat_ui::DevAction::Revoke(peer) => {
                 let now = unix_now_ms();
                 match self.revoke_armed {
                     Some((p, t0)) if p == peer && now.saturating_sub(t0) <= 5000 => {
@@ -11022,7 +11022,7 @@ impl App {
                     _ => {
                         self.revoke_armed = Some((peer, now));
                         if let Some(dv) = &mut self.devices_view {
-                            dv.set_note(nbeep_core::t(nbeep_core::Msg::DevRevokeArm), true, inv);
+                            dv.set_note(landchat_core::t(landchat_core::Msg::DevRevokeArm), true, inv);
                         }
                     }
                 }
@@ -11032,7 +11032,7 @@ impl App {
 
     /// 툴바 툴팁 재기입(언어 전환 · ui 190차 `set_tip`) — 생성 블록과 같은 id↔문구 쌍.
     fn refresh_toolbar_tips(&mut self) {
-        use nbeep_core::{t, Msg};
+        use landchat_core::{t, Msg};
         for (id, m) in [
             ("refresh", Msg::RefreshList),
             ("add", Msg::AddrTitle),
@@ -11060,7 +11060,7 @@ impl App {
             .user_rt
             .key
             .as_ref()
-            .map(nbeep_crypto::userkey::UserKey::public);
+            .map(landchat_crypto::userkey::UserKey::public);
         let devs = match self.trust.user_of(peer) {
             Some((user_pub, _, _)) if Some(user_pub) != mine => {
                 self.trust.devices_of_user(&user_pub)
@@ -11078,7 +11078,7 @@ impl App {
     /// 뷰 키 하나에 그릴 전송 진행 — **접힌 스레드의 기기들을 합산**한다(X-13 S3 남김 · `c1e83d0` 한계 =
     /// `xfer_progress`가 기기 키라 마지막 기기 값만 보였다). bytes·files 합 · 카운트다운은 가장 임박한 값 ·
     /// 보내는 중이 하나라도 있으면 발신 색. `key`가 대표 기기가 아니면(기기 행·형제) 그 기기 값 그대로.
-    fn view_xfer_agg(&self, key: PeerId) -> Option<nbeep_ui::XferProgress> {
+    fn view_xfer_agg(&self, key: PeerId) -> Option<landchat_ui::XferProgress> {
         let devs = self.fold_group(key);
         if devs.len() <= 1 || devs[0] != key {
             return self.xfer_progress.get(&key).copied();
@@ -11173,7 +11173,7 @@ impl App {
             v.push(me);
         }
         v.sort_unstable_by(|a, b| a.as_bytes().cmp(b.as_bytes()));
-        v.truncate(nbeep_core::USER_HELLO_MAX_DEVICES);
+        v.truncate(landchat_core::USER_HELLO_MAX_DEVICES);
         v
     }
 
@@ -11194,7 +11194,7 @@ impl App {
         let name = crate::userident::normalize_handle(self.settings.get("user.handle")).to_string();
         let devices = self.my_devices();
         let user_pub = key.public();
-        let sig = key.sign(&nbeep_core::UserHello::signing_bytes(
+        let sig = key.sign(&landchat_core::UserHello::signing_bytes(
             &user_pub, &name, &devices, ver,
         ));
         let Some(conv) = self.conversations.get_mut(&peer) else {
@@ -11204,7 +11204,7 @@ impl App {
             return;
         }
         conv.hello_ver = Some(ver);
-        let hello = nbeep_core::UserHello {
+        let hello = landchat_core::UserHello {
             user_pub,
             name,
             devices,
@@ -11233,18 +11233,18 @@ impl App {
     fn send_direct_text(
         &mut self,
         peer: PeerId,
-        text: nbeep_core::SafeText,
+        text: landchat_core::SafeText,
         grade: u8,
-        reply: Option<(nbeep_core::ReplyRef, String)>,
+        reply: Option<(landchat_core::ReplyRef, String)>,
         inv: &mut Invalidations,
     ) {
         // 인용 라벨 = 답장을 잡은 줄에 보이던 이름(`take_reply` · 11-04) — origin 재판정 금지(형제 세션이 떠 있으면 "You:"로 어긋났다).
         let reply_from = reply.as_ref().map(|(_, n)| n.clone());
         let reply = reply.map(|(r, _)| r);
         let importance = match grade {
-            2 => nbeep_core::Importance::Urgent,
-            1 => nbeep_core::Importance::Notice,
-            _ => nbeep_core::Importance::Normal,
+            2 => landchat_core::Importance::Urgent,
+            1 => landchat_core::Importance::Notice,
+            _ => landchat_core::Importance::Normal,
         };
         let (at_ms, wall) = now_stamp();
         self.trust.note_chat(peer, unix_now_ms()); // 최근 대화(08-15 — 발신도)
@@ -11253,10 +11253,10 @@ impl App {
                                                    //   줄은 첫 기기 저장분에 한 번만(뷰는 묶음 병합이라 한 번 보인다).
         let live = self.live_devices(peer);
         if let Some(&store) = live.first() {
-            let msg = nbeep_core::ChatMessage {
+            let msg = landchat_core::ChatMessage {
                 sender_device: self.identity.peer_id(),
                 seq: self.issue_seq(),
-                body: nbeep_core::MessageBody::with_reply(text.as_str().to_string(), reply.clone()),
+                body: landchat_core::MessageBody::with_reply(text.as_str().to_string(), reply.clone()),
                 importance,
                 broadcast: false,
             };
@@ -11266,10 +11266,10 @@ impl App {
             let me = self.identity.peer_id();
             // ★ 구버전 기기용 평문(11-04) — 같은 seq · 본문에 인용 한 줄(`reply_fallback_text`).
             let plain_bytes = reply.as_ref().map(|r| {
-                nbeep_core::ChatMessage {
+                landchat_core::ChatMessage {
                     sender_device: msg.sender_device,
                     seq: msg.seq,
-                    body: nbeep_core::MessageBody::Text(reply_fallback_text(
+                    body: landchat_core::MessageBody::Text(reply_fallback_text(
                         reply_from.as_deref(),
                         r,
                         text.as_str(),
@@ -11325,9 +11325,9 @@ impl App {
                     .arg(
                         "chars",
                         match &msg.body {
-                            nbeep_core::MessageBody::Text(t)
-                            | nbeep_core::MessageBody::Reply { text: t, .. } => t.chars().count(),
-                            nbeep_core::MessageBody::Unsupported(_) => 0,
+                            landchat_core::MessageBody::Text(t)
+                            | landchat_core::MessageBody::Reply { text: t, .. } => t.chars().count(),
+                            landchat_core::MessageBody::Unsupported(_) => 0,
                         },
                     )
                     .arg("grade", grade)
@@ -11340,10 +11340,10 @@ impl App {
                 }
             });
             if sent_any {
-                self.status = nbeep_core::tf(nbeep_core::Msg::StfSentSeq, &[&msg.seq.to_string()]);
+                self.status = landchat_core::tf(landchat_core::Msg::StfSentSeq, &[&msg.seq.to_string()]);
                 self.send_sender_copies(peer, &msg); // S3 — 내 다른 기기에도
             } else {
-                self.set_status(nbeep_core::t(nbeep_core::Msg::StSessionEnded));
+                self.set_status(landchat_core::t(landchat_core::Msg::StSessionEnded));
             }
             self.record_history(store); // 대화 기록 영속(M2-5b · 빌림 밖)
         } else {
@@ -11392,8 +11392,8 @@ impl App {
                 chat.push_line(line, inv);
             }
             self.save_pending(peer);
-            self.set_status(nbeep_core::tf(
-                nbeep_core::Msg::StfQueuedSaved,
+            self.set_status(landchat_core::tf(
+                landchat_core::Msg::StfQueuedSaved,
                 &[&total.to_string()],
             ));
             // 발신 의사 = 백오프 처음부터(그룹 규약) · 접힌 대화면 그 사용자의 기기 전부에(S3).
@@ -11407,7 +11407,7 @@ impl App {
     /// sender copy 발신(ADR-0015 S3 · [docs/46 §5-1]) — `to`에게 방금 보낸 1:1 메시지를
     /// **살아 있는 형제 전부**에 건넨다. 형제 세션(PSK·증명)만 대상이며 `to` 자신이 형제면
     /// 그 형제는 원본을 이미 받았으므로 뺀다. 공지(브로드캐스트)는 형제도 수신자라 복사하지 않는다.
-    fn send_sender_copies(&self, to: PeerId, msg: &nbeep_core::ChatMessage) {
+    fn send_sender_copies(&self, to: PeerId, msg: &landchat_core::ChatMessage) {
         let targets = crate::userident::copy_targets(
             self.user_state.active(),
             msg.broadcast,
@@ -11417,7 +11417,7 @@ impl App {
         if targets.is_empty() {
             return;
         }
-        let frame = nbeep_core::SenderCopy {
+        let frame = landchat_core::SenderCopy {
             to,
             to_name: self.peer_title(to),
             msg: msg.clone(),
@@ -11448,10 +11448,10 @@ impl App {
         peer: PeerId,
         to: PeerId,
         to_name: &str,
-        text: nbeep_core::SafeText,
+        text: landchat_core::SafeText,
         seq: u64,
         importance: u8,
-        reply: Option<nbeep_core::ReplyRef>,
+        reply: Option<landchat_core::ReplyRef>,
     ) {
         let me = self.identity.peer_id();
         if !crate::userident::accept_copy(
@@ -11480,8 +11480,8 @@ impl App {
         } else {
             self.parked_lines.entry(to).or_default().push(line.clone());
             if self.table.get(to).is_none() && !self.extra_peers.contains_key(&to) {
-                let name = nbeep_core::DisplayName::parse(to_name)
-                    .unwrap_or_else(|_| nbeep_core::default_display_name(None, &to));
+                let name = landchat_core::DisplayName::parse(to_name)
+                    .unwrap_or_else(|_| landchat_core::default_display_name(None, &to));
                 self.extra_peers.insert(to, name);
             }
         }
@@ -11521,7 +11521,7 @@ impl App {
 
     /// 동기 대상 스레드인가 — 남과의 대화만(나·내 기기·형제와의 스레드는 제외 · 차단 상대 제외).
     fn sync_thread_ok(&self, thread: PeerId, my_devs: &[PeerId]) -> bool {
-        use nbeep_core::TrustStore as _;
+        use landchat_core::TrustStore as _;
         thread != self.identity.peer_id()
             && !my_devs.contains(&thread)
             && !self.siblings.contains(&thread)
@@ -11529,7 +11529,7 @@ impl App {
     }
 
     /// 내 디제스트 표 + 스레드 우선순위(최근 대화 순).
-    fn sync_digest_map(&self) -> (nbeep_core::DigestMap, Vec<PeerId>) {
+    fn sync_digest_map(&self) -> (landchat_core::DigestMap, Vec<PeerId>) {
         let my_devs = self.my_devices();
         let mut recent: Vec<(u64, PeerId)> = Vec::new();
         let mut triples: Vec<(PeerId, PeerId, u64)> = Vec::new();
@@ -11547,7 +11547,7 @@ impl App {
         }
         recent.sort_by_key(|r| std::cmp::Reverse(r.0));
         (
-            nbeep_core::digest_of(triples),
+            landchat_core::digest_of(triples),
             recent.into_iter().map(|(_, t)| t).collect(),
         )
     }
@@ -11561,7 +11561,7 @@ impl App {
             return;
         }
         let (map, recent) = self.sync_digest_map();
-        let frame = nbeep_core::digest_frame(&map, &recent);
+        let frame = landchat_core::digest_frame(&map, &recent);
         let n = frame.entries.len();
         if let Some(conv) = self.conversations.get_mut(&peer) {
             conv.digest_sent = true;
@@ -11573,7 +11573,7 @@ impl App {
     }
 
     /// 형제 디제스트 수신 — 내가 부족한 (스레드, 원 발신 기기)마다 청구 1건.
-    fn on_sync_digest(&mut self, peer: PeerId, theirs: &nbeep_core::SyncDigest) {
+    fn on_sync_digest(&mut self, peer: PeerId, theirs: &landchat_core::SyncDigest) {
         if !self.siblings.contains(&peer) || !self.user_state.active() {
             self.utrace("sync_digest_from", Some(false), || {
                 format!("sync digest from {} dropped (not sibling)", peer.short())
@@ -11582,8 +11582,8 @@ impl App {
         }
         let my_devs = self.my_devices();
         let (map, _) = self.sync_digest_map();
-        let pulls: Vec<nbeep_core::SyncPull> =
-            nbeep_core::pulls_for(&map, theirs, self.sync_lines_max())
+        let pulls: Vec<landchat_core::SyncPull> =
+            landchat_core::pulls_for(&map, theirs, self.sync_lines_max())
                 .into_iter()
                 .filter(|p| self.sync_thread_ok(p.thread, &my_devs))
                 .collect();
@@ -11615,7 +11615,7 @@ impl App {
             return;
         }
         if let Some(conv) = self.conversations.get(&peer) {
-            let frames = pulls.iter().map(nbeep_core::SyncPull::encode).collect();
+            let frames = pulls.iter().map(landchat_core::SyncPull::encode).collect();
             let _ = conv.out_tx.send(SessionCmd::Control(frames));
         }
     }
@@ -11624,7 +11624,7 @@ impl App {
     /// 기본 200). 응답은 세션 페이로드 상한 안에서 **여러 프레임**으로 나눈다(10-19 — 한 프레임이던
     /// 종전엔 65KB를 넘으면 액터가 세션을 끊었다). 예산(세션당 · 기본 1MiB)을 넘기면 응답하지 않는다.
     /// 이 스레드를 다 읽었으면 읽음 동기도 동반한다.
-    fn on_sync_pull(&mut self, peer: PeerId, pull: nbeep_core::SyncPull) {
+    fn on_sync_pull(&mut self, peer: PeerId, pull: landchat_core::SyncPull) {
         if !self.siblings.contains(&peer) || !self.user_state.active() {
             return;
         }
@@ -11645,24 +11645,24 @@ impl App {
             .filter_map(|l| l.sync_key().map(|(o, s)| (o, s, l)))
             .collect();
         let max = pull.max.min(self.sync_lines_max());
-        let chosen = nbeep_core::select_lines(&keyed, pull.origin, pull.after_seq, max);
+        let chosen = landchat_core::select_lines(&keyed, pull.origin, pull.after_seq, max);
         if chosen.is_empty() {
             return;
         }
         // ★ 답장 참조(REPLY-1 ② · 11-04) — 줄 프레임은 길이 규약상 못 싣는다 → 별도 프레임(태그 21)으로 뒤따른다.
-        let reply_items: Vec<(PeerId, u64, nbeep_core::ReplyRef)> = chosen
+        let reply_items: Vec<(PeerId, u64, landchat_core::ReplyRef)> = chosen
             .iter()
             .filter_map(|(seq, l)| l.reply.clone().map(|r| (pull.origin, *seq, r)))
             .collect();
-        let out = nbeep_core::SyncLines {
+        let out = landchat_core::SyncLines {
             thread: pull.thread,
             lines: chosen
                 .into_iter()
                 .filter_map(|(seq, l)| {
-                    let nbeep_ui::ChatBody::Text(t) = &l.body else {
+                    let landchat_ui::ChatBody::Text(t) = &l.body else {
                         return None;
                     };
-                    Some(nbeep_core::SyncLine {
+                    Some(landchat_core::SyncLine {
                         origin: pull.origin,
                         seq,
                         mine: l.mine,
@@ -11675,15 +11675,15 @@ impl App {
                 .collect(),
         };
         let n = out.lines.len();
-        let mut frames = out.encode_frames(nbeep_core::MAX_PAYLOAD);
+        let mut frames = out.encode_frames(landchat_core::MAX_PAYLOAD);
         let nreplies = reply_items.len();
         if nreplies > 0 {
             frames.extend(
-                nbeep_core::SyncReplies {
+                landchat_core::SyncReplies {
                     thread: pull.thread,
                     items: reply_items,
                 }
-                .encode_frames(nbeep_core::MAX_PAYLOAD),
+                .encode_frames(landchat_core::MAX_PAYLOAD),
             );
         }
         let bytes: usize = frames.iter().map(Vec::len).sum();
@@ -11694,7 +11694,7 @@ impl App {
         let read_frame = (self.unread.get(&vk).copied().unwrap_or(0) == 0
             && self.last_read.contains_key(&vk))
         .then(|| {
-            nbeep_core::SyncRead {
+            landchat_core::SyncRead {
                 thread: pull.thread,
                 upto_at_ms: upto,
             }
@@ -11726,7 +11726,7 @@ impl App {
     /// 응답 수신 — `(origin, seq)` dedup 뒤 스레드에 넣고 시각순 정렬 · 내 키로 봉인 저장 · 모르는
     /// 상대면 목록 행(이름 = 수신 줄 라벨 힌트 · 신뢰 근거 아님) · 수신 줄 수만큼 안읽음(뒤따르는
     /// 읽음 동기가 걷는다) · 열린 뷰는 다시 채운다(중간 삽입은 push로 순서가 안 맞는다).
-    fn on_sync_lines(&mut self, peer: PeerId, got: &nbeep_core::SyncLines) {
+    fn on_sync_lines(&mut self, peer: PeerId, got: &landchat_core::SyncLines) {
         if !self.siblings.contains(&peer) || !self.user_state.active() {
             return;
         }
@@ -11752,7 +11752,7 @@ impl App {
             }
             let mut line = ChatLine::text(
                 l.mine,
-                nbeep_core::sanitize_message(&l.text),
+                landchat_core::sanitize_message(&l.text),
                 l.at_ms,
                 wall_from_ms(l.at_ms),
             )
@@ -11762,7 +11762,7 @@ impl App {
             if !l.mine {
                 unread_new += 1;
                 if !l.from.is_empty() {
-                    line = line.with_from(nbeep_core::sanitize_message(&l.from).as_str());
+                    line = line.with_from(landchat_core::sanitize_message(&l.from).as_str());
                     from_hint = Some(l.from.clone());
                 }
             }
@@ -11785,8 +11785,8 @@ impl App {
         if self.table.get(t).is_none() && !self.extra_peers.contains_key(&t) {
             let name = from_hint
                 .as_deref()
-                .and_then(|h| nbeep_core::DisplayName::parse(h).ok())
-                .unwrap_or_else(|| nbeep_core::default_display_name(None, &t));
+                .and_then(|h| landchat_core::DisplayName::parse(h).ok())
+                .unwrap_or_else(|| landchat_core::default_display_name(None, &t));
             self.extra_peers.insert(t, name);
         }
         if newest > 0 {
@@ -11822,7 +11822,7 @@ impl App {
     /// ★ 따라잡기 답장 참조 수신(REPLY-1 ② · 11-04) — 같은 세션에서 줄 프레임 뒤에 온다. 열쇠 `(origin, seq)`가 맞는 줄에
     /// 참조가 아직 없으면 붙이고(라벨은 내 기준 `reply_from_name`) 기록·뷰를 갱신한다. 줄이 없는 참조는 버린다(순서가
     /// 꼬인 재전달 — 다음 따라잡기가 줄과 함께 다시 보낸다).
-    fn on_sync_replies(&mut self, peer: PeerId, got: &nbeep_core::SyncReplies) {
+    fn on_sync_replies(&mut self, peer: PeerId, got: &landchat_core::SyncReplies) {
         if !self.siblings.contains(&peer) || !self.user_state.active() {
             return;
         }
@@ -11832,7 +11832,7 @@ impl App {
             return;
         }
         // 라벨은 빌림 밖에서 미리(아래는 줄 목록을 &mut로 쥔다).
-        let labeled: Vec<(PeerId, u64, nbeep_core::ReplyRef, String)> = got
+        let labeled: Vec<(PeerId, u64, landchat_core::ReplyRef, String)> = got
             .items
             .iter()
             .map(|(o, s, r)| (*o, *s, r.clone(), self.reply_from_name(r.origin)))
@@ -11885,7 +11885,7 @@ impl App {
     }
 
     /// 읽음 동기 수신 — 그 시각 이하의 수신 줄은 읽은 것 · 더 새 줄 수만 안읽음으로 남긴다.
-    fn on_sync_read(&mut self, peer: PeerId, read: nbeep_core::SyncRead) {
+    fn on_sync_read(&mut self, peer: PeerId, read: landchat_core::SyncRead) {
         if !self.siblings.contains(&peer) || !self.user_state.active() {
             return;
         }
@@ -11893,7 +11893,7 @@ impl App {
         let Some(&cur) = self.unread.get(&vk) else {
             return;
         };
-        let remain = nbeep_core::unread_after(
+        let remain = landchat_core::unread_after(
             self.thread_lines(vk)
                 .iter()
                 .filter(|l| !l.mine)
@@ -11940,7 +11940,7 @@ impl App {
         if upto == 0 {
             return;
         }
-        let frame = nbeep_core::SyncRead {
+        let frame = landchat_core::SyncRead {
             thread: vk,
             upto_at_ms: upto,
         }
@@ -11956,14 +11956,14 @@ impl App {
     /// 판정). 통과 = trust.seg에 (공개키·핸들·버전) 기록 → 카드·핸들 충돌 표식. **내 사용자 키**를
     /// 제시한 기기면 내 기기 집합이 바뀐 것 → 목록 버전 +1·재송신. 형제 승격은 여기서 하지 않는다
     /// (PSK 세션·증명만이 형제다 — 키만 쥔 잃어버린 기기는 §3-5).
-    fn on_user_hello(&mut self, peer: PeerId, hello: &nbeep_core::UserHello) {
+    fn on_user_hello(&mut self, peer: PeerId, hello: &landchat_core::UserHello) {
         if !hello.devices.contains(&peer) {
             self.utrace("hello_from", Some(false), || {
                 format!("hello from {} rejected: presenter not listed", peer.short())
             });
             return;
         }
-        if !nbeep_crypto::userkey::verify(&hello.user_pub, &hello.to_sign(), &hello.sig) {
+        if !landchat_crypto::userkey::verify(&hello.user_pub, &hello.to_sign(), &hello.sig) {
             self.utrace("hello_from", Some(false), || {
                 format!("hello from {} rejected: bad signature", peer.short())
             });
@@ -12019,7 +12019,7 @@ impl App {
         if let Some(conv) = self.conversations.get(&peer) {
             let _ = conv
                 .out_tx
-                .send(SessionCmd::Control(vec![nbeep_core::UserKeyBlob {
+                .send(SessionCmd::Control(vec![landchat_core::UserKeyBlob {
                     sealed,
                 }
                 .encode()]));
@@ -12073,9 +12073,9 @@ impl App {
             return;
         }
         let path = self.data_dir.join("user.key");
-        if let Err(e) = nbeep_store::privfile::write_atomic(&path, sealed) {
-            self.set_status(nbeep_core::tf(
-                nbeep_core::Msg::StfUserKeyMergeSaveFail,
+        if let Err(e) = landchat_store::privfile::write_atomic(&path, sealed) {
+            self.set_status(landchat_core::tf(
+                landchat_core::Msg::StfUserKeyMergeSaveFail,
                 &[&e.to_string()],
             ));
             return;
@@ -12085,8 +12085,8 @@ impl App {
         self.user_rt.key = Some(theirs);
         self.user_rt.key_created = their_at;
         self.user_state = crate::userident::on_test_result(&Ok(new));
-        self.set_status(nbeep_core::tf(
-            nbeep_core::Msg::UserKeyMerged,
+        self.set_status(landchat_core::tf(
+            landchat_core::Msg::UserKeyMerged,
             &[&old.short(), &new.short()],
         ));
         // 들고 있던 후계 문서에 내가 없으면(폐기된 채 새 키만 이어받음) 더는 제시하지 않는다.
@@ -12097,9 +12097,9 @@ impl App {
             if self.succession.is_empty() {
                 let _ = std::fs::remove_file(self.succ_path());
             } else {
-                let _ = nbeep_store::privfile::write_atomic(
+                let _ = landchat_store::privfile::write_atomic(
                     &self.succ_path(),
-                    &nbeep_core::encode_chain(&self.succession),
+                    &landchat_core::encode_chain(&self.succession),
                 );
             }
         }
@@ -12120,7 +12120,7 @@ impl App {
         let active = self.user_state.active();
         let (psk, tag) = match (active, self.user_rt.material.as_ref()) {
             (true, Some(m)) => {
-                let day = nbeep_crypto::userkey::current_epoch_day();
+                let day = landchat_crypto::userkey::current_epoch_day();
                 self.user_tag_day = day;
                 (Some(m.psk()), Some(m.lan_tag(day)))
             }
@@ -12158,7 +12158,7 @@ impl App {
         if !self.user_state.active() {
             return;
         }
-        let day = nbeep_crypto::userkey::current_epoch_day();
+        let day = landchat_crypto::userkey::current_epoch_day();
         if day != self.user_tag_day {
             if let Some(m) = self.user_rt.material.as_ref() {
                 self.transport.set_user_tag(Some(m.lan_tag(day)));
@@ -12190,7 +12190,7 @@ impl App {
         let identity = std::sync::Arc::clone(&self.identity);
         let proxy = self.proxy.clone();
         std::thread::spawn(move || {
-            if let Ok(via) = nbeep_relay::connect_via_rids_first(
+            if let Ok(via) = landchat_relay::connect_via_rids_first(
                 &client,
                 &identity,
                 &rids,
@@ -12218,7 +12218,7 @@ impl App {
         // 내 후계 증명서(공개 문서 · 있으면 세션마다 제시).
         self.succession = std::fs::read(self.succ_path())
             .ok()
-            .and_then(|b| nbeep_core::decode_chain(&b))
+            .and_then(|b| landchat_core::decode_chain(&b))
             .unwrap_or_default();
         for d in &self.succession {
             self.successors.insert(d.old_pub, d.new_pub);
@@ -12250,15 +12250,15 @@ impl App {
             self.settings.get("net.server.address"),
             self.settings.get("net.server.port"),
         ) else {
-            self.set_status(nbeep_core::t(nbeep_core::Msg::StServerTestNeedManaged));
+            self.set_status(landchat_core::t(landchat_core::Msg::StServerTestNeedManaged));
             return;
         };
         if let Some(c) = &self.relay {
             if c.is_alive() {
-                let pin = nbeep_relay::peer_hex(&c.server_peer());
+                let pin = landchat_relay::peer_hex(&c.server_peer());
                 self.mark_server_verified(&raw, &pin);
-                self.set_status(nbeep_core::tf(
-                    nbeep_core::Msg::StfServerTestOk,
+                self.set_status(landchat_core::tf(
+                    landchat_core::Msg::StfServerTestOk,
                     &[&raw, &pin[..8]],
                 ));
                 return;
@@ -12266,7 +12266,7 @@ impl App {
         }
         self.server_settings_changed(); // 즉시 재수렴 준비(단일 경로 — 실패 상태도 푼다)
         self.relay_test = true; // ★ settings_changed 뒤에 — 게이트 통과권은 테스트만 갖는다
-        self.set_status(nbeep_core::tf(nbeep_core::Msg::StfServerTesting, &[&raw]));
+        self.set_status(landchat_core::tf(landchat_core::Msg::StfServerTesting, &[&raw]));
         self.refresh_approval_ui(); // 설정 창 노트 = "접속 중…" 즉시(무반응처럼 안 보이게)
     }
 
@@ -12277,9 +12277,9 @@ impl App {
     /// 주소를 바꾸면 그 값에 대한 검증이 아니므로 "검증됨" 표시가 내려가고(값 원복
     /// 없음 — 설정 즉시 적용 원칙), 자동 재접속이 성공하는 순간 새 값으로 자동
     /// 재검증된다(성공한 등록 = 검증). 옛 값으로 되돌리면 마커가 그대로라 즉시 복원.
-    fn server_note_texts(&self) -> (String, nbeep_ui::NoteTone, String, String) {
-        use nbeep_core::{t, tf, Msg};
-        use nbeep_ui::NoteTone;
+    fn server_note_texts(&self) -> (String, landchat_ui::NoteTone, String, String) {
+        use landchat_core::{t, tf, Msg};
+        use landchat_ui::NoteTone;
         let none = String::new;
         let Some(raw) = server_target(
             self.settings.get("net.server.mode"),
@@ -12299,7 +12299,7 @@ impl App {
                 let obs = ri
                     .observed_tcp
                     .map_or_else(|| "?".to_string(), |a| a.to_string());
-                let pin = nbeep_relay::peer_hex(&c.server_peer());
+                let pin = landchat_relay::peer_hex(&c.server_peer());
                 let mut ok = tf(Msg::StfNoteSrvOk, &[&raw, &pin[..8]]);
                 ok.push_str(&self.server_version_suffix()); // 접속된 서버 버전(11-22)
                 return (
@@ -12387,7 +12387,7 @@ impl App {
             // 아웃바운드 게이트(docs/38 §3 · BL-2) — 재연결·큐 flush·수동 클릭 모두 여기로 모인다.
             self.reconnect.remove(&peer);
             if !auto {
-                self.set_status(nbeep_core::t(nbeep_core::Msg::StBlockedNoConnect));
+                self.set_status(landchat_core::t(landchat_core::Msg::StBlockedNoConnect));
             }
             return;
         }
@@ -12395,7 +12395,7 @@ impl App {
             // 버전 불일치(M1-13 ⓒ) — 목록에는 두되 연결은 걸지 않는다(수동 클릭 = 이유 고지).
             self.reconnect.remove(&peer);
             if !auto {
-                self.set_status(nbeep_core::t(nbeep_core::Msg::PeerIncompatible));
+                self.set_status(landchat_core::t(landchat_core::Msg::PeerIncompatible));
             }
             return;
         }
@@ -12412,14 +12412,14 @@ impl App {
                 .rule("presence", "offline")
                 .fail("offline mode — no connect"));
             if !auto {
-                self.set_status(nbeep_core::t(nbeep_core::Msg::StOfflineNoConnect));
+                self.set_status(landchat_core::t(landchat_core::Msg::StOfflineNoConnect));
             }
             return;
         }
         if !self.connecting.begin(peer) {
             if !auto {
-                self.set_status(nbeep_core::tf(
-                    nbeep_core::Msg::StfConnectingBusy,
+                self.set_status(landchat_core::tf(
+                    landchat_core::Msg::StfConnectingBusy,
                     &[&self.peer_title(peer)],
                 ));
             }
@@ -12431,12 +12431,12 @@ impl App {
             return; // 중복 시도 가드(수동 클릭·자동 재연결 공용 — 워커는 하나만)
         }
         self.set_status(if auto {
-            nbeep_core::tf(
-                nbeep_core::Msg::StfAutoReconnecting,
+            landchat_core::tf(
+                landchat_core::Msg::StfAutoReconnecting,
                 &[&self.peer_title(peer)],
             )
         } else {
-            nbeep_core::tf(nbeep_core::Msg::StfConnecting, &[&self.peer_title(peer)])
+            landchat_core::tf(landchat_core::Msg::StfConnecting, &[&self.peer_title(peer)])
         });
         dlog!(self, DL::Conn, DV::Decide, "start_connect", |r| r
             .arg("peer", peer.short())
@@ -12483,12 +12483,12 @@ impl App {
                     // 서버 주소 = Remote · fail-closed). 랑데부 표식은 헤더·목록 배지용(DR-28 · M3-27).
                     let path = link
                         .remote_ip()
-                        .map_or(nbeep_core::PathClass::Local, nbeep_core::class_of_ip);
+                        .map_or(landchat_core::PathClass::Local, landchat_core::class_of_ip);
                     let via_server = link.rendezvous();
                     let hs = match psk_opt.as_ref() {
-                        Some(k) => nbeep_crypto::NoiseSession::initiate_psk(link, &identity, k)
+                        Some(k) => landchat_crypto::NoiseSession::initiate_psk(link, &identity, k)
                             .map(|s| (s, true)),
-                        None => nbeep_crypto::NoiseSession::initiate(link, &identity)
+                        None => landchat_crypto::NoiseSession::initiate(link, &identity)
                             .map(|s| (s, false)),
                     };
                     match hs {
@@ -12497,7 +12497,7 @@ impl App {
                         Err(_) if psk_opt.is_some() => match dial() {
                             Ok(link) => {
                                 let via_server = link.rendezvous();
-                                nbeep_crypto::NoiseSession::initiate(link, &identity)
+                                landchat_crypto::NoiseSession::initiate(link, &identity)
                                     .map(|s| (s, path, via_server, false))
                                     .map_err(|e| e.to_string())
                             }
@@ -12537,15 +12537,15 @@ impl App {
         // 64자리 지문 = 서버 랑데부 대상(X-2b ③ — CLI `/connect <지문>` 미러):
         // 주소가 아니라 **키**로 상대를 찾는다(사다리 = 펀치→릴레이 · WrongPeer =
         // 암호학적 근거 fail-closed). Managed 서버가 붙어 있어야 성립한다.
-        if let Some(peer) = nbeep_relay::parse_peer_hex(&addr) {
+        if let Some(peer) = landchat_relay::parse_peer_hex(&addr) {
             if !self.relay.as_ref().is_some_and(|c| c.is_alive()) {
-                self.set_status(nbeep_core::t(nbeep_core::Msg::StFingerprintNeedsServer));
+                self.set_status(landchat_core::t(landchat_core::Msg::StFingerprintNeedsServer));
                 if let Some(mid) = self.main_id {
                     self.request_redraw(mid);
                 }
                 return;
             }
-            self.set_status(nbeep_core::tf(nbeep_core::Msg::StfConnecting, &[&addr]));
+            self.set_status(landchat_core::tf(landchat_core::Msg::StfConnecting, &[&addr]));
             let transport = std::sync::Arc::clone(&self.transport);
             let identity = std::sync::Arc::clone(&self.identity);
             let proxy = self.proxy.clone();
@@ -12560,9 +12560,9 @@ impl App {
                         let _ = link.set_recv_timeout(Some(OUTBOUND_HANDSHAKE_TIMEOUT));
                         let path = link
                             .remote_ip()
-                            .map_or(nbeep_core::PathClass::Local, nbeep_core::class_of_ip);
+                            .map_or(landchat_core::PathClass::Local, landchat_core::class_of_ip);
                         let via_server = link.rendezvous();
-                        nbeep_crypto::NoiseSession::initiate(link, &identity)
+                        landchat_crypto::NoiseSession::initiate(link, &identity)
                             .map(|s| (s, path, via_server))
                             .map_err(|e| e.to_string())
                     });
@@ -12589,7 +12589,7 @@ impl App {
             }
             return;
         }
-        self.set_status(nbeep_core::tf(nbeep_core::Msg::StfConnecting, &[&addr]));
+        self.set_status(landchat_core::tf(landchat_core::Msg::StfConnecting, &[&addr]));
         let transport = std::sync::Arc::clone(&self.transport);
         let identity = std::sync::Arc::clone(&self.identity);
         let proxy = self.proxy.clone();
@@ -12606,8 +12606,8 @@ impl App {
                     // 수동 등록 = 원격일 확률이 높은 경로 — 등급은 실주소가 정한다(M5-3c).
                     let path = link
                         .remote_ip()
-                        .map_or(nbeep_core::PathClass::Local, nbeep_core::class_of_ip);
-                    nbeep_crypto::NoiseSession::initiate(link, &identity)
+                        .map_or(landchat_core::PathClass::Local, landchat_core::class_of_ip);
+                    landchat_crypto::NoiseSession::initiate(link, &identity)
                         .map(|s| (s, path))
                         .map_err(|e| e.to_string())
                 });
@@ -12643,7 +12643,7 @@ impl App {
     /// ★ 답장 인용 블록의 발신자 라벨(11-02) — 원본이 내 기기(나·형제)면 "나", 그 외는 표시 이름.
     fn reply_from_name(&self, origin: PeerId) -> String {
         if origin == self.identity.peer_id() || self.siblings.contains(&origin) {
-            nbeep_core::t(nbeep_core::Msg::ReplyYou).to_string()
+            landchat_core::t(landchat_core::Msg::ReplyYou).to_string()
         } else {
             self.peer_title(origin)
         }
@@ -12656,7 +12656,7 @@ impl App {
         if n > 1 {
             format!(
                 "{title} · {}",
-                nbeep_core::tf(nbeep_core::Msg::ListDevices, &[&n.to_string()])
+                landchat_core::tf(landchat_core::Msg::ListDevices, &[&n.to_string()])
             )
         } else {
             title
@@ -12676,7 +12676,7 @@ impl App {
         // 비발견 상대(④) — 성립 시 스냅샷한 이름.
         self.extra_peers.get(&peer).map_or_else(
             || {
-                nbeep_core::default_display_name(None, &peer)
+                landchat_core::default_display_name(None, &peer)
                     .as_str()
                     .to_string()
             },
@@ -12796,7 +12796,7 @@ impl App {
                 if let Some(tb) = self
                     .picker_view
                     .as_mut()
-                    .and_then(nbeep_ui::FilePicker::focused_textbox)
+                    .and_then(landchat_ui::FilePicker::focused_textbox)
                 {
                     tb.paste(text, &mut inv);
                 }
@@ -12850,7 +12850,7 @@ impl App {
         // 스레드 접기(S3): 접힌 대화를 봤다 = 그 사용자의 **각 기기**에서 받은 것까지 읽음
         //   (seq 공간은 기기별 — 기기마다 자기 마지막 seq로 되쏜다).
         for d in self.fold_group(peer) {
-            if self.effective_trust(d) == nbeep_core::TrustLevel::Unverified {
+            if self.effective_trust(d) == landchat_core::TrustLevel::Unverified {
                 continue;
             }
             let Some(&seq) = self.last_recv_seq.get(&d) else {
@@ -12860,9 +12860,9 @@ impl App {
                 continue;
             }
             if let Some(conv) = self.conversations.get(&d) {
-                let ack = nbeep_core::ChatAck {
+                let ack = landchat_core::ChatAck {
                     target_seq: seq,
-                    kind: nbeep_core::AckKind::Read,
+                    kind: landchat_core::AckKind::Read,
                 };
                 let _ = conv.out_tx.send(SessionCmd::Control(vec![ack.encode()]));
             }
@@ -12888,8 +12888,8 @@ impl App {
             *e = e.saturating_add(1);
             *e
         };
-        self.set_status(nbeep_core::tf(
-            nbeep_core::Msg::StfNewMsgUnread,
+        self.set_status(landchat_core::tf(
+            landchat_core::Msg::StfNewMsgUnread,
             &[&self.peer_title(peer), &n.to_string()],
         ));
         let mut inv = Invalidations::default();
@@ -12910,11 +12910,11 @@ impl App {
         // ★ 내 상태 오프라인(10-20 사용자 요청)은 제목에 늘 앞선다 — 창이 뒤에 있어도·독/작업 표시줄에서도 읽힌다.
         let mut parts: Vec<String> = Vec::new();
         if self.is_offline() {
-            parts.push(nbeep_core::t(nbeep_core::Msg::PresenceOffline).to_string());
+            parts.push(landchat_core::t(landchat_core::Msg::PresenceOffline).to_string());
         }
         if total > 0 {
-            parts.push(nbeep_core::tf(
-                nbeep_core::Msg::WinNewMessages,
+            parts.push(landchat_core::tf(
+                landchat_core::Msg::WinNewMessages,
                 &[&total.to_string()],
             ));
         }
@@ -12938,7 +12938,7 @@ impl App {
     /// [`ProfileScope::Info`]는 Info 한 프레임만 — 공유 사진이 있으면 `image_keep`
     /// 마커로 "네 캐시 유지"를 알린다(256KiB 사진을 텍스트 변경마다 재전송하지 않게).
     fn my_profile_frames_scoped(&self, scope: ProfileScope) -> Vec<Vec<u8>> {
-        use nbeep_core::{ProfileMsg, PROFILE_IMAGE_CHUNK, PROFILE_IMAGE_MAX};
+        use landchat_core::{ProfileMsg, PROFILE_IMAGE_CHUNK, PROFILE_IMAGE_MAX};
         let on = |k: &str| self.settings.get(k) == "on";
         let share_basic = on("profile.share.basic");
         let name = share_basic.then(|| {
@@ -12994,14 +12994,14 @@ impl App {
         // 우선·키는 폴백으로 쓴다(PeerProfile 핸들러의 짝 규칙).
         let avatar = share_basic
             .then(|| {
-                nbeep_core::avatar::AvatarChoice::parse(self.settings.get("profile.avatar"))
+                landchat_core::avatar::AvatarChoice::parse(self.settings.get("profile.avatar"))
                     .builtin_key()
             })
             .flatten();
         // 보더 색(08-14) — 기본정보 공개 시 유효 값만(어느 얼굴이든 링은 함께 간다).
         let border = share_basic
             .then(|| self.settings.get("profile.avatar_border").to_string())
-            .filter(|s| nbeep_core::avatar::parse_border(s).is_some());
+            .filter(|s| landchat_core::avatar::parse_border(s).is_some());
         let mut frames = vec![ProfileMsg::Info {
             name,
             email,
@@ -13039,17 +13039,17 @@ impl App {
     /// 승인 둘 다 여기로 온다: TOFU 판정 → 다중화 → 대화 등록 → 대기 발신 flush.
     fn accept_inbound(
         &mut self,
-        session: nbeep_crypto::NoiseSession<Box<dyn nbeep_core::Link>>,
-        path: nbeep_core::PathClass,
+        session: landchat_crypto::NoiseSession<Box<dyn landchat_core::Link>>,
+        path: landchat_core::PathClass,
         via_server: bool,
     ) {
-        use nbeep_core::Session as _;
+        use landchat_core::Session as _;
         let peer = session.peer();
-        let est = match nbeep_core::TrustedSession::wrap(session, &mut self.trust) {
+        let est = match landchat_core::TrustedSession::wrap(session, &mut self.trust) {
             Ok(est) => est,
             Err(_) => return, // 차단 상대 등 — fail-closed
         };
-        self.install_conversation(nbeep_core::MuxSession::new(est.session), path, via_server);
+        self.install_conversation(landchat_core::MuxSession::new(est.session), path, via_server);
         let title = self.peer_title(peer);
         let mut inv = Invalidations::default();
         self.refresh_rows(&mut inv);
@@ -13061,7 +13061,7 @@ impl App {
         self.flush_group_sends(peer);
         self.flush_direct_sends(peer); // 1:1 오프라인 대기(M4-6)
         self.refresh_chat_link(peer); // 헤더 아이콘 = 연결됨(M3-20 — 인바운드도)
-        self.set_status(nbeep_core::tf(self.connected_msg(peer), &[&title]));
+        self.set_status(landchat_core::tf(self.connected_msg(peer), &[&title]));
         if let Some(mid) = self.main_id {
             self.request_redraw(mid);
         }
@@ -13073,16 +13073,16 @@ impl App {
     /// (대화 표에 넣지 않는다 · 송신 채널 없음 · `Closed` 없음 — 기존 대화가 이 상대를 계속 맡는다).
     fn drain_duplicate_inbound(
         &mut self,
-        session: nbeep_crypto::NoiseSession<Box<dyn nbeep_core::Link>>,
+        session: landchat_crypto::NoiseSession<Box<dyn landchat_core::Link>>,
     ) {
-        let Ok(est) = nbeep_core::TrustedSession::wrap(session, &mut self.trust) else {
+        let Ok(est) = landchat_core::TrustedSession::wrap(session, &mut self.trust) else {
             return; // 신뢰 저장소가 거절 — fail-closed(읽지도 않는다)
         };
         let (tx, rx) = std::sync::mpsc::channel();
         let _ = tx.send(SessionCmd::Retire);
         self.conv_epoch = self.conv_epoch.wrapping_add(1);
         let join = spawn_session_actor(
-            nbeep_core::MuxSession::new(est.session),
+            landchat_core::MuxSession::new(est.session),
             rx,
             self.proxy.clone(),
             self.send_rate,
@@ -13096,7 +13096,7 @@ impl App {
     fn install_conversation(
         &mut self,
         session: LiveSession,
-        path: nbeep_core::PathClass,
+        path: landchat_core::PathClass,
         via_server: bool,
     ) {
         let peer = session.peer();
@@ -13124,7 +13124,7 @@ impl App {
         // 프로필 자동 프리페치(M3-17 · ADR-0008) — 세션이 섰으니 요청 1회.
         // 상대가 전부 비공개면 빈 응답이 온다(그래도 요청은 무해).
         let _ = out_tx.send(SessionCmd::Control(vec![
-            nbeep_core::ProfileMsg::Request.encode()
+            landchat_core::ProfileMsg::Request.encode()
         ]));
         // ★ 스레드 보존(DR-26 · 08-13 실기) — 끊겼다 재수립돼도 대화 기록은 이어진다.
         //   대피소(parked) 우선, 살아 있는 기존 대화를 갈아끼우는 경우(경합)도 이력 유지.
@@ -13147,7 +13147,7 @@ impl App {
                 hello_ver: None,
                 succ_sent: false,
                 digest_sent: false,
-                sync_budget: nbeep_core::SyncBudget::new(self.sync_budget_bytes()),
+                sync_budget: landchat_core::SyncBudget::new(self.sync_budget_bytes()),
                 up_ms: self.now_ms(),
                 epoch,
             },
@@ -13173,11 +13173,11 @@ impl App {
         //   전부 해제돼(ADR-0015 §4) "지문 대조 전 파일 차단"이 성립하지 않는다. 판정은 살아 있는
         //   형제 ∨ 서명 기기 목록(`is_sibling_candidate` · 세션 전 지속 근거). 같은 고지가 재접속마다
         //   쌓이던 것도 **직전 줄과 같으면 생략**(날짜만 다른 연속 반복 = 소음).
-        if path == nbeep_core::PathClass::Remote && !self.is_sibling_candidate(peer) {
-            let note = nbeep_core::t(nbeep_core::Msg::NoticeRemotePath);
+        if path == landchat_core::PathClass::Remote && !self.is_sibling_candidate(peer) {
+            let note = landchat_core::t(landchat_core::Msg::NoticeRemotePath);
             let repeated = self.conversations.get(&peer).is_some_and(|c| {
                 c.lines.last().is_some_and(|l| {
-                    !l.mine && matches!(&l.body, nbeep_ui::ChatBody::Text(t) if t.as_str() == note)
+                    !l.mine && matches!(&l.body, landchat_ui::ChatBody::Text(t) if t.as_str() == note)
                 })
             });
             if !repeated {
@@ -13188,7 +13188,7 @@ impl App {
         self.trust.note_seen(peer, unix_now_ms());
         // ★ 새 세션 = 새 seq 공간(08-13 실기 — 상대가 재시작·재대화로 seq를 처음부터
         //   다시 발급하면 옛 기억이 새 메시지를 조용히 폐기했다). 옛 세션 재생은 Noise
-        //   키가 원천 차단하므로 세션 경계 리셋은 안전하다(nbeep-core reset_device 문서).
+        //   키가 원천 차단하므로 세션 경계 리셋은 안전하다(landchat-core reset_device 문서).
         self.dedup.reset_device(peer);
         // 세션 재수립 = 끊김 상태 해제(목록 점 Active로).
         self.closed_peers.remove(&peer);
@@ -13198,7 +13198,7 @@ impl App {
         if self.table.get(peer).is_none() {
             self.extra_peers
                 .entry(peer)
-                .or_insert_with(|| nbeep_core::default_display_name(None, &peer));
+                .or_insert_with(|| landchat_core::default_display_name(None, &peer));
         }
         let mut inv = Invalidations::default();
         self.refresh_rows(&mut inv);
@@ -13206,17 +13206,17 @@ impl App {
 
     /// 이 상대의 **경로 등급**(M5-3c) — 살아 있는 세션의 성립 경로. 세션이 없으면
     /// Local(기본값) — 파일 정책 판정은 어차피 세션이 있어야 도달한다.
-    fn peer_path(&self, peer: PeerId) -> nbeep_core::PathClass {
+    fn peer_path(&self, peer: PeerId) -> landchat_core::PathClass {
         self.conversations
             .get(&peer)
-            .map_or(nbeep_core::PathClass::Local, |c| c.path)
+            .map_or(landchat_core::PathClass::Local, |c| c.path)
     }
 
     /// 목록 필터의 경로 분류(08-22) — 성립 세션 > 발견(LAN) > roster(서버) >
     /// 수동 주소(IP 등급 · 도메인/공인/파싱 불가 = 인터넷) > 기타(로컬 취급).
     fn peer_filter_path(&self, peer: PeerId) -> &'static str {
         if let Some(c) = self.conversations.get(&peer) {
-            return if c.path == nbeep_core::PathClass::Local {
+            return if c.path == landchat_core::PathClass::Local {
                 "local"
             } else if c.via_server {
                 "server"
@@ -13233,7 +13233,7 @@ impl App {
                 .and_then(|(h, _)| h.trim_matches(['[', ']']).parse::<std::net::IpAddr>().ok())
                 .or_else(|| addr.parse().ok());
             return match ip {
-                Some(ip) if nbeep_core::class_of_ip(ip) == nbeep_core::PathClass::Local => "local",
+                Some(ip) if landchat_core::class_of_ip(ip) == landchat_core::PathClass::Local => "local",
                 _ => "internet",
             };
         }
@@ -13242,7 +13242,7 @@ impl App {
 
     /// 원격 × 미대조 = 파일 **발신** 금지(M5-3b · §5-1-3 — ★08-22 개정: 수신은
     /// 이 게이트를 타지 않는다 — 승인 창이 경로를 표시하고 사람이 결정). 곱 행렬
-    /// 자체는 core([`nbeep_core::file_allowed`])에 있고, 설정 `xfer.remote_files`
+    /// 자체는 core([`landchat_core::file_allowed`])에 있고, 설정 `xfer.remote_files`
     /// (기본 끄기)가 발신 옵트인으로 들어간다.
     fn remote_file_blocked(&self, peer: PeerId) -> bool {
         // 경로별 옵트인(08-23 분리 — 사용자 확정): 서버 경유/인터넷 직결이 각자
@@ -13253,21 +13253,21 @@ impl App {
         } else {
             self.settings.get("xfer.remote_files_internet") == "on"
         };
-        !nbeep_core::file_allowed(self.peer_path(peer), self.effective_trust(peer), opt_in)
+        !landchat_core::file_allowed(self.peer_path(peer), self.effective_trust(peer), opt_in)
     }
 
     /// 대화 뷰 생성(스레드 복원 — 상태-뷰 분리).
     /// 이 상대의 세션 연결 상태(M3-20 — 헤더 아이콘·목록 행 점·그룹 구성원·피어 카드의 **단일 산출점**).
     /// 우선순위 = 살아 있는 세션 > 연결 시도 중(워커 connect+Noise · M2-8) > 끊김 관측 > 유휴.
-    fn peer_link_state(&self, peer: PeerId) -> nbeep_ui::LinkState {
+    fn peer_link_state(&self, peer: PeerId) -> landchat_ui::LinkState {
         if self.conversations.contains_key(&peer) {
-            nbeep_ui::LinkState::Active
+            landchat_ui::LinkState::Active
         } else if self.connecting.contains(peer) {
-            nbeep_ui::LinkState::Connecting
+            landchat_ui::LinkState::Connecting
         } else if self.closed_peers.contains(&peer) {
-            nbeep_ui::LinkState::Lost
+            landchat_ui::LinkState::Lost
         } else {
-            nbeep_ui::LinkState::Idle
+            landchat_ui::LinkState::Idle
         }
     }
 
@@ -13312,16 +13312,16 @@ impl App {
 
     /// 헤더 경로 배지(08-22 — 원격을 둘로 분리): 서버 경유(Managed 랑데부) vs
     /// 인터넷 직결(IP/도메인 수동). **표시 전용** — 파일 게이트는 PathClass만 본다.
-    fn peer_path_badge(&self, peer: PeerId) -> nbeep_ui::PathBadge {
+    fn peer_path_badge(&self, peer: PeerId) -> landchat_ui::PathBadge {
         match self.conversations.get(&peer) {
-            Some(c) if c.path == nbeep_core::PathClass::Remote => {
+            Some(c) if c.path == landchat_core::PathClass::Remote => {
                 if c.via_server {
-                    nbeep_ui::PathBadge::Server
+                    landchat_ui::PathBadge::Server
                 } else {
-                    nbeep_ui::PathBadge::Internet
+                    landchat_ui::PathBadge::Internet
                 }
             }
-            _ => nbeep_ui::PathBadge::None,
+            _ => landchat_ui::PathBadge::None,
         }
     }
 
@@ -13344,7 +13344,7 @@ impl App {
     }
 
     /// ★ 순간 메시지 HUD 모양(11-02 · sql `zoom_hud_style` 이식) — 설정 `hud.*` · 색이 비거나 틀리면 테마.
-    fn hud_style(&self) -> Option<nbeep_ui::HudStyle> {
+    fn hud_style(&self) -> Option<landchat_ui::HudStyle> {
         if self.settings.get("hud.enabled") == "off" {
             return None;
         }
@@ -13355,14 +13355,14 @@ impl App {
                 .parse::<f32>()
                 .map_or(d, |v| (v / 100.0).clamp(0.0, 1.0))
         };
-        Some(nbeep_ui::HudStyle {
-            pos: nbeep_ui::ctl_hud_pos_from_code(self.settings.get("hud.pos")),
+        Some(landchat_ui::HudStyle {
+            pos: landchat_ui::ctl_hud_pos_from_code(self.settings.get("hud.pos")),
             hold_ms: ms("hud.hold_ms", 500).min(10_000),
             fade_ms: ms("hud.fade_ms", 600).clamp(50, 10_000),
-            bg: nbeep_ui::theme::color_from_hex(self.settings.get("hud.bg"))
+            bg: landchat_ui::theme::color_from_hex(self.settings.get("hud.bg"))
                 .unwrap_or(self.theme.accent),
             bg_alpha: pct("hud.bg_alpha", 0.8),
-            fg: nbeep_ui::theme::color_from_hex(self.settings.get("hud.fg"))
+            fg: landchat_ui::theme::color_from_hex(self.settings.get("hud.fg"))
                 .unwrap_or(self.theme.chrome_bg),
             fg_alpha: pct("hud.fg_alpha", 1.0),
         })
@@ -13405,10 +13405,10 @@ impl App {
         let mut n = 0;
         for d in self.fold_group(peer) {
             if let Some(c) = self.conversations.get_mut(&d) {
-                n += nbeep_ui::chat_view::release_xfer_thumbs(&mut c.lines);
+                n += landchat_ui::chat_view::release_xfer_thumbs(&mut c.lines);
             }
             if let Some(l) = self.parked_lines.get_mut(&d) {
-                n += nbeep_ui::chat_view::release_xfer_thumbs(l);
+                n += landchat_ui::chat_view::release_xfer_thumbs(l);
             }
         }
         if n > 0 {
@@ -13420,12 +13420,12 @@ impl App {
     }
 
     /// 그룹 뷰 닫힘 — 방 스레드의 썸네일 해제(MEM-1 ④).
-    fn release_group_thumbs(&mut self, gid: nbeep_core::group::GroupId) {
+    fn release_group_thumbs(&mut self, gid: landchat_core::group::GroupId) {
         if self.gchats.contains_key(&gid) {
             return;
         }
         if let Some(lines) = self.group_threads.get_mut(&gid) {
-            nbeep_ui::chat_view::release_xfer_thumbs(lines);
+            landchat_ui::chat_view::release_xfer_thumbs(lines);
         }
     }
 
@@ -13435,13 +13435,13 @@ impl App {
         &self,
         lines: &[ChatLine],
         peer: Option<PeerId>,
-        gid: Option<nbeep_core::group::GroupId>,
+        gid: Option<landchat_core::group::GroupId>,
     ) {
         for l in lines {
-            let nbeep_ui::ChatBody::Xfer(x) = &l.body else {
+            let landchat_ui::ChatBody::Xfer(x) = &l.body else {
                 continue;
             };
-            if !matches!(x.state, nbeep_ui::XferLineState::Done { .. }) || x.thumb.is_some() {
+            if !matches!(x.state, landchat_ui::XferLineState::Done { .. }) || x.thumb.is_some() {
                 continue;
             }
             let Some(qpath) = x.qpath.clone() else {
@@ -13452,7 +13452,7 @@ impl App {
             spawn_decode(
                 self.proxy.clone(),
                 DecodeTarget::XferThumbAt { peer, gid, qpath },
-                move || crate::imgdec::thumb_raw_from_beepq(std::path::Path::new(&qp), 96, &secret),
+                move || crate::imgdec::thumb_raw_from_landchatq(std::path::Path::new(&qp), 96, &secret),
             );
         }
     }
@@ -13556,7 +13556,7 @@ impl App {
             .win_attrs()
             .with_title(format!(
                 "{APP_TITLE} — {}",
-                nbeep_core::t(nbeep_core::Msg::SettingsTitle)
+                landchat_core::t(landchat_core::Msg::SettingsTitle)
             ))
             .with_inner_size(winit::dpi::LogicalSize::new(pw, ph))
             .with_min_inner_size(winit::dpi::LogicalSize::new(860.0, 400.0)) // 하단 줄 = 스위치 2 + 버튼 4(11-02)
@@ -13608,7 +13608,7 @@ impl App {
     }
 
     /// 컨트롤 갤러리 창을 연다(임시 검수 — 이미 열려 있으면 포커스).
-    /// 격리함 행 적재 — `.beepq`를 읽어 메타를 표시용으로 옮긴다(호스트가 IO 담당).
+    /// 격리함 행 적재 — `.landchatq`를 읽어 메타를 표시용으로 옮긴다(호스트가 IO 담당).
     /// 썸네일은 **캐시만 본다**(&mut = 미보유분 워커 요청·선점 기록) — 그전엔 행마다
     /// imgdec 자식 프로세스를 동기로 돌려 이미지 N개면 열기가 N배 얼었다(08-13).
     /// 격리함 재스캔을 **워커로** 요청(08-18 — 실기: 1.5GB 항목 하나에 창이
@@ -13620,7 +13620,7 @@ impl App {
         let proxy = self.proxy.clone();
         let secret = self.identity.wrap_secret();
         std::thread::spawn(move || {
-            use nbeep_safe::QuarantineDir;
+            use landchat_safe::QuarantineDir;
             let rows = (|| -> Vec<QRowRaw> {
                 let Ok(dir) =
                     QuarantineDir::open(crate::gate::quarantine_root(crate::gate::CH_GUI))
@@ -13694,7 +13694,7 @@ impl App {
     }
 
     /// 격리물 무결성 검증(08-18 · 백그라운드) — 목록이 뜬 뒤 행마다 **전체 개봉 +
-    /// AEAD 태그 + Beepq 파싱**을 확인해 `QVerified`로 그 행 Approve를 활성화한다.
+    /// AEAD 태그 + Landchatq 파싱**을 확인해 `QVerified`로 그 행 Approve를 활성화한다.
     /// **작은 파일 먼저**(1 워커 순차 — 스레드 폭주 없이 512MB가 소형을 막지 않게).
     /// 손상·미완(태그 실패)은 `ok=false` → 승인 차단 유지(fail-closed).
     fn spawn_quarantine_verify(&mut self, gen: u64) {
@@ -13721,7 +13721,7 @@ impl App {
     const QTHUMB_MAX: usize = 256;
 
     /// 썸네일 캐시 기록 + 상한 집행(MEM-1 ②). 순번은 조회 때 찍힌 것을 유지(없으면 지금).
-    fn qthumb_put(&mut self, path: String, icon: Option<std::rc::Rc<nbeep_ui::IconImage>>) {
+    fn qthumb_put(&mut self, path: String, icon: Option<std::rc::Rc<landchat_ui::IconImage>>) {
         let stamp = self.qthumbs.get(&path).map_or_else(
             || {
                 self.qthumb_clock += 1;
@@ -13745,7 +13745,7 @@ impl App {
         }
     }
 
-    fn quarantine_rows(&mut self) -> Vec<nbeep_ui::QRow> {
+    fn quarantine_rows(&mut self) -> Vec<landchat_ui::QRow> {
         let secret = self.identity.wrap_secret();
         let raws = self.qrows_raw.clone();
         // 실체화·삭제로 사라진 격리물의 썸네일은 즉시 비운다(MEM-1 ② — 상한 전에 먼저 정리).
@@ -13764,9 +13764,9 @@ impl App {
                     );
                 let age = unix_now().saturating_sub(r.received_at);
                 let when = if age >= 86_400 {
-                    nbeep_core::tf(nbeep_core::Msg::AgoDays, &[&(age / 86_400).to_string()])
+                    landchat_core::tf(landchat_core::Msg::AgoDays, &[&(age / 86_400).to_string()])
                 } else {
-                    nbeep_plat::clock::local_hms(r.received_at).hms()
+                    landchat_plat::clock::local_hms(r.received_at).hms()
                 };
                 let path_s = r.path.clone();
                 // 이미지 미리보기(M4-5ⓑ) — 캐시 조회. 미보유면 `None` 선점 기록 후
@@ -13786,7 +13786,7 @@ impl App {
                             self.proxy.clone(),
                             DecodeTarget::QThumb(path_s.clone()),
                             move || {
-                                crate::imgdec::thumb_raw_from_beepq(
+                                crate::imgdec::thumb_raw_from_landchatq(
                                     std::path::Path::new(&qp),
                                     64,
                                     &secret,
@@ -13796,7 +13796,7 @@ impl App {
                         None
                     }
                 };
-                nbeep_ui::QRow {
+                landchat_ui::QRow {
                     name: r.name,
                     risk: r.risk,
                     mismatch: r.mismatch,
@@ -13814,7 +13814,7 @@ impl App {
             .collect()
     }
 
-    /// 격리함 창(메뉴 → 격리함) — 승인 = 실체화, 삭제 = `.beepq` 제거.
+    /// 격리함 창(메뉴 → 격리함) — 승인 = 실체화, 삭제 = `.landchatq` 제거.
     /// 대화함 열기(M3-23 · 사용자 확정 08-20) — 툴바 서랍 아이콘. 단일 창.
     fn open_convbox(&mut self, el: &ActiveEventLoop) {
         if let Some((cid, _)) = self.windows.iter().find(|(_, e)| e.role == Role::Convbox) {
@@ -13827,7 +13827,7 @@ impl App {
             .win_attrs()
             .with_title(format!(
                 "{APP_TITLE} — {}",
-                nbeep_core::t(nbeep_core::Msg::ConvboxTitle)
+                landchat_core::t(landchat_core::Msg::ConvboxTitle)
             ))
             .with_inner_size(winit::dpi::LogicalSize::new(560.0, 460.0))
             .with_window_icon(self.icon.clone());
@@ -13848,7 +13848,7 @@ impl App {
             },
         );
         let rows = self.build_convbox_rows();
-        self.convbox_view = Some(nbeep_ui::ConvboxWidget::new(rows));
+        self.convbox_view = Some(landchat_ui::ConvboxWidget::new(rows));
         self.layout_window(id);
         self.request_redraw(id);
     }
@@ -13856,13 +13856,13 @@ impl App {
     /// 대화함 행 구성 — `data/history/*.seg` 스캔 → 핀/그룹 매핑(등재 사양 ①).
     /// 미리보기·시각은 메모리 스레드가 우선, 없으면 세그 개봉(작은 파일 — 값싸다).
     /// 개봉도 실패(다른 신원 봉인)하면 크기만 보인다(fail-closed 표시).
-    fn build_convbox_rows(&self) -> Vec<nbeep_ui::CRow> {
+    fn build_convbox_rows(&self) -> Vec<landchat_ui::CRow> {
         let dir = self.data_dir.join("history");
         let Ok(rd) = std::fs::read_dir(&dir) else {
             return Vec::new();
         };
         let recs = self.trust.export();
-        let mut rows: Vec<(u64, nbeep_ui::CRow)> = Vec::new();
+        let mut rows: Vec<(u64, landchat_ui::CRow)> = Vec::new();
         for e in rd.flatten() {
             let path = e.path();
             if path.extension().and_then(|x| x.to_str()) != Some("seg") {
@@ -13876,7 +13876,7 @@ impl App {
             struct Src<'a> {
                 is_group: bool,
                 name: String,
-                avatar: Option<std::rc::Rc<nbeep_ui::theme::IconImage>>,
+                avatar: Option<std::rc::Rc<landchat_ui::theme::IconImage>>,
                 border: Option<(u8, u8, u8)>,
                 seed: Vec<u8>,
                 lines: Option<&'a [ChatLine]>,
@@ -13948,13 +13948,13 @@ impl App {
                 || (String::new(), String::new(), 0),
                 |l| {
                     let pv = match &l.body {
-                        nbeep_ui::ChatBody::Text(t) => {
+                        landchat_ui::ChatBody::Text(t) => {
                             t.as_str().lines().next().unwrap_or("").to_string()
                         }
-                        nbeep_ui::ChatBody::Xfer(x) => {
+                        landchat_ui::ChatBody::Xfer(x) => {
                             format!(
                                 "[{}] {}",
-                                nbeep_core::t(nbeep_core::Msg::WordFile),
+                                landchat_core::t(landchat_core::Msg::WordFile),
                                 x.name.as_str()
                             )
                         }
@@ -13969,7 +13969,7 @@ impl App {
             );
             rows.push((
                 at_ms,
-                nbeep_ui::CRow {
+                landchat_ui::CRow {
                     key: stem,
                     is_group: src.is_group,
                     name: src.name,
@@ -14060,9 +14060,9 @@ impl App {
             .copied()
     }
 
-    fn run_convbox_action(&mut self, act: nbeep_ui::CvAction, id: WindowId, el: &ActiveEventLoop) {
+    fn run_convbox_action(&mut self, act: landchat_ui::CvAction, id: WindowId, el: &ActiveEventLoop) {
         match act {
-            nbeep_ui::CvAction::Open(key) => {
+            landchat_ui::CvAction::Open(key) => {
                 // 행 클릭 = 그 대화 열기(목록 클릭과 동일 경로 · 사용자 확정 08-20).
                 if let Some(gshort) = key.strip_prefix("g-") {
                     if let Some(gid) = self
@@ -14089,12 +14089,12 @@ impl App {
                     }
                 }
             }
-            nbeep_ui::CvAction::Delete(key) => {
+            landchat_ui::CvAction::Delete(key) => {
                 self.convbox_delete_one(&key);
-                self.set_status(nbeep_core::tf(nbeep_core::Msg::StfCvDeleted, &[&key]));
+                self.set_status(landchat_core::tf(landchat_core::Msg::StfCvDeleted, &[&key]));
                 self.refresh_convbox();
             }
-            nbeep_ui::CvAction::DeleteAll => {
+            landchat_ui::CvAction::DeleteAll => {
                 let keys: Vec<String> = self
                     .build_convbox_rows()
                     .into_iter()
@@ -14103,21 +14103,21 @@ impl App {
                 for k in keys {
                     self.convbox_delete_one(&k);
                 }
-                self.set_status(nbeep_core::t(nbeep_core::Msg::StCvCleared).to_string());
+                self.set_status(landchat_core::t(landchat_core::Msg::StCvCleared).to_string());
                 self.refresh_convbox();
             }
-            nbeep_ui::CvAction::Backup => {
+            landchat_ui::CvAction::Backup => {
                 if self.build_convbox_rows().is_empty() {
                     let mut inv = Invalidations::default();
                     if let Some(cv) = &mut self.convbox_view {
-                        cv.set_message(nbeep_core::t(nbeep_core::Msg::StCvNone), &mut inv);
+                        cv.set_message(landchat_core::t(landchat_core::Msg::StCvNone), &mut inv);
                     }
                     self.request_redraw(id);
                 } else {
                     self.pending_picker = Some(PickerPurpose::HistoryBackupDir);
                 }
             }
-            nbeep_ui::CvAction::Restore => {
+            landchat_ui::CvAction::Restore => {
                 self.pending_picker = Some(PickerPurpose::HistoryRestoreDir);
             }
         }
@@ -14130,7 +14130,7 @@ impl App {
         let src = self.data_dir.join("history");
         let dst = dir.join(self.picker_save_name(PickerPurpose::HistoryBackupDir));
         if std::fs::create_dir_all(&dst).is_err() {
-            return nbeep_core::t(nbeep_core::Msg::StHistorySealFail).to_string();
+            return landchat_core::t(landchat_core::Msg::StHistorySealFail).to_string();
         }
         let mut n = 0usize;
         if let Ok(rd) = std::fs::read_dir(&src) {
@@ -14144,13 +14144,13 @@ impl App {
             }
         }
         if n == 0 {
-            return nbeep_core::t(nbeep_core::Msg::StCvNone).to_string();
+            return landchat_core::t(landchat_core::Msg::StCvNone).to_string();
         }
         // ★ 키 동반(셰레딩 의미론 · 08-21) — 데이터 키 테이블을 백업에 포함해야
         //   복원이 세그를 열 수 있다(없으면 08-21 이후 세그는 복원 불가).
         let _ = std::fs::copy(self.data_dir.join("keys.seg"), dst.join("keys.seg"));
-        let m = nbeep_core::tf(
-            nbeep_core::Msg::StfCvBackupDone,
+        let m = landchat_core::tf(
+            landchat_core::Msg::StfCvBackupDone,
             &[&n.to_string(), &dst.display().to_string()],
         );
         let mut inv = Invalidations::default();
@@ -14166,7 +14166,7 @@ impl App {
     /// 복원 실행(파일 목록판 — 폴더 복원·개별 파일 클릭 공용).
     fn do_restore_history_files(&mut self, files: &[std::path::PathBuf]) -> String {
         if files.is_empty() {
-            return nbeep_core::t(nbeep_core::Msg::StCvNone).to_string();
+            return landchat_core::t(landchat_core::Msg::StCvNone).to_string();
         }
         let dst_dir = self.data_dir.join("history");
         let _ = std::fs::create_dir_all(&dst_dir);
@@ -14191,7 +14191,7 @@ impl App {
             }
         }
         self.apply_restored_history(&restored);
-        let m = nbeep_core::tf(nbeep_core::Msg::StfCvRestoreDone, &[&n.to_string()]);
+        let m = landchat_core::tf(landchat_core::Msg::StfCvRestoreDone, &[&n.to_string()]);
         let mut inv = Invalidations::default();
         if let Some(cv) = &mut self.convbox_view {
             cv.set_message(m.clone(), &mut inv);
@@ -14277,7 +14277,7 @@ impl App {
             .win_attrs()
             .with_title(format!(
                 "{APP_TITLE} — {}",
-                nbeep_core::t(nbeep_core::Msg::QuarantineTitle)
+                landchat_core::t(landchat_core::Msg::QuarantineTitle)
             ))
             .with_inner_size(winit::dpi::LogicalSize::new(620.0, 420.0))
             .with_window_icon(self.icon.clone());
@@ -14299,7 +14299,7 @@ impl App {
         // 캐시로 즉시 열고(빈 캐시면 빈 목록) 워커 스캔이 채운다(08-18 —
         // 대용량 항목 개봉이 메인을 얼리던 것 · 완료 = QuarantineScanned).
         let rows = self.quarantine_rows();
-        let mut qv = nbeep_ui::QuarantineWidget::new(rows);
+        let mut qv = landchat_ui::QuarantineWidget::new(rows);
         let mut inv = Invalidations::default();
         qv.set_loading(true, &mut inv); // 스캔 완료(QuarantineScanned)가 끈다
         self.quarantine_view = Some(qv);
@@ -14308,19 +14308,19 @@ impl App {
         self.spawn_quarantine_scan();
     }
 
-    /// 격리함 결정 실행 — 승인 = 실체화(해시 재검증·OS 표식), 삭제 = `.beepq` 제거.
-    fn run_quarantine_action(&mut self, act: nbeep_ui::QAction, id: WindowId) {
-        use nbeep_safe::{HashPort, MarkOutcome, MarkPort, QuarantineDir};
+    /// 격리함 결정 실행 — 승인 = 실체화(해시 재검증·OS 표식), 삭제 = `.landchatq` 제거.
+    fn run_quarantine_action(&mut self, act: landchat_ui::QAction, id: WindowId) {
+        use landchat_safe::{HashPort, MarkOutcome, MarkPort, QuarantineDir};
         struct CryptoHash;
         impl HashPort for CryptoHash {
             fn sha256(&self, data: &[u8]) -> [u8; 32] {
-                nbeep_crypto::sha256(data)
+                landchat_crypto::sha256(data)
             }
         }
         struct OsMark;
         impl MarkPort for OsMark {
             fn apply(&self, path: &std::path::Path) -> std::io::Result<MarkOutcome> {
-                Ok(if nbeep_plat::quarantine::apply_quarantine_mark(path)? {
+                Ok(if landchat_plat::quarantine::apply_quarantine_mark(path)? {
                     MarkOutcome::Applied
                 } else {
                     MarkOutcome::Unsupported
@@ -14332,17 +14332,17 @@ impl App {
         let mut done_path: Option<String> = None;
         let mut msg_err = false;
         match act {
-            nbeep_ui::QAction::Approve(path) => {
+            landchat_ui::QAction::Approve(path) => {
                 // 실체화 기본 대상 = **다운로드 폴더**([docs/11] §4-1).
                 // 없으면 임시 폴더로 떨어뜨리되 경로를 그대로 보여 준다(숨기지 않는다).
-                let dest = nbeep_plat::paths::downloads_dir()
+                let dest = landchat_plat::paths::downloads_dir()
                     .unwrap_or_else(|| std::env::temp_dir().join("landchat-materialized"));
                 // M4-12 ⑤ — v2는 스트리밍 실체화(임시 파일에 흘려 쓰며 해시 · 메모리 = 청크 1개) · v1 구본은 소유권 경로.
                 let out = crate::gate::QFile::open(
                     std::path::Path::new(&path),
                     &self.identity.wrap_secret(),
                 )
-                .ok_or_else(|| nbeep_core::t(nbeep_core::Msg::UnsealFailed).to_string())
+                .ok_or_else(|| landchat_core::t(landchat_core::Msg::UnsealFailed).to_string())
                 .and_then(|q| {
                     q.materialize(&dest, &CryptoHash, &OsMark)
                         .map_err(|e| e.to_string())
@@ -14351,35 +14351,35 @@ impl App {
                     Ok(m) => {
                         // 표식 실패도 **명시**한다(조용히 넘어가지 않는다 — [docs/11] §5).
                         let mark = match m.mark {
-                            Ok(MarkOutcome::Applied) => nbeep_core::t(nbeep_core::Msg::MarkApplied),
+                            Ok(MarkOutcome::Applied) => landchat_core::t(landchat_core::Msg::MarkApplied),
                             Ok(MarkOutcome::Unsupported) => {
-                                nbeep_core::t(nbeep_core::Msg::MarkUnsupported)
+                                landchat_core::t(landchat_core::Msg::MarkUnsupported)
                             }
-                            Err(_) => nbeep_core::t(nbeep_core::Msg::MarkFailed),
+                            Err(_) => landchat_core::t(landchat_core::Msg::MarkFailed),
                         };
                         done_path = Some(path);
-                        nbeep_core::tf(
-                            nbeep_core::Msg::MaterializeDone,
+                        landchat_core::tf(
+                            landchat_core::Msg::MaterializeDone,
                             &[&m.path.display().to_string(), mark],
                         )
                     }
                     Err(e) => {
                         msg_err = true;
-                        nbeep_core::tf(nbeep_core::Msg::MaterializeFailed, &[&e])
+                        landchat_core::tf(landchat_core::Msg::MaterializeFailed, &[&e])
                     }
                 });
             }
-            nbeep_ui::QAction::Reject(path) => {
+            landchat_ui::QAction::Reject(path) => {
                 crate::gate::remove_qmeta(std::path::Path::new(&path)); // 사이드카 동반 삭제
                 self.set_status(match std::fs::remove_file(&path) {
-                    Ok(()) => nbeep_core::t(nbeep_core::Msg::StQuarantineDeleted).into(),
+                    Ok(()) => landchat_core::t(landchat_core::Msg::StQuarantineDeleted).into(),
                     Err(e) => {
                         msg_err = true;
-                        nbeep_core::tf(nbeep_core::Msg::StfDeleteFail, &[&e.to_string()])
+                        landchat_core::tf(landchat_core::Msg::StfDeleteFail, &[&e.to_string()])
                     }
                 });
             }
-            nbeep_ui::QAction::Clear => {
+            landchat_ui::QAction::Clear => {
                 // 비우기 — 위젯이 2단계 확인을 통과시킨 상태(사용자 요청 08-10).
                 let (mut n, mut failed) = (0u32, 0u32);
                 if let Ok(dir) =
@@ -14396,11 +14396,11 @@ impl App {
                     }
                 }
                 self.set_status(if failed == 0 {
-                    nbeep_core::tf(nbeep_core::Msg::QuarantineEmptied, &[&n.to_string()])
+                    landchat_core::tf(landchat_core::Msg::QuarantineEmptied, &[&n.to_string()])
                 } else {
                     msg_err = true;
-                    nbeep_core::tf(
-                        nbeep_core::Msg::QuarantineEmptyPartial,
+                    landchat_core::tf(
+                        landchat_core::Msg::QuarantineEmptyPartial,
                         &[&n.to_string(), &failed.to_string()],
                     )
                 });
@@ -14468,14 +14468,14 @@ impl App {
         &self,
         purpose: PickerPurpose,
     ) -> (
-        nbeep_ui::PickerMode,
-        nbeep_ui::PickFilter,
+        landchat_ui::PickerMode,
+        landchat_ui::PickFilter,
         String,
         bool,
-        nbeep_core::Msg,
+        landchat_core::Msg,
     ) {
-        use nbeep_core::Msg;
-        use nbeep_ui::{PickFilter as F, PickerMode as M};
+        use landchat_core::Msg;
+        use landchat_ui::{PickFilter as F, PickerMode as M};
         match purpose {
             PickerPurpose::BackupDir => (
                 M::Save,
@@ -14558,8 +14558,8 @@ impl App {
             .clone()
             .filter(|d| d.is_dir())
             .unwrap_or_else(Self::home_dir);
-        let picker = nbeep_ui::new_picker(mode, Some(&start), filter, &name, multi);
-        let title = nbeep_core::tf(title_msg, &[&picker.current_dir().display().to_string()]);
+        let picker = landchat_ui::new_picker(mode, Some(&start), filter, &name, multi);
+        let title = landchat_core::tf(title_msg, &[&picker.current_dir().display().to_string()]);
         let attrs = self
             .win_attrs()
             .with_title(format!("{APP_TITLE} — {title}"))
@@ -14632,8 +14632,8 @@ impl App {
                 };
                 self.apply_settings(changes);
                 // M3-18 — 선택은 보류 편입: 적용을 눌러야 저장·전파된다(원자적 저장).
-                self.set_status(nbeep_core::tf(
-                    nbeep_core::Msg::StfProfileImageSet,
+                self.set_status(landchat_core::tf(
+                    landchat_core::Msg::StfProfileImageSet,
                     &[&path],
                 ));
                 if let Some((pid, _)) = self.windows.iter().find(|(_, e)| e.role == Role::Profile) {
@@ -14680,21 +14680,21 @@ impl App {
         }
         let src = self.data_dir.join("settings.cfg");
         match std::fs::copy(&src, dst) {
-            Ok(_) => nbeep_core::tf(
-                nbeep_core::Msg::SettingsBackupDone,
+            Ok(_) => landchat_core::tf(
+                landchat_core::Msg::SettingsBackupDone,
                 &[&dst.display().to_string()],
             ),
-            Err(e) => nbeep_core::tf(nbeep_core::Msg::SettingsBackupFailed, &[&e.to_string()]),
+            Err(e) => landchat_core::tf(landchat_core::Msg::SettingsBackupFailed, &[&e.to_string()]),
         }
     }
 
     /// ★ 설정 내보내기(11-02 · dir3 `settings_export_to` 이식) — 레지스트리 값 키 전부(행위·정보 행 제외)를
     /// 평면 JSON으로. 비밀 행(핸들 암호 등)도 **값 그대로** 실린다 — 파일은 사용자가 고른 자리에만 쓴다.
     fn settings_export_to(&mut self, dst: &std::path::Path) -> String {
-        use nbeep_core::{tf, Msg};
+        use landchat_core::{tf, Msg};
         let pairs = self.settings_export_pairs();
         let refs: Vec<(&str, &str)> = pairs.iter().map(|(k, v)| (*k, v.as_str())).collect();
-        let text = nbeep_core::jsonmap::encode(&refs);
+        let text = landchat_core::jsonmap::encode(&refs);
         match conf::write_atomic(dst, &text) {
             Ok(()) => tf(
                 Msg::StfSettingsExported,
@@ -14707,11 +14707,11 @@ impl App {
     /// 내보낼 `(키, 값)` — 레지스트리 순서 · 값 키만(FontSection은 family+size 둘 다).
     fn settings_export_pairs(&self) -> Vec<(&'static str, String)> {
         let mut out = Vec::new();
-        for e in nbeep_ui::settings::registry() {
+        for e in landchat_ui::settings::registry() {
             if matches!(
                 e.kind,
-                nbeep_ui::settings::SettingKind::Action { .. }
-                    | nbeep_ui::settings::SettingKind::Info
+                landchat_ui::settings::SettingKind::Action { .. }
+                    | landchat_ui::settings::SettingKind::Info
             ) {
                 continue;
             }
@@ -14724,7 +14724,7 @@ impl App {
 
     /// ★ 설정 가져오기(11-02 · JSON) — 아는 키는 정식 깔때기(apply_settings · hot-swap) · 모르는 키는 보존.
     fn settings_import_from(&mut self, file: &std::path::Path) -> String {
-        use nbeep_core::{tf, Msg};
+        use landchat_core::{tf, Msg};
         match std::fs::read_to_string(file) {
             Ok(text) => match self.apply_settings_json_text(&text) {
                 Ok((n, unknown)) => tf(
@@ -14739,12 +14739,12 @@ impl App {
 
     /// JSON 본문 → 바뀐 키만 적용(가져오기·JSON 편집 감시 공용 한 길). 반환 = (적용 수, 모르는 키 수).
     fn apply_settings_json_text(&mut self, text: &str) -> Result<(usize, usize), String> {
-        let pairs = nbeep_core::jsonmap::decode(text)?;
+        let pairs = landchat_core::jsonmap::decode(text)?;
         let mut changes: Vec<(&'static str, String)> = Vec::new();
         let mut unknown = 0usize;
         for (k, v) in pairs {
-            let hit = nbeep_ui::settings::registry().iter().find_map(|e| {
-                if matches!(e.kind, nbeep_ui::settings::SettingKind::Action { .. }) {
+            let hit = landchat_ui::settings::registry().iter().find_map(|e| {
+                if matches!(e.kind, landchat_ui::settings::SettingKind::Action { .. }) {
                     return None;
                 }
                 e.default_values()
@@ -14772,18 +14772,18 @@ impl App {
     /// ★ JSON 편집(11-02 · dir3 `edit_settings_json` 이식 — 같은 글·같은 동작): 현재 설정을 `settings.json`
     /// (settings.cfg 옆)으로 써서 OS 기본 프로그램으로 열고, 저장될 때마다(1s 감시) 바뀐 키만 반영한다.
     fn edit_settings_json(&mut self) {
-        use nbeep_core::{tf, Msg};
+        use landchat_core::{tf, Msg};
         let path = self.conf.path().with_file_name("settings.json");
         let pairs = self.settings_export_pairs();
         let refs: Vec<(&str, &str)> = pairs.iter().map(|(k, v)| (*k, v.as_str())).collect();
-        if let Err(e) = conf::write_atomic(&path, &nbeep_core::jsonmap::encode(&refs)) {
+        if let Err(e) = conf::write_atomic(&path, &landchat_core::jsonmap::encode(&refs)) {
             self.set_status(tf(Msg::StfSettingsJsonFail, &[&e.to_string()]));
             return;
         }
         let mtime = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
         self.json_watch = Some((path.clone(), mtime));
         self.json_next_ms = self.now_ms() + 1000;
-        if nbeep_plat::launch::open_path(&path) {
+        if landchat_plat::launch::open_path(&path) {
             self.set_status(tf(
                 Msg::StfSettingsJsonOpened,
                 &[&path.display().to_string()],
@@ -14795,7 +14795,7 @@ impl App {
 
     /// settings.json 저장 감시 틱(1s) — 수정 시각이 바뀌었으면 다시 읽어 바뀐 키만 적용 · 파일이 사라지면 감시 종료.
     fn json_watch_tick(&mut self) {
-        use nbeep_core::{tf, Msg};
+        use landchat_core::{tf, Msg};
         let Some((path, last)) = self.json_watch.clone() else {
             return;
         };
@@ -14834,13 +14834,13 @@ impl App {
             _ => (3, 16),
         };
         let ms = |k: &str, d: u64| self.settings.get(k).parse::<u64>().unwrap_or(d);
-        nbeep_ui::controls::scroll::set_fast_scroll(nbeep_ui::controls::scroll::FastScroll {
+        landchat_ui::controls::scroll::set_fast_scroll(landchat_ui::controls::scroll::FastScroll {
             enabled: self.settings.get("scroll.fast") != "off",
             step,
             max,
             window_ms: ms("scroll.fast_window_ms", 160).clamp(20, 2000),
             hud: self.settings.get("scroll.fast_hud") != "off",
-            hud_pos: nbeep_ui::ctl_hud_pos_from_code(self.settings.get("scroll.fast_hud_pos")),
+            hud_pos: landchat_ui::ctl_hud_pos_from_code(self.settings.get("scroll.fast_hud_pos")),
             hud_hold_ms: ms("scroll.fast_hud_hold_ms", 250).min(10_000),
             hud_fade_ms: ms("scroll.fast_hud_fade_ms", 600).clamp(50, 10_000),
         });
@@ -14851,7 +14851,7 @@ impl App {
     /// 모르는 키는 보존 저장(F-1 관용).
     fn do_restore_settings(&mut self, file: &std::path::Path) -> String {
         let Ok(text) = std::fs::read_to_string(file) else {
-            return nbeep_core::t(nbeep_core::Msg::StSettingsRestoreReadFail).into();
+            return landchat_core::t(landchat_core::Msg::StSettingsRestoreReadFail).into();
         };
         let doc = conf::parse(&text);
         let mut changes: Vec<(&'static str, String)> = Vec::new();
@@ -14859,8 +14859,8 @@ impl App {
         for (k, v) in doc.pairs {
             // &'static 키로 정규화(레지스트리가 원천 — set_by_name과 같은 대조).
             // 행위 키는 값이 아니라 제외(손편집 파일이 피커를 열게 두지 않는다).
-            if let Some(entry) = nbeep_ui::settings::registry().iter().find(|e| {
-                e.key == k && !matches!(e.kind, nbeep_ui::settings::SettingKind::Action { .. })
+            if let Some(entry) = landchat_ui::settings::registry().iter().find(|e| {
+                e.key == k && !matches!(e.kind, landchat_ui::settings::SettingKind::Action { .. })
             }) {
                 // 동일값 생략(RL-2ⓒ) — do_reset_settings의 필터와 대칭. 없으면
                 // 무변경 복원 1회가 프로필 9벌 push·전 화면 재적용을 냈다.
@@ -14875,8 +14875,8 @@ impl App {
         let n = changes.len();
         // 행위 키(backup/restore/reset)는 파일에 없다(값이 아니라서 저장 안 됨).
         self.apply_settings(changes);
-        nbeep_core::tf(
-            nbeep_core::Msg::SettingsRestoreDone,
+        landchat_core::tf(
+            landchat_core::Msg::SettingsRestoreDone,
             &[&n.to_string(), &unknown.to_string()],
         )
     }
@@ -14887,7 +14887,7 @@ impl App {
     /// 포커스가 아님**(포커스 중엔 배지·제목이 맡는다) · 키별 3초 스로틀.
     /// `silent` = DR-25 신뢰 게이트(미검증 발신자 = 소리 없음). 내용 정책은
     /// 호출자가 끝낸다(미리보기 무해화·파일명 금지 — FR-S-41).
-    /// 알림 발화(M3-8 · ADR-0010 §3-2) — 강도는 호출자가 [`nbeep_core::decide_alert`]로 판정해 넘긴다
+    /// 알림 발화(M3-8 · ADR-0010 §3-2) — 강도는 호출자가 [`landchat_core::decide_alert`]로 판정해 넘긴다
     /// (발신자의 주장 × 내 신뢰 × 경로 × 팬아웃 × 속도). 여기는 **동작만**: `Badge` 이하 = 미읽음 배지·제목
     /// (`note_incoming`이 이미) · `Toast` = 앱이 뒤에 있을 때 OS 알림 · `Alarm` = 앱이 앞에 있어도 + 소리
     /// (설정 `notify.sound`) + 주 창 주의 요청(포커스 비강탈 — 최상위 창의 v1 대리 · Win 작업표시줄 깜빡임 ·
@@ -14897,10 +14897,10 @@ impl App {
         key: &str,
         title: &str,
         body: &str,
-        decision: nbeep_core::AlertDecision,
+        decision: landchat_core::AlertDecision,
         target: NotifyTarget,
     ) {
-        use nbeep_core::AlertLevel;
+        use landchat_core::AlertLevel;
         // 판정 기록(dump 판정 · 상한 32).
         self.notify_log
             .push_back((key.to_string(), decision.level, decision.demoted));
@@ -14935,7 +14935,7 @@ impl App {
         let mut body_s = body.to_string();
         if decision.demoted.is_some() {
             body_s.push(' ');
-            body_s.push_str(nbeep_core::t(nbeep_core::Msg::NotifyDemoted));
+            body_s.push_str(landchat_core::t(landchat_core::Msg::NotifyDemoted));
         }
         if alarm {
             // 최상위 창의 v1 대리 — OS 주의 요청은 포커스를 훔치지 않는다(ADR-0010 §4-2).
@@ -14949,22 +14949,22 @@ impl App {
         if let Some(t) = &self.tray {
             t.notify(title, &body_s, !sound_on || alarm, key);
             if alarm && sound_on {
-                let _ = nbeep_plat::sound::play_alert();
+                let _ = landchat_plat::sound::play_alert();
             }
             return;
         }
         // 그 외/트레이 부재 = plat 어댑터(fail-soft). mac UN 경로는 기본음을 스스로 낸다 · Linux는 데몬 힌트.
-        let shown = nbeep_plat::notify::notify(&nbeep_plat::notify::Note {
+        let shown = landchat_plat::notify::notify(&landchat_plat::notify::Note {
             title,
             body: &body_s,
             silent: !sound_on,
             urgent: alarm,
             target: key,
         });
-        if alarm && sound_on && !shown && !nbeep_plat::sound::play_alert() && !self.sound_warned {
+        if alarm && sound_on && !shown && !landchat_plat::sound::play_alert() && !self.sound_warned {
             // 소리를 낼 수단이 하나도 없다(Linux 데몬 부재) — 조용히 실패하지 않는다(ADR-0010 §4-3).
             self.sound_warned = true;
-            self.set_status(nbeep_core::t(nbeep_core::Msg::NotifySoundUnavailable).to_string());
+            self.set_status(landchat_core::t(landchat_core::Msg::NotifySoundUnavailable).to_string());
         }
     }
 
@@ -14982,21 +14982,21 @@ impl App {
             }
             b
         } else {
-            nbeep_core::t(nbeep_core::Msg::NotifyNewMessage).to_string()
+            landchat_core::t(landchat_core::Msg::NotifyNewMessage).to_string()
         }
     }
 
     /// `Urgent` 속도·24h 장부(FR-S-42) — 24h 밖은 걷고, Urgent면 **이전** N분 창 건수를 돌려준 뒤 이번 건을 적는다.
-    fn note_urgent(&mut self, peer: PeerId, importance: nbeep_core::Importance) -> u32 {
+    fn note_urgent(&mut self, peer: PeerId, importance: landchat_core::Importance) -> u32 {
         let now = self.now_ms();
         let q = self.urgent_log.entry(peer).or_default();
         while q
             .front()
-            .is_some_and(|&t0| now.saturating_sub(t0) > nbeep_core::URGENT_DAY_MS)
+            .is_some_and(|&t0| now.saturating_sub(t0) > landchat_core::URGENT_DAY_MS)
         {
             q.pop_front();
         }
-        if importance != nbeep_core::Importance::Urgent {
+        if importance != landchat_core::Importance::Urgent {
             if q.is_empty() {
                 self.urgent_log.remove(&peer);
             }
@@ -15004,7 +15004,7 @@ impl App {
         }
         let in_window = q
             .iter()
-            .filter(|&&t0| now.saturating_sub(t0) <= nbeep_core::URGENT_WINDOW_MS)
+            .filter(|&&t0| now.saturating_sub(t0) <= landchat_core::URGENT_WINDOW_MS)
             .count();
         q.push_back(now);
         u32::try_from(in_window).unwrap_or(u32::MAX)
@@ -15014,11 +15014,11 @@ impl App {
     fn alert_input(
         &self,
         peer: PeerId,
-        importance: nbeep_core::Importance,
+        importance: landchat_core::Importance,
         fanout: bool,
         urgent_in_window: u32,
-    ) -> nbeep_core::AlertInput {
-        nbeep_core::AlertInput {
+    ) -> landchat_core::AlertInput {
+        landchat_core::AlertInput {
             importance,
             trust: self.effective_trust(peer),
             // ★ 내 기기(형제)는 원격 경로여도 강등하지 않는다(12-13) — 같은 사용자는 사람 판정이 전부 풀린다
@@ -15034,10 +15034,10 @@ impl App {
     fn do_reset_settings(&mut self) -> String {
         // 항목의 **기본값 쌍 전체**를 돌린다(08-15 점검) — `e.key` 하나만 돌면
         // 값 키가 여럿인 항목(FontSection = family+size)의 짝 키가 초기화에서 샜다.
-        let changes: Vec<(&'static str, String)> = nbeep_ui::settings::registry()
+        let changes: Vec<(&'static str, String)> = landchat_ui::settings::registry()
             .iter()
-            .filter(|e| !matches!(e.kind, nbeep_ui::settings::SettingKind::Action { .. }))
-            .flat_map(nbeep_ui::settings::Entry::default_values)
+            .filter(|e| !matches!(e.kind, landchat_ui::settings::SettingKind::Action { .. }))
+            .flat_map(landchat_ui::settings::Entry::default_values)
             // ★ 프로필 구분(08-23 사용자 확정 2차) — **정보는 지키고 공개는
             //   되돌린다**: 표시 이름(+숨김 키의 이메일·전화·소개·사진)은 사용자
             //   데이터라 제외, 공유 토글 3종(share.basic/email/phone)은 설정이라
@@ -15069,7 +15069,7 @@ impl App {
                 .request_inner_size(winit::dpi::LogicalSize::new(MAIN_MIN_W, MAIN_MIN_H));
         }
         self.conf_mark();
-        nbeep_core::tf(nbeep_core::Msg::SettingsResetDone, &[&n.to_string()])
+        landchat_core::tf(landchat_core::Msg::SettingsResetDone, &[&n.to_string()])
     }
 
     /// 신원 키 백업(M2-5a · 사용자 요청 08-11) — 현재 폴더로 복사. 기본 이름에 지문이
@@ -15078,11 +15078,11 @@ impl App {
         // P3: 저장 대화상자가 이름(기본 = 지문 포함)·덮어쓰기 2단 확인을 맡는다 — 고른 경로 그대로.
         let src = self.data_dir.join("identity.key");
         match std::fs::copy(&src, dst) {
-            Ok(_) => nbeep_core::tf(
-                nbeep_core::Msg::IdentityBackupDone,
+            Ok(_) => landchat_core::tf(
+                landchat_core::Msg::IdentityBackupDone,
                 &[&dst.display().to_string()],
             ),
-            Err(e) => nbeep_core::tf(nbeep_core::Msg::BackupFailed, &[&e.to_string()]),
+            Err(e) => landchat_core::tf(landchat_core::Msg::BackupFailed, &[&e.to_string()]),
         }
     }
 
@@ -15094,42 +15094,42 @@ impl App {
         let bytes = match std::fs::read(file) {
             Ok(b) => b,
             Err(e) => {
-                return nbeep_core::tf(nbeep_core::Msg::StfKeyRestoreReadFail, &[&e.to_string()])
+                return landchat_core::tf(landchat_core::Msg::StfKeyRestoreReadFail, &[&e.to_string()])
             }
         };
         if bytes.len() != 68 || &bytes[..4] != b"NBK1" {
-            return nbeep_core::t(nbeep_core::Msg::StKeyRestoreNotBackup).into();
+            return landchat_core::t(landchat_core::Msg::StKeyRestoreNotBackup).into();
         }
         let mut key = [0u8; 64];
         key.copy_from_slice(&bytes[4..]);
-        let restored = nbeep_crypto::Identity::from_key_bytes(&key);
+        let restored = landchat_crypto::Identity::from_key_bytes(&key);
         if restored.peer_id() == self.identity.peer_id() {
-            return nbeep_core::t(nbeep_core::Msg::StKeyRestoreSame).into();
+            return landchat_core::t(landchat_core::Msg::StKeyRestoreSame).into();
         }
         // ② 원자적 교체 — temp 기록 후 rename(키 파일 절반 기록 창 방지).
         let dst = self.data_dir.join("identity.key");
         let tmp = dst.with_extension(format!("tmp.{}", std::process::id()));
         if let Err(e) = std::fs::write(&tmp, &bytes) {
-            return nbeep_core::tf(nbeep_core::Msg::RestoreFailedWrite, &[&e.to_string()]);
+            return landchat_core::tf(landchat_core::Msg::RestoreFailedWrite, &[&e.to_string()]);
         }
         if let Err(e) = std::fs::rename(&tmp, &dst) {
             let _ = std::fs::remove_file(&tmp);
-            return nbeep_core::tf(nbeep_core::Msg::RestoreFailedSwap, &[&e.to_string()]);
+            return landchat_core::tf(landchat_core::Msg::RestoreFailedSwap, &[&e.to_string()]);
         }
         // ③ 핫 로딩 — 신원 → 신뢰 저장소(래핑 원료가 바뀐다) → 대화 정리 → 전송 재시작.
         self.identity = std::sync::Arc::new(restored);
-        let (trust, load) = nbeep_store::FileTrustStore::open(
+        let (trust, load) = landchat_store::FileTrustStore::open(
             self.data_dir.join("trust.seg"),
             self.identity.wrap_secret(),
         );
         self.trust = trust;
         // 그룹 세그먼트도 래핑 원료가 바뀐다(M5-1 — trust와 같은 결).
-        let (groups, _gload) = nbeep_store::FileGroupStore::open(
+        let (groups, _gload) = landchat_store::FileGroupStore::open(
             self.data_dir.join("groups.seg"),
             self.identity.wrap_secret(),
         );
         self.groups = groups;
-        let (blocks, _bload) = nbeep_store::FileBlockList::open(
+        let (blocks, _bload) = landchat_store::FileBlockList::open(
             self.data_dir.join("blocks.seg"),
             self.identity.wrap_secret(),
         );
@@ -15153,7 +15153,7 @@ impl App {
         }
         let mut net_note = "";
         if self.live && self.respawn_transport().is_err() {
-            net_note = nbeep_core::t(nbeep_core::Msg::NetRestartFailedNote);
+            net_note = landchat_core::t(landchat_core::Msg::NetRestartFailedNote);
         }
         let mut inv = Invalidations::default();
         self.refresh_rows(&mut inv);
@@ -15161,11 +15161,11 @@ impl App {
             self.request_redraw(mid);
         }
         let trust_note = match load {
-            nbeep_store::TrustLoad::Locked => nbeep_core::t(nbeep_core::Msg::TrustLockedNote),
+            landchat_store::TrustLoad::Locked => landchat_core::t(landchat_core::Msg::TrustLockedNote),
             _ => "",
         };
-        nbeep_core::tf(
-            nbeep_core::Msg::IdentityRestored,
+        landchat_core::tf(
+            landchat_core::Msg::IdentityRestored,
             &[&self.identity.peer_id().short(), trust_note, net_note],
         )
     }
@@ -15178,7 +15178,7 @@ impl App {
             }
             return;
         }
-        let values = nbeep_ui::ProfileValues {
+        let values = landchat_ui::ProfileValues {
             display_name: self.settings.get("profile.display_name").to_string(),
             email: self.settings.get("profile.email").to_string(),
             phone: self.settings.get("profile.phone").to_string(),
@@ -15195,7 +15195,7 @@ impl App {
             // 같은 값을 나도 볼 수 있게. 대조의 기준점).
             fingerprint: self.identity.peer_id().short(),
             // 전체 64hex(M3-26 · 08-22) — 서버 랑데부(⌘/Ctrl+K)의 대상 값.
-            fingerprint_full: nbeep_relay::peer_hex(&self.identity.peer_id()),
+            fingerprint_full: landchat_relay::peer_hex(&self.identity.peer_id()),
             avatar_choice: self.settings.get("profile.avatar").to_string(),
             avatar_border: self.settings.get("profile.avatar_border").to_string(),
             // 툴팁 대기(ms · 08-14) — 무효는 위젯이 기본 2000으로 본다(관용 파싱).
@@ -15253,7 +15253,7 @@ impl App {
             .win_attrs()
             .with_title(format!(
                 "{APP_TITLE} — {}",
-                nbeep_core::t(nbeep_core::Msg::ProfileTitle)
+                landchat_core::t(landchat_core::Msg::ProfileTitle)
             ))
             // 창 높이 770 — bio 고정 3줄 + 토글·안내·버튼이 다 들어간다(08-18 확정 ·
             // 창 크기 조정 없음 · 중간영역 스크롤 재설계는 후속 TODO).
@@ -15279,7 +15279,7 @@ impl App {
                 blinks: true,
             },
         );
-        let mut pv = nbeep_ui::ProfileWidget::new(&values);
+        let mut pv = landchat_ui::ProfileWidget::new(&values);
         pv.set_carousel_inverted(carousel_inverted(&self.settings));
         self.profile_view = Some(pv);
         self.layout_window(id);
@@ -15291,7 +15291,7 @@ impl App {
     /// 목록의 그룹 아이콘 클릭 + 방 헤더 클릭. 온라인 판정은 목록 행과 같은 기준.
     fn group_members_summary(
         &self,
-        gid: nbeep_core::group::GroupId,
+        gid: landchat_core::group::GroupId,
     ) -> Option<(String, Vec<(LinkState, String)>)> {
         let s = self.groups.shared_by_id(gid)?;
         let me = self.identity.peer_id();
@@ -15302,7 +15302,7 @@ impl App {
         // 거절 메모만 남은 상대(S2 · 명부 밖)는 소유자 시점에 꼬리 행("거절함 · n일 전" · 클릭 = 재초대/기록 지우기).
         if s.roster.owner == me {
             for (p, m) in self.groups.members_meta_of(s.roster.uid) {
-                if m.state == nbeep_store::MemberState::Declined && !s.roster.has_member(p) {
+                if m.state == landchat_store::MemberState::Declined && !s.roster.has_member(p) {
                     members.push(p);
                 }
             }
@@ -15330,31 +15330,31 @@ impl App {
                 let mut line = format!("{name} — {}", m.short());
                 let mut descs: Vec<&str> = Vec::new();
                 if *m == me {
-                    descs.push(nbeep_core::t(nbeep_core::Msg::MemberSelf));
+                    descs.push(landchat_core::t(landchat_core::Msg::MemberSelf));
                 }
                 if *m == s.roster.owner {
-                    descs.push(nbeep_core::t(nbeep_core::Msg::MemberOwner));
+                    descs.push(landchat_core::t(landchat_core::Msg::MemberOwner));
                 }
                 // 소유자 시점 · 나·소유자 아닌 구성원의 초대 상태(메모 없음 = 초대 대기).
                 let state_note: Option<String> = if owner_view && *m != me && *m != s.roster.owner {
-                    use nbeep_store::MemberState as MS;
+                    use landchat_store::MemberState as MS;
                     match self.groups.member_meta(uid, *m) {
                         Some(meta) if meta.state == MS::Joined => None,
                         Some(meta) if meta.state == MS::Declined => Some(format!(
                             "{} · {}",
-                            nbeep_core::t(if meta.hard {
-                                nbeep_core::Msg::MemberDeclinedHard
+                            landchat_core::t(if meta.hard {
+                                landchat_core::Msg::MemberDeclinedHard
                             } else {
-                                nbeep_core::Msg::MemberDeclined
+                                landchat_core::Msg::MemberDeclined
                             }),
                             ago_text(now, meta.at_ms)
                         )),
                         Some(meta) => Some(format!(
                             "{} · {}",
-                            nbeep_core::t(nbeep_core::Msg::MemberPending),
+                            landchat_core::t(landchat_core::Msg::MemberPending),
                             ago_text(now, meta.at_ms)
                         )),
-                        None => Some(nbeep_core::t(nbeep_core::Msg::MemberPending).to_string()),
+                        None => Some(landchat_core::t(landchat_core::Msg::MemberPending).to_string()),
                     }
                 } else {
                     None
@@ -15378,8 +15378,8 @@ impl App {
             format!(
                 "{} — {}",
                 s.roster.name.as_str(),
-                nbeep_core::tf(
-                    nbeep_core::Msg::ListGroupMembers,
+                landchat_core::tf(
+                    landchat_core::Msg::ListGroupMembers,
                     &[&members.len().to_string(), &online_n.to_string()],
                 )
             ),
@@ -15396,7 +15396,7 @@ impl App {
 
     /// 구성원 목록 모달 열기 요청 — 실제 열기는 `about_to_wait`(el이 거기 있다).
     /// 내용은 열리는 순간 계산한다(그 사이 상태 변화 반영 — "확인할 때"의 상태).
-    fn open_group_members(&mut self, gid: nbeep_core::group::GroupId) {
+    fn open_group_members(&mut self, gid: landchat_core::group::GroupId) {
         self.pending_members = Some(gid);
         self.nudge_pending_members(gid); // "누가 들어왔나" 확인 = 미전달 재시도 계기
     }
@@ -15405,7 +15405,7 @@ impl App {
     /// [`Self::flush_group_sends`]의 resync가 초대를 재전달한다(첫 전달이 세션
     /// 미성립·네트워크 churn으로 실패한 경우의 명시적 복구 계기 · 저churn = 사용자가
     /// 구성원 목록을 열 때만). 이미 연결된·수락한 구성원은 건드리지 않는다.
-    fn nudge_pending_members(&mut self, gid: nbeep_core::group::GroupId) {
+    fn nudge_pending_members(&mut self, gid: landchat_core::group::GroupId) {
         let me = self.identity.peer_id();
         let (uid, members) = match self.groups.shared_by_id(gid) {
             Some(s) if s.roster.owner == me => (s.roster.uid, s.roster.members.clone()),
@@ -15414,7 +15414,7 @@ impl App {
         let joined = |m: &PeerId| {
             self.groups
                 .member_meta(uid, *m)
-                .is_some_and(|x| x.state == nbeep_store::MemberState::Joined)
+                .is_some_and(|x| x.state == landchat_store::MemberState::Joined)
         };
         let pending: Vec<PeerId> = members
             .into_iter()
@@ -15427,7 +15427,7 @@ impl App {
     }
 
     /// 구성원 목록 모달 실제 열기(08-15) — 알림 모달 창 재사용 + 상태 목록 모드.
-    fn open_members_alert(&mut self, el: &ActiveEventLoop, gid: nbeep_core::group::GroupId) {
+    fn open_members_alert(&mut self, el: &ActiveEventLoop, gid: landchat_core::group::GroupId) {
         let Some((mut title, lines)) = self.group_members_summary(gid) else {
             return;
         };
@@ -15442,7 +15442,7 @@ impl App {
                 if s.roster.owner == me {
                     // 거절 메모 꼬리 행(S2) — summary와 같은 순서·같은 조건.
                     for (p, meta) in self.groups.members_meta_of(s.roster.uid) {
-                        if meta.state == nbeep_store::MemberState::Declined
+                        if meta.state == landchat_store::MemberState::Declined
                             && !s.roster.has_member(p)
                         {
                             m.push(p);
@@ -15453,7 +15453,7 @@ impl App {
             })
             .unwrap_or_default();
         if owned {
-            title.push_str(nbeep_core::t(nbeep_core::Msg::MembersRowHint));
+            title.push_str(landchat_core::t(landchat_core::Msg::MembersRowHint));
         }
         self.members_ctx = Some((gid, order, owned));
         let win_h = (110.0 + lines.len() as f64 * 26.0).clamp(170.0, 460.0);
@@ -15478,7 +15478,7 @@ impl App {
             .win_attrs()
             .with_title(format!(
                 "{APP_TITLE} — {}",
-                nbeep_core::t(nbeep_core::Msg::WinMembers)
+                landchat_core::t(landchat_core::Msg::WinMembers)
             ))
             .with_inner_size(winit::dpi::LogicalSize::new(400.0, win_h))
             .with_resizable(false)
@@ -15499,7 +15499,7 @@ impl App {
                 blinks: true,
             },
         );
-        let mut av = nbeep_ui::AlertWidget::new(title, "");
+        let mut av = landchat_ui::AlertWidget::new(title, "");
         let mut inv = Invalidations::default();
         av.set_status_list(lines, &mut inv);
         av.set_rows_clickable(owned);
@@ -15510,9 +15510,9 @@ impl App {
     }
 
     /// 상대 프로필 카드 내용 조립(열기·갱신 공용 — M3-21).
-    fn build_peer_info(&self, peer: PeerId) -> nbeep_ui::PeerInfo {
+    fn build_peer_info(&self, peer: PeerId) -> landchat_ui::PeerInfo {
         let p = self.peer_profiles.get(&peer);
-        nbeep_ui::PeerInfo {
+        landchat_ui::PeerInfo {
             name: self.table.get(peer).map_or_else(
                 || self.peer_title(peer), // 비발견(서버·수동) = 프로필/스냅샷/지문 라벨
                 |e| e.name.as_str().to_string(),
@@ -15540,19 +15540,19 @@ impl App {
             border: p.and_then(|p| p.border),
             // 안전 번호(M3-6 · SAS) — 두 키에서 결정적으로 파생(개시자 무관 정렬)
             // 이라 세션 없이도 계산된다. 대조는 사람 몫(전화·대면).
-            safety_number: nbeep_crypto::safety_number(self.identity.peer_id(), peer),
+            safety_number: landchat_crypto::safety_number(self.identity.peer_id(), peer),
             verified: {
-                use nbeep_core::TrustStore as _;
-                self.trust.level(peer) == nbeep_core::TrustLevel::FingerprintVerified
+                use landchat_core::TrustStore as _;
+                self.trust.level(peer) == landchat_core::TrustLevel::FingerprintVerified
             },
             own_device: self.is_own_device(peer),
             user_label: self
                 .trust
                 .user_of(peer)
                 .map_or_else(String::new, |(p, n, _)| {
-                    nbeep_core::tf(
-                        nbeep_core::Msg::CardfUser,
-                        &[n, &nbeep_crypto::userkey::user_id_of(&p).short()],
+                    landchat_core::tf(
+                        landchat_core::Msg::CardfUser,
+                        &[n, &landchat_crypto::userkey::user_id_of(&p).short()],
                     )
                 }),
             user_conflict: self.trust.handle_conflict(peer),
@@ -15607,7 +15607,7 @@ impl App {
         else {
             return;
         };
-        self.peer_info_view = Some(nbeep_ui::PeerInfoWidget::new(self.build_peer_info(peer)));
+        self.peer_info_view = Some(landchat_ui::PeerInfoWidget::new(self.build_peer_info(peer)));
         self.layout_window(wid);
         self.request_redraw(wid);
     }
@@ -15633,15 +15633,15 @@ impl App {
 
     /// 대화창 명령 실행 결과 — 보낼 것이 남았는가.
     ///
-    /// 명령은 **로컬 지시**라 와이어로 나가지 않는다([`nbeep_core::command`] 문서).
+    /// 명령은 **로컬 지시**라 와이어로 나가지 않는다([`landchat_core::command`] 문서).
     /// `peer`가 `None`이면 그룹 방 — 상대가 하나로 정해지지 않는 명령(`/verify`)은
     /// 거기서 쓸 수 없다고 알린다(조용히 아무 일도 안 하면 사용자는 실행된 줄 안다).
     fn run_chat_command(
         &mut self,
-        input: Option<&nbeep_core::SafeText>,
+        input: Option<&landchat_core::SafeText>,
         peer: Option<PeerId>,
     ) -> CmdOutcome {
-        use nbeep_core::command::{parse, ChatCommand, Parsed};
+        use landchat_core::command::{parse, ChatCommand, Parsed};
         let Some(text) = input else {
             return CmdOutcome::Send(None);
         };
@@ -15652,11 +15652,11 @@ impl App {
                 if t == text.as_str() {
                     return CmdOutcome::Send(Some(text.clone()));
                 }
-                CmdOutcome::Send(Some(nbeep_core::sanitize_message(&t)))
+                CmdOutcome::Send(Some(landchat_core::sanitize_message(&t)))
             }
             Parsed::Empty => CmdOutcome::Send(None),
             Parsed::Unknown(name) => {
-                self.set_status(nbeep_core::tf(nbeep_core::Msg::CmdUnknown, &[&name]));
+                self.set_status(landchat_core::tf(landchat_core::Msg::CmdUnknown, &[&name]));
                 CmdOutcome::Handled
             }
             Parsed::Command(cmd) => {
@@ -15669,8 +15669,8 @@ impl App {
                             || text.as_str().contains('\n') =>
                     {
                         if peer.is_none() {
-                            self.set_status(nbeep_core::t(
-                                nbeep_core::Msg::StGradeGroupUnsupported,
+                            self.set_status(landchat_core::t(
+                                landchat_core::Msg::StGradeGroupUnsupported,
                             ));
                         } else {
                             let name = if matches!(
@@ -15681,34 +15681,34 @@ impl App {
                             } else {
                                 "/notice"
                             };
-                            self.set_status(nbeep_core::tf(
-                                nbeep_core::Msg::StfGradeUsage,
+                            self.set_status(landchat_core::tf(
+                                landchat_core::Msg::StfGradeUsage,
                                 &[name],
                             ));
                         }
                     }
                     ChatCommand::Notice(body) => {
-                        return CmdOutcome::SendGraded(nbeep_core::sanitize_message(&body), 1);
+                        return CmdOutcome::SendGraded(landchat_core::sanitize_message(&body), 1);
                     }
                     ChatCommand::Urgent(body) => {
-                        return CmdOutcome::SendGraded(nbeep_core::sanitize_message(&body), 2);
+                        return CmdOutcome::SendGraded(landchat_core::sanitize_message(&body), 2);
                     }
                     ChatCommand::Help => {
-                        self.push_chat_notice(peer, &nbeep_core::command::help_text());
+                        self.push_chat_notice(peer, &landchat_core::command::help_text());
                     }
                     ChatCommand::Trust => {
                         let line = peer.map_or_else(
-                            || nbeep_core::t(nbeep_core::Msg::CmdTrustGroup).to_string(),
+                            || landchat_core::t(landchat_core::Msg::CmdTrustGroup).to_string(),
                             |p| {
-                                use nbeep_core::TrustStore as _;
+                                use landchat_core::TrustStore as _;
                                 let lv = self.trust.level(p);
-                                let mut line = nbeep_core::tf(
-                                    nbeep_core::Msg::CmdTrustStatus,
+                                let mut line = landchat_core::tf(
+                                    landchat_core::Msg::CmdTrustStatus,
                                     &[&self.peer_title(p), trust_label(lv)],
                                 );
                                 if self.siblings.contains(&p) {
                                     line.push_str(" · ");
-                                    line.push_str(nbeep_core::t(nbeep_core::Msg::TrustOwnDevice));
+                                    line.push_str(landchat_core::t(landchat_core::Msg::TrustOwnDevice));
                                 }
                                 line
                             },
@@ -15719,28 +15719,28 @@ impl App {
                         // 08-18 사용자 확정 — 카드+버튼 대신 **직접 대조 완료**. 사람이
                         // 먼저 /fingerprint 로 지문을 다른 채널로 맞춘 뒤 부르는 전제.
                         Some(p) => {
-                            use nbeep_core::TrustStore as _;
-                            if self.trust.level(p) == nbeep_core::TrustLevel::FingerprintVerified {
+                            use landchat_core::TrustStore as _;
+                            if self.trust.level(p) == landchat_core::TrustLevel::FingerprintVerified {
                                 self.push_chat_notice(
                                     peer,
-                                    nbeep_core::t(nbeep_core::Msg::CmdVerifyAlready),
+                                    landchat_core::t(landchat_core::Msg::CmdVerifyAlready),
                                 );
                             } else {
                                 self.verify_peer(p);
                                 self.push_chat_notice(
                                     peer,
-                                    nbeep_core::t(nbeep_core::Msg::CmdVerifiedNow),
+                                    landchat_core::t(landchat_core::Msg::CmdVerifiedNow),
                                 );
                             }
                         }
                         None => self
-                            .push_chat_notice(peer, nbeep_core::t(nbeep_core::Msg::CmdVerify1to1)),
+                            .push_chat_notice(peer, landchat_core::t(landchat_core::Msg::CmdVerify1to1)),
                     },
                     ChatCommand::Fingerprint => match peer {
                         // 상대·내 키 지문 출력(08-18) — 비교용(다른 채널로 맞춘 뒤 /verify).
                         Some(p) => {
-                            let line = nbeep_core::tf(
-                                nbeep_core::Msg::CmdFingerprint,
+                            let line = landchat_core::tf(
+                                landchat_core::Msg::CmdFingerprint,
                                 &[
                                     &self.identity.peer_id().short(),
                                     &self.peer_title(p),
@@ -15750,31 +15750,31 @@ impl App {
                             self.push_chat_notice(peer, &line);
                         }
                         None => self
-                            .push_chat_notice(peer, nbeep_core::t(nbeep_core::Msg::CmdTrustGroup)),
+                            .push_chat_notice(peer, landchat_core::t(landchat_core::Msg::CmdTrustGroup)),
                     },
                     ChatCommand::Unverify => match peer {
                         // 인증 취소 — SAS 승격을 **실제로 되돌린다**(파란 배지 강등).
                         // 카드가 열려 있으면 함께 닫는다. 1:1에서만(대상이 하나여야).
                         Some(p) => {
-                            use nbeep_core::TrustStore as _;
-                            if self.trust.level(p) == nbeep_core::TrustLevel::FingerprintVerified {
+                            use landchat_core::TrustStore as _;
+                            if self.trust.level(p) == landchat_core::TrustLevel::FingerprintVerified {
                                 self.unverify_peer(p);
                                 self.close_peer_info_card();
                                 self.push_chat_notice(
                                     peer,
-                                    nbeep_core::t(nbeep_core::Msg::CmdUnverifyDone),
+                                    landchat_core::t(landchat_core::Msg::CmdUnverifyDone),
                                 );
                             } else {
                                 self.close_peer_info_card();
                                 self.push_chat_notice(
                                     peer,
-                                    nbeep_core::t(nbeep_core::Msg::CmdUnverifyNone),
+                                    landchat_core::t(landchat_core::Msg::CmdUnverifyNone),
                                 );
                             }
                         }
                         None => self.push_chat_notice(
                             peer,
-                            nbeep_core::t(nbeep_core::Msg::CmdUnverify1to1),
+                            landchat_core::t(landchat_core::Msg::CmdUnverify1to1),
                         ),
                     },
                     ChatCommand::Close => {
@@ -15791,10 +15791,10 @@ impl App {
     /// 사람이 다른 채널로 지문을 맞춘 뒤 부르는 것이 전제(SAS 카드를 여는 대신
     /// `/fingerprint` 비교 → `/verify` 흐름 · 사용자 확정 08-18).
     fn verify_peer(&mut self, peer: PeerId) {
-        use nbeep_core::TrustStore as _;
+        use landchat_core::TrustStore as _;
         self.trust.verify(peer);
-        self.set_status(nbeep_core::tf(
-            nbeep_core::Msg::StfVerified,
+        self.set_status(landchat_core::tf(
+            landchat_core::Msg::StfVerified,
             &[&self.peer_title(peer)],
         ));
         let mut rinv = Invalidations::default();
@@ -15806,10 +15806,10 @@ impl App {
     /// `Pinned`로 강등(write-through 영속)하고 목록 배지를 즉시 갱신한다. verify와
     /// 대칭(승격의 역).
     fn unverify_peer(&mut self, peer: PeerId) {
-        use nbeep_core::TrustStore as _;
+        use landchat_core::TrustStore as _;
         self.trust.unverify(peer);
-        self.set_status(nbeep_core::tf(
-            nbeep_core::Msg::StfUnverified,
+        self.set_status(landchat_core::tf(
+            landchat_core::Msg::StfUnverified,
             &[&self.peer_title(peer)],
         ));
         let mut rinv = Invalidations::default();
@@ -15821,7 +15821,7 @@ impl App {
     /// 새로 뜬다(되돌릴 수 있으니 안전한 기본). 열린 대화 세션은 건드리지 않는다
     /// (지금 대화 중인 사람을 목록에서 지워도 그 창은 그대로 — 다음 부팅에 안 뜬다).
     fn forget_peer(&mut self, peer: PeerId) {
-        use nbeep_core::TrustStore as _;
+        use landchat_core::TrustStore as _;
         let title = self.peer_title(peer);
         self.trust.forget(peer); // 핀·이름 이력·즐겨찾기 삭제(write-through)
                                  // 프로필 캐시 파일(부팅 복원의 근거) — 지워야 다음 부팅에 안 되살아난다.
@@ -15835,7 +15835,7 @@ impl App {
         self.unread.remove(&peer);
         self.last_read.remove(&peer);
         self.table.forget(peer); // 발견 테이블에서도 즉시(다시 비컨하면 새로 뜬다)
-        self.set_status(nbeep_core::tf(nbeep_core::Msg::StfPeerRemoved, &[&title]));
+        self.set_status(landchat_core::tf(landchat_core::Msg::StfPeerRemoved, &[&title]));
         self.refresh_and_redraw();
     }
 
@@ -15863,7 +15863,7 @@ impl App {
     /// 상태바는 한 줄뿐이라 여러 줄 안내(`/help`)를 담지 못한다.
     fn push_chat_notice(&mut self, peer: Option<PeerId>, text: &str) {
         let (at_ms, wall) = now_stamp();
-        let safe = nbeep_core::sanitize_message(text);
+        let safe = landchat_core::sanitize_message(text);
         let mut inv = Invalidations::default();
         match peer {
             Some(p) => {
@@ -15890,7 +15890,7 @@ impl App {
         let _ = peer;
         self.single_open = None;
         self.single_open_group = None;
-        self.set_status(nbeep_core::t(nbeep_core::Msg::StChatClosed));
+        self.set_status(landchat_core::t(landchat_core::Msg::StChatClosed));
         self.refresh_and_redraw();
     }
 
@@ -15902,7 +15902,7 @@ impl App {
         //   낡은 캐시도 이 경로로 회복된다.
         if let Some(conv) = self.conversations.get(&peer) {
             let _ = conv.out_tx.send(SessionCmd::Control(vec![
-                nbeep_core::ProfileMsg::Request.encode()
+                landchat_core::ProfileMsg::Request.encode()
             ]));
         } else if self.live {
             // 세션 없음(점이 녹색 아님 · 08-14 사용자 요청) — **조용한 연결**을 시도
@@ -15912,8 +15912,8 @@ impl App {
             // `refresh_peer_info_card`로 열린 카드를 채운다. 실패는 기존 연결 실패
             // 경로 그대로(상태바) — 카드는 캐시로 남는다.
             self.start_connect(peer, true);
-            self.set_status(nbeep_core::tf(
-                nbeep_core::Msg::StfConnectingProfile,
+            self.set_status(landchat_core::tf(
+                landchat_core::Msg::StfConnectingProfile,
                 &[&self.peer_title(peer)],
             ));
         }
@@ -15930,7 +15930,7 @@ impl App {
                 e.role = Role::PeerInfo(peer);
                 focus_win(&e.window);
             }
-            self.peer_info_view = Some(nbeep_ui::PeerInfoWidget::new(info));
+            self.peer_info_view = Some(landchat_ui::PeerInfoWidget::new(info));
             self.layout_window(wid);
             self.request_redraw(wid);
             return;
@@ -15939,7 +15939,7 @@ impl App {
             .win_attrs()
             .with_title(format!(
                 "{APP_TITLE} — {}",
-                nbeep_core::t(nbeep_core::Msg::WinPeerProfile)
+                landchat_core::t(landchat_core::Msg::WinPeerProfile)
             ))
             // 높이 500(M3-6 — 안전 번호 2줄+버튼이 380에선 지문·안내와 겹쳤다 · 실기).
             .with_inner_size(winit::dpi::LogicalSize::new(360.0, 500.0))
@@ -15963,7 +15963,7 @@ impl App {
                 blinks: true,
             },
         );
-        self.peer_info_view = Some(nbeep_ui::PeerInfoWidget::new(info));
+        self.peer_info_view = Some(landchat_ui::PeerInfoWidget::new(info));
         self.layout_window(id);
         self.request_redraw(id);
     }
@@ -16026,7 +16026,7 @@ impl App {
                 self.proxy.clone(),
                 DecodeTarget::FullImage(qpath),
                 move || {
-                    crate::imgdec::thumb_raw_from_beepq(std::path::Path::new(&qp), 1024, &secret)
+                    crate::imgdec::thumb_raw_from_landchatq(std::path::Path::new(&qp), 1024, &secret)
                 },
             );
         }
@@ -16034,7 +16034,7 @@ impl App {
             let wid = *wid;
             if let Some(e) = self.windows.get_mut(&wid) {
                 e.window
-                    .set_title(&nbeep_core::tf(nbeep_core::Msg::WinPreview, &[&title]));
+                    .set_title(&landchat_core::tf(landchat_core::Msg::WinPreview, &[&title]));
                 focus_win(&e.window);
             }
             self.request_redraw(wid);
@@ -16042,7 +16042,7 @@ impl App {
         }
         let attrs = self
             .win_attrs()
-            .with_title(nbeep_core::tf(nbeep_core::Msg::WinPreview, &[&title]))
+            .with_title(landchat_core::tf(landchat_core::Msg::WinPreview, &[&title]))
             .with_inner_size(winit::dpi::LogicalSize::new(640.0, 560.0))
             .with_window_icon(self.icon.clone());
         // 커서 자리 + **연 창 소유**(08-18 — 격리함에서 열면 격리함 소유:
@@ -16091,7 +16091,7 @@ impl App {
             .win_attrs()
             .with_title(format!(
                 "{APP_TITLE} — {}",
-                nbeep_core::t(nbeep_core::Msg::WinConnectAddr)
+                landchat_core::t(landchat_core::Msg::WinConnectAddr)
             ))
             .with_inner_size(winit::dpi::LogicalSize::new(420.0, 150.0)) // 높이는 힌트 wrap 실측으로 재조정(10-09)
             .with_resizable(false)
@@ -16118,10 +16118,10 @@ impl App {
         // 포트 생략 시 붙일 기본 = 설정 수신 포트(ⓐ — 조직이 같은 값을 쓰면 IP만으로 붙는다).
         // 내 포트가 0(임의)이면 걸 때의 기본으로 못 쓴다 — 표준 기본 포트로 폴백.
         let dial_default = match session_port_from(&self.settings) {
-            0 => nbeep_ui::addr_prompt::DEFAULT_PORT,
+            0 => landchat_ui::addr_prompt::DEFAULT_PORT,
             p => p,
         };
-        self.addr_view = Some(nbeep_ui::AddrPromptWidget::new(dial_default));
+        self.addr_view = Some(landchat_ui::AddrPromptWidget::new(dial_default));
         self.layout_window(id);
         self.request_redraw(id);
     }
@@ -16141,10 +16141,10 @@ impl App {
 
     /// 설정 변경 즉시 적용(DR-24 — 저장 버튼 없음).
     /// 설정 값에서 영역별 글꼴 설정을 만든다(크기 키 s/m/l/xl → px).
-    fn fonts_from_settings(settings: &SettingsState) -> nbeep_ui::FontPrefs {
+    fn fonts_from_settings(settings: &SettingsState) -> landchat_ui::FontPrefs {
         // 글꼴명(font.{region}.family)은 SettingsState에 저장되지만, 실제 패밀리 로드는
         // 시스템 폰트 열거(M3-3 확장) 후 연결한다 — 지금은 크기만 렌더에 반영.
-        let slot = |region: &str, base: f32| -> nbeep_ui::SlotFont {
+        let slot = |region: &str, base: f32| -> landchat_ui::SlotFont {
             let _ = base; // 절대화(08-18 2차) — 슬롯 상대 기준 폐지(전 슬롯 Normal 16)
             let raw = settings.get(&format!("font.{region}.size"));
             // 숫자 = **절대 논리 px**. 구 코드(s/m/l/xl)는 부팅 이관이 바꾸지만
@@ -16159,13 +16159,13 @@ impl App {
                     _ => 16.0, // "m"·미설정 = Normal
                 }
             };
-            nbeep_ui::SlotFont {
+            landchat_ui::SlotFont {
                 size,
                 bold: false,
                 italic: false,
             }
         };
-        nbeep_ui::FontPrefs {
+        landchat_ui::FontPrefs {
             base: slot("base", 16.0),
             peerlist: slot("peerlist", 16.0),
             message: slot("message", 18.0),
@@ -16180,11 +16180,11 @@ impl App {
     #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
     #[allow(clippy::cast_sign_loss)]
     fn my_avatar_rgba(&self, side: u32) -> Vec<u8> {
-        use nbeep_core::avatar::{parse_border, AvatarChoice};
+        use landchat_core::avatar::{parse_border, AvatarChoice};
         let n = side as usize;
         let mut out = vec![0u8; n * n * 4];
         let seed = self.identity.peer_id().as_bytes().to_vec();
-        let base = nbeep_ui::avatar::avatar_color(&seed).0;
+        let base = landchat_ui::avatar::avatar_color(&seed).0;
         let (cr, cg, cb) = (
             ((base >> 16) & 0xFF) as u8,
             ((base >> 8) & 0xFF) as u8,
@@ -16297,8 +16297,8 @@ impl App {
 
     /// 트레이 표시 내용(M3-2a) — 아이콘 32px 아바타 · 툴팁/헤더 = 표시 이름 ·
     /// 라벨 = i18n(언어 전환 시 refresh_tray로 재주입).
-    fn tray_content(&self) -> nbeep_plat::tray::TrayContent {
-        use nbeep_core::{t, Msg};
+    fn tray_content(&self) -> landchat_plat::tray::TrayContent {
+        use landchat_core::{t, Msg};
         let name = effective_display_name(&self.settings, &self.identity.peer_id())
             .as_str()
             .to_string();
@@ -16333,13 +16333,13 @@ impl App {
         let direct = self.direct_session_count();
         if badges.lan {
             tooltip.push_str(" · ");
-            tooltip.push_str(&nbeep_core::tf(Msg::TrayLan, &[&direct.to_string()]));
+            tooltip.push_str(&landchat_core::tf(Msg::TrayLan, &[&direct.to_string()]));
         }
         if badges.xfer {
             tooltip.push_str(" · ");
             tooltip.push_str(t(Msg::TrayXfer));
         }
-        nbeep_plat::tray::TrayContent {
+        landchat_plat::tray::TrayContent {
             rgba,
             side: 32,
             tooltip,
@@ -16394,7 +16394,7 @@ impl App {
     /// 프리뷰와 동일(사진 > 내장 > 이니셜/빈 원) + 보더 링(소형 2px).
     /// 내장 아바타(12간지) — **지연 디코드 캐시**(MEM-1 ③ · 11-06): 처음 쓰는 키만 RLE를 펼쳐 보관(160px RGBA
     /// 100KiB/장). 종전엔 부팅 때 12장 전부 = 유휴 1.2MB(09-07 실측) — 보통 내 것 1장 + 상대 몇 장만 쓰인다.
-    fn builtin_avatar(&self, key: &str) -> Option<Rc<nbeep_ui::IconImage>> {
+    fn builtin_avatar(&self, key: &str) -> Option<Rc<landchat_ui::IconImage>> {
         if let Some(img) = self.builtin_avatars.borrow().get(key) {
             return Some(Rc::clone(img));
         }
@@ -16402,8 +16402,8 @@ impl App {
             let mut parts = rest.splitn(3, ':');
             let style = parts
                 .next()
-                .and_then(nbeep_ui::avatar::BoringStyle::from_str)
-                .unwrap_or(nbeep_ui::avatar::BoringStyle::Beam);
+                .and_then(landchat_ui::avatar::BoringStyle::from_str)
+                .unwrap_or(landchat_ui::avatar::BoringStyle::Beam);
             let pal: usize = parts.next().and_then(|p| p.parse().ok()).unwrap_or(0);
             let seed = parts.next().unwrap_or("");
             let effective_seed = if seed.is_empty() {
@@ -16411,25 +16411,25 @@ impl App {
             } else {
                 seed.to_string()
             };
-            Rc::new(nbeep_ui::IconImage::from_rgba(
+            Rc::new(landchat_ui::IconImage::from_rgba(
                 128,
                 128,
-                nbeep_ui::avatar::boring_avatar_rgba(style, &effective_seed, pal, 128),
+                landchat_ui::avatar::boring_avatar_rgba(style, &effective_seed, pal, 128),
             ))
         } else if key == "beam" {
-            Rc::new(nbeep_ui::IconImage::from_rgba(
+            Rc::new(landchat_ui::IconImage::from_rgba(
                 128,
                 128,
-                nbeep_ui::avatar::boring_beam_rgba(&self.identity.peer_id().short(), 128),
+                landchat_ui::avatar::boring_beam_rgba(&self.identity.peer_id().short(), 128),
             ))
         } else if let Some(seed) = key.strip_prefix("beam:") {
-            Rc::new(nbeep_ui::IconImage::from_rgba(
+            Rc::new(landchat_ui::IconImage::from_rgba(
                 128,
                 128,
-                nbeep_ui::avatar::boring_beam_rgba(seed, 128),
+                landchat_ui::avatar::boring_beam_rgba(seed, 128),
             ))
         } else {
-            Rc::new(nbeep_ui::avatar_assets::builtin(key)?)
+            Rc::new(landchat_ui::avatar_assets::builtin(key)?)
         };
         self.builtin_avatars
             .borrow_mut()
@@ -16438,7 +16438,7 @@ impl App {
     }
 
     fn refresh_toolbar_avatar(&mut self) {
-        use nbeep_core::avatar::{parse_border, AvatarChoice};
+        use landchat_core::avatar::{parse_border, AvatarChoice};
         let choice = AvatarChoice::parse(self.settings.get("profile.avatar"));
         let img = self.my_avatar.clone().or_else(|| {
             choice
@@ -16448,12 +16448,12 @@ impl App {
         let initials = if matches!(choice, AvatarChoice::None) && img.is_none() {
             String::new() // 없음 = 빈 원
         } else {
-            nbeep_ui::avatar::initials(
+            landchat_ui::avatar::initials(
                 effective_display_name(&self.settings, &self.identity.peer_id()).as_str(),
             )
         };
         let border = parse_border(self.settings.get("profile.avatar_border")).map(|(r, g, b)| {
-            nbeep_ui::Color((u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b))
+            landchat_ui::Color((u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b))
         });
         let (ring, tip) = self.user_glance_ring_and_tip(); // 신원 링·툴팁(09-07)
         let mut inv = Invalidations::default();
@@ -16500,7 +16500,7 @@ impl App {
     /// 08-09 · TODO M3-15) — 런타임 전용 상태라 저장 시점에 **복귀 대상**(직전 기본
     /// 방식)으로 치환해 기록한다. 재시작하면 기간이 아닌 직전 설정으로 뜬다.
     fn conf_save(&mut self, exiting: bool) {
-        use nbeep_core::{ApprovalPolicy, BasicApproval};
+        use landchat_core::{ApprovalPolicy, BasicApproval};
         let timed_subst =
             (self.settings.get("xfer.approval") == "timed").then_some(match &self.approval {
                 ApprovalPolicy::TimedAuto { revert_to, .. } => match revert_to {
@@ -16527,7 +16527,7 @@ impl App {
                 eprintln!("설정 저장 실패(종료 경로) — {path}: {e}");
             } else {
                 self.status =
-                    nbeep_core::tf(nbeep_core::Msg::StfSettingsSaveFail, &[&e.to_string()]);
+                    landchat_core::tf(landchat_core::Msg::StfSettingsSaveFail, &[&e.to_string()]);
             }
         }
         // 사이드카는 pairs(설정 빌림) 소비 후 — cfg와 같은 저장 사이클에 봉인 기록.
@@ -16556,22 +16556,22 @@ impl App {
             self.pii_last = Some(body);
             return;
         }
-        match nbeep_store::sealed::seal(
+        match landchat_store::sealed::seal(
             crate::gate::SEAL_PII,
             &self.identity.wrap_secret(),
             body.as_bytes(),
         ) {
             Ok(env) => {
                 // 소유자 전용(0600)·원자적(09-05 — 종전 `fs::write` 직접 = 664 + 비원자).
-                if nbeep_store::privfile::write_atomic(&path, &env).is_err() {
-                    self.set_status(nbeep_core::t(nbeep_core::Msg::StContactSaveFail));
+                if landchat_store::privfile::write_atomic(&path, &env).is_err() {
+                    self.set_status(landchat_core::t(landchat_core::Msg::StContactSaveFail));
                 } else {
                     self.pii_last = Some(body);
                 }
             }
             Err(_) => {
                 // 봉인 실패 = 평문 폴백 없음(원칙) — 소리 내어 알린다.
-                self.set_status(nbeep_core::t(nbeep_core::Msg::StContactSealFail));
+                self.set_status(landchat_core::t(landchat_core::Msg::StContactSealFail));
             }
         }
     }
@@ -16585,10 +16585,10 @@ impl App {
             return;
         };
         let Some(body) =
-            nbeep_store::sealed::open(crate::gate::SEAL_PII, &self.identity.wrap_secret(), &raw)
+            landchat_store::sealed::open(crate::gate::SEAL_PII, &self.identity.wrap_secret(), &raw)
         else {
             // 다른 신원·손상 — fail-closed(평문인 척 읽지 않는다). 값은 비워 둔다.
-            self.set_status(nbeep_core::t(nbeep_core::Msg::StContactOpenFail));
+            self.set_status(landchat_core::t(landchat_core::Msg::StContactOpenFail));
             return;
         };
         if let Ok(text) = String::from_utf8(body) {
@@ -16656,7 +16656,7 @@ impl App {
     /// [`AppEvent::WireAvatar`]로 돌아와 Full push(실사진 전파)로 이어진다.
     /// 상한 이내 원본·이미 준비된 축소본은 아무것도 하지 않는다.
     fn ensure_wire_avatar(&mut self) {
-        use nbeep_core::PROFILE_IMAGE_MAX;
+        use landchat_core::PROFILE_IMAGE_MAX;
         let path = self.settings.get("profile.image_path").to_string();
         if path.is_empty() {
             return;
@@ -16691,11 +16691,11 @@ impl App {
     /// 한다(record가 항상 데이터 키로 재봉인 — 메시지 하나만 오가면 승격).
     fn history_open_bytes(&self, stem: &str, raw: &[u8]) -> Option<Vec<u8>> {
         if let Some(k) = self.datakeys.get(stem) {
-            if let Some(p) = nbeep_store::sealed::open(crate::gate::SEAL_HISTORY, &k, raw) {
+            if let Some(p) = landchat_store::sealed::open(crate::gate::SEAL_HISTORY, &k, raw) {
                 return Some(p);
             }
         }
-        nbeep_store::sealed::open(crate::gate::SEAL_HISTORY, &self.identity.wrap_secret(), raw)
+        landchat_store::sealed::open(crate::gate::SEAL_HISTORY, &self.identity.wrap_secret(), raw)
     }
 
     /// 대화 기록 저장 요청(M2-5b) — ★ RL-7(11-04): 즉시 쓰지 않고 **더티 표시**만. 실제 봉인·쓰기는
@@ -16709,7 +16709,7 @@ impl App {
     }
 
     /// 그룹 기록 저장 요청 — 1:1과 같은 디바운스(RL-7).
-    fn record_group_history(&mut self, gid: nbeep_core::group::GroupId) {
+    fn record_group_history(&mut self, gid: landchat_core::group::GroupId) {
         let now = unix_now_ms();
         self.group_history_dirty.entry(gid).or_insert(now);
         self.history_mark_at = now;
@@ -16744,7 +16744,7 @@ impl App {
     /// 더티 기록 전부 즉시 쓰기(틱 발화 · 종료 S-1 — 디바운스가 마지막 변경을 삼키면 안 된다).
     fn flush_history_all(&mut self, why: &'static str) {
         let peers: Vec<PeerId> = self.history_dirty.drain().map(|(p, _)| p).collect();
-        let gids: Vec<nbeep_core::group::GroupId> =
+        let gids: Vec<landchat_core::group::GroupId> =
             self.group_history_dirty.drain().map(|(g, _)| g).collect();
         let files = peers.len() + gids.len();
         let marks = std::mem::take(&mut self.history_marks);
@@ -16802,7 +16802,7 @@ impl App {
         // ★ 매핑 표(S4 · 10-10 — S3가 미룬 "핀 없는 상대의 기록은 재시작 때 매핑 안 됨"): 파일 이름은
         //   지문 앞자리뿐이라 전체 PeerId를 곁에 둔다(공개 식별자 · 봉인 불필요 · 1회 쓰기).
         if !id_path.exists() {
-            let _ = nbeep_store::privfile::write_atomic(&id_path, peer.as_bytes());
+            let _ = landchat_store::privfile::write_atomic(&id_path, peer.as_bytes());
         }
     }
 
@@ -16820,7 +16820,7 @@ impl App {
             let _ = std::fs::remove_file(&path);
             return;
         }
-        let Ok(env) = nbeep_store::sealed::seal(
+        let Ok(env) = landchat_store::sealed::seal(
             crate::gate::SEAL_PENDING,
             &self.identity.wrap_secret(),
             &plain,
@@ -16828,7 +16828,7 @@ impl App {
             return; // 봉인 실패 — 평문 저장은 하지 않는다(다음 변경에서 재시도)
         };
         // 소유자 전용(0600) 원자적 쓰기 — 한 벌(09-05 · clip A-1 계열 · 실측 664).
-        let _ = nbeep_store::privfile::write_atomic(&path, &env);
+        let _ = landchat_store::privfile::write_atomic(&path, &env);
     }
 
     /// 부팅 시 대기 큐 복원(M4-6) — restore_history와 같은 지문 매핑(핀 상대만).
@@ -16856,12 +16856,12 @@ impl App {
                 continue; // 핀 없는/차단된 상대 — 매핑 불가(파일은 남긴다 · fail-soft)
             };
             let Some(plain) = std::fs::read(&path).ok().and_then(|raw| {
-                nbeep_store::sealed::open(crate::gate::SEAL_PENDING, &secret, &raw)
+                landchat_store::sealed::open(crate::gate::SEAL_PENDING, &secret, &raw)
             }) else {
                 continue; // 다른 신원의 봉투 — 열 수 없다(fail-closed)
             };
             let q = decode_pending(&plain);
-            nbeep_store::sealed::wipe_owned(plain); // 복호 평문 즉시 지움(FR-S-22)
+            landchat_store::sealed::wipe_owned(plain); // 복호 평문 즉시 지움(FR-S-22)
             if q.is_empty() {
                 continue;
             }
@@ -16873,7 +16873,7 @@ impl App {
                     let reply_from = m.reply.as_ref().map(|r| self.reply_from_name(r.origin));
                     ChatLine::text(
                         true,
-                        nbeep_core::sanitize_message(&m.text),
+                        landchat_core::sanitize_message(&m.text),
                         m.at_ms,
                         wall_from_ms(m.at_ms),
                     )
@@ -16934,22 +16934,22 @@ impl App {
             let body = match (&m.reply, knows_reply) {
                 (Some(r), false) => {
                     let label = if r.origin == me_id || siblings.contains(&r.origin) {
-                        nbeep_core::t(nbeep_core::Msg::ReplyYou).to_string()
+                        landchat_core::t(landchat_core::Msg::ReplyYou).to_string()
                     } else {
                         titles.get(&r.origin).cloned().unwrap_or_default()
                     };
-                    nbeep_core::MessageBody::Text(reply_fallback_text(Some(&label), r, &m.text))
+                    landchat_core::MessageBody::Text(reply_fallback_text(Some(&label), r, &m.text))
                 }
-                _ => nbeep_core::MessageBody::with_reply(m.text.clone(), m.reply.clone()),
+                _ => landchat_core::MessageBody::with_reply(m.text.clone(), m.reply.clone()),
             };
-            let msg = nbeep_core::ChatMessage {
+            let msg = landchat_core::ChatMessage {
                 sender_device: self.identity.peer_id(),
                 seq,
                 body,
                 importance: match m.importance & 0x3 {
-                    2 => nbeep_core::Importance::Urgent,
-                    1 => nbeep_core::Importance::Notice,
-                    _ => nbeep_core::Importance::Normal,
+                    2 => landchat_core::Importance::Urgent,
+                    1 => landchat_core::Importance::Notice,
+                    _ => landchat_core::Importance::Normal,
                 },
                 broadcast: m.importance & 0x4 != 0, // 대기 편입 공지 표식(08-21)
             };
@@ -16972,7 +16972,7 @@ impl App {
             } else {
                 let reply_from = m.reply.as_ref().map(|r| {
                     if r.origin == me_id || siblings.contains(&r.origin) {
-                        nbeep_core::t(nbeep_core::Msg::ReplyYou).to_string()
+                        landchat_core::t(landchat_core::Msg::ReplyYou).to_string()
                     } else {
                         titles.get(&r.origin).cloned().unwrap_or_default()
                     }
@@ -16980,7 +16980,7 @@ impl App {
                 conv.lines.push(
                     ChatLine::text(
                         true,
-                        nbeep_core::sanitize_message(&m.text),
+                        landchat_core::sanitize_message(&m.text),
                         m.at_ms,
                         wall_from_ms(m.at_ms),
                     )
@@ -17004,8 +17004,8 @@ impl App {
         self.save_pending(peer);
         if sent > 0 {
             self.record_history(peer);
-            self.set_status(nbeep_core::tf(
-                nbeep_core::Msg::StfQueuedFlushed,
+            self.set_status(landchat_core::tf(
+                landchat_core::Msg::StfQueuedFlushed,
                 &[&sent.to_string()],
             ));
             self.redraw_conversation(peer);
@@ -17016,7 +17016,7 @@ impl App {
     /// 기록이 사라진다"). 1:1 [`Self::write_history_now`]와 같은 문법: 같은 봉인 도메인
     /// (`SEAL_HISTORY`) · 원자적 쓰기 · 파일명 = `g-{uid.short()}.seg`(uid = 전역
     /// 진실 — 로컬 gid는 표시용 키라 파일명에 쓰지 않는다). 호출은 디바운스 flush만(RL-7).
-    fn write_group_history_now(&mut self, gid: nbeep_core::group::GroupId) {
+    fn write_group_history_now(&mut self, gid: landchat_core::group::GroupId) {
         let Some(uid) = self.groups.shared_by_id(gid).map(|s| s.roster.uid) else {
             return; // 로컬(동보) 그룹 — 공유 방만 영속(스레드도 공유 방에만 있다)
         };
@@ -17037,11 +17037,11 @@ impl App {
         let _ = self.write_segment(&stem, &path, &plain);
     }
 
-    /// ★ 기록 세그먼트 쓰기(RL-7 2단 · 1:1·그룹 공용 · [`nbeep_store::histfile`]): 마지막으로 쓴 평문(`history_seg`)이 지금 평문의
+    /// ★ 기록 세그먼트 쓰기(RL-7 2단 · 1:1·그룹 공용 · [`landchat_store::histfile`]): 마지막으로 쓴 평문(`history_seg`)이 지금 평문의
     /// **접두**로 그대로면(길이 + digest) 새 꼬리만 봉인해 append(O(new)) · 아니면(ack·수신확인·상한 밀림 · 첫 쓰기 · v1 파일 ·
     /// 프레임 ≥ 상한) 전량 재작성. 봉인·쓰기 실패 = 상태바 고지 + 상태 유지(다음 flush 재시도). 반환 = 썼는가.
     fn write_segment(&mut self, stem: &str, path: &std::path::Path, plain: &[u8]) -> bool {
-        use nbeep_store::histfile as hf;
+        use landchat_store::histfile as hf;
         let key = self.datakeys.get_or_create(stem);
         let prev = self.history_seg.get(stem).cloned();
         let appendable = prev.as_ref().is_some_and(|s| {
@@ -17078,7 +17078,7 @@ impl App {
                 "write failed"
             }));
         if res.is_err() {
-            self.set_status(nbeep_core::t(nbeep_core::Msg::StHistorySealFail));
+            self.set_status(landchat_core::t(landchat_core::Msg::StHistorySealFail));
             return false;
         }
         if mode != "noop" {
@@ -17096,7 +17096,7 @@ impl App {
 
     /// 읽기 전용 개봉(대화함 행 조립 등 `&self` 경로) — v2 프레임이면 데이터 키로, v1이면 종전 경로. 상태·파일은 건드리지 않는다.
     fn history_open_ro(&self, stem: &str, raw: &[u8]) -> Option<Vec<u8>> {
-        use nbeep_store::histfile as hf;
+        use landchat_store::histfile as hf;
         if !hf::is_v2(raw) {
             return self.history_open_bytes(stem, raw);
         }
@@ -17113,7 +17113,7 @@ impl App {
         path: Option<&std::path::Path>,
         raw: &[u8],
     ) -> Option<Vec<u8>> {
-        use nbeep_store::histfile as hf;
+        use landchat_store::histfile as hf;
         if !hf::is_v2(raw) {
             return self.history_open_bytes(stem, raw);
         }
@@ -17143,7 +17143,7 @@ impl App {
         let dir = self.data_dir.join("history");
         // uid.short() → local_id 매핑(공유 그룹 전수 — Invited도 복원해 두면 수락
         // 직후 바로 보인다).
-        let by_short: HashMap<String, nbeep_core::group::GroupId> = self
+        let by_short: HashMap<String, landchat_core::group::GroupId> = self
             .groups
             .shared_list()
             .iter()
@@ -17174,7 +17174,7 @@ impl App {
                 continue; // 개봉 실패(다른 신원 봉인) — fail-closed(보존·미표시)
             };
             let mut lines = decode_history(&bytes);
-            nbeep_store::sealed::wipe_owned(bytes); // 복호 평문은 쓰고 바로 지운다(FR-S-22 · docs/17 §6-5)
+            landchat_store::sealed::wipe_owned(bytes); // 복호 평문은 쓰고 바로 지운다(FR-S-22 · docs/17 §6-5)
             key_restored_lines(&mut lines, self.identity.peer_id(), None); // 내 줄만(그룹 상대 기기는 모른다)
             if !lines.is_empty() {
                 self.group_threads.insert(gid, lines);
@@ -17207,7 +17207,7 @@ impl App {
                 Some((p, false)) => p,
                 // 핀 없는 기록(sender copy·따라잡기로 생긴 상대) — 매핑 표 `{short}.id`(S4).
                 None => match history_sidecar_peer(&dir, short) {
-                    Some(p) if !nbeep_core::TrustStore::is_blocked(&self.trust, p) => p,
+                    Some(p) if !landchat_core::TrustStore::is_blocked(&self.trust, p) => p,
                     _ => continue,
                 },
             };
@@ -17218,7 +17218,7 @@ impl App {
                 continue;
             };
             let mut lines = decode_history(&bytes);
-            nbeep_store::sealed::wipe_owned(bytes); // 복호 평문은 쓰고 바로 지운다(FR-S-22 · docs/17 §6-5)
+            landchat_store::sealed::wipe_owned(bytes); // 복호 평문은 쓰고 바로 지운다(FR-S-22 · docs/17 §6-5)
             if lines.is_empty() {
                 continue;
             }
@@ -17229,7 +17229,7 @@ impl App {
                 .find(|l| !l.mine)
                 .and_then(|l| l.from.as_deref())
                 .filter(|s| !is_debug_peer_label(s))
-                .and_then(|s| nbeep_core::DisplayName::parse(s).ok());
+                .and_then(|s| landchat_core::DisplayName::parse(s).ok());
             // ★ 발신자 라벨(10-10 S3 실기 정정): 08-19 이후 수신 줄은 **저장 때 라벨을 싣는다**
             //   (tag 3). 라벨 없는 상대 줄 = 로컬 안내(원격 경로·첫 왕래·지문 권유·명령 결과)
             //   이거나 08-19 이전 수신 — 종전 소급 라벨은 안내 줄에까지 붙었고, 부팅 초기 이름을
@@ -17241,7 +17241,7 @@ impl App {
                     continue;
                 }
                 let notice =
-                    matches!(&l.body, nbeep_ui::ChatBody::Text(t) if is_local_notice(t.as_str()));
+                    matches!(&l.body, landchat_ui::ChatBody::Text(t) if is_local_notice(t.as_str()));
                 l.from = if notice { None } else { Some(title.clone()) };
             }
             key_restored_lines(&mut lines, self.identity.peer_id(), Some(peer)); // 옛 줄도 답장 대상(11-02)
@@ -17249,7 +17249,7 @@ impl App {
             if self.live {
                 // 힌트는 **자리표시 이름(지문 라벨)만** 덮는다 — 프로필 캐시가 먼저 넣은 실제 이름은
                 // 그대로(S4 실기 10-10: 핀 상대라도 캐시에 이름이 없으면 `landchat-지문`으로 남았다).
-                let placeholder = nbeep_core::default_display_name(None, &peer);
+                let placeholder = landchat_core::default_display_name(None, &peer);
                 let row = self
                     .extra_peers
                     .entry(peer)
@@ -17292,7 +17292,7 @@ impl App {
                 // 데모(에코 봇) 모드는 시드하지 않는다 — 실기 핀이 봇 목록에 섞인다.
                 self.extra_peers
                     .entry(peer)
-                    .or_insert_with(|| nbeep_core::default_display_name(None, &peer));
+                    .or_insert_with(|| landchat_core::default_display_name(None, &peer));
             }
             let name = rec.names.last().cloned();
             if name.is_some() || avatar.is_some() || border.is_some() || image_file.is_some() {
@@ -17348,29 +17348,29 @@ impl App {
     }
 
     /// 정렬 드롭다운 항목(08-15 — 아이콘·라벨은 언어에 따라 재구성).
-    fn sort_drop_items() -> Vec<nbeep_ui::IconDropItem> {
-        use nbeep_core::{t, Msg};
-        use nbeep_ui::icons::sort;
+    fn sort_drop_items() -> Vec<landchat_ui::IconDropItem> {
+        use landchat_core::{t, Msg};
+        use landchat_ui::icons::sort;
         vec![
-            nbeep_ui::IconDropItem {
+            landchat_ui::IconDropItem {
                 value: "chat",
                 label: t(Msg::SortChat).to_string(),
                 alpha: sort::RECENT_ALPHA,
                 size: sort::SIZE,
             },
-            nbeep_ui::IconDropItem {
+            landchat_ui::IconDropItem {
                 value: "name",
                 label: t(Msg::SortName).to_string(),
                 alpha: sort::NAME_ALPHA,
                 size: sort::SIZE,
             },
-            nbeep_ui::IconDropItem {
+            landchat_ui::IconDropItem {
                 value: "seen",
                 label: t(Msg::SortSeen).to_string(),
                 alpha: sort::SEEN_ALPHA,
                 size: sort::SIZE,
             },
-            nbeep_ui::IconDropItem {
+            landchat_ui::IconDropItem {
                 value: "online",
                 label: t(Msg::SortOnline).to_string(),
                 alpha: sort::ONLINE_ALPHA,
@@ -17380,7 +17380,7 @@ impl App {
     }
 
     fn apply_boot_settings(&mut self) {
-        use nbeep_core::{ApprovalPolicy, BasicApproval};
+        use landchat_core::{ApprovalPolicy, BasicApproval};
         // 기본 아바타 — 미설정이면 **12간지 중 무작위 배정 후 저장**(사용자 확정
         // 08-21 — 종전 키 지문 안정 배정에서 변경). 첫 부팅 1회 CSPRNG로 뽑아
         // **저장하므로 이후 실행에서 요동치지 않는다**(상대 화면 얼굴 안정 —
@@ -17388,14 +17388,14 @@ impl App {
         // 같은 무작위 시드에서 유도(아바타와 한 몸의 첫인상).
         if self.settings.get("profile.avatar").is_empty() {
             // CSPRNG 32B — 그룹 uid·데이터 키와 같은 관례(Identity = getrandom 유래).
-            let rnd = *nbeep_crypto::Identity::generate().peer_id().as_bytes();
-            let v = nbeep_core::avatar::default_for_seed(&rnd).to_setting();
+            let rnd = *landchat_crypto::Identity::generate().peer_id().as_bytes();
+            let v = landchat_core::avatar::default_for_seed(&rnd).to_setting();
             self.settings.set("profile.avatar", v);
             if self.settings.get("profile.avatar_border").is_empty() {
-                let rgb = nbeep_core::avatar::default_border_for_seed(&rnd);
+                let rgb = landchat_core::avatar::default_border_for_seed(&rnd);
                 self.settings.set(
                     "profile.avatar_border",
-                    nbeep_core::avatar::border_to_setting(rgb),
+                    landchat_core::avatar::border_to_setting(rgb),
                 );
             }
             self.conf_mark();
@@ -17403,10 +17403,10 @@ impl App {
         // 보더만 비어 있는 구설정(아바타는 있음) — 종전대로 지문 유도 유지.
         if self.settings.get("profile.avatar_border").is_empty() {
             let rgb =
-                nbeep_core::avatar::default_border_for_seed(self.identity.peer_id().as_bytes());
+                landchat_core::avatar::default_border_for_seed(self.identity.peer_id().as_bytes());
             self.settings.set(
                 "profile.avatar_border",
-                nbeep_core::avatar::border_to_setting(rgb),
+                landchat_core::avatar::border_to_setting(rgb),
             );
             self.conf_mark();
         }
@@ -17414,7 +17414,7 @@ impl App {
         {
             // 시스템 테마 변경 감시(Linux 포털 신호 · 다른 OS = no-op → ThemeChanged).
             let proxy = self.proxy.clone();
-            nbeep_plat::theme::watch(move |dark| {
+            landchat_plat::theme::watch(move |dark| {
                 let _ = proxy.send_event(AppEvent::SystemTheme(dark));
             });
         }
@@ -17429,13 +17429,13 @@ impl App {
             .parse()
             .unwrap_or(1500);
         self.list
-            .set_refresh_scroll(nbeep_ui::RefreshScroll::from_code(
+            .set_refresh_scroll(landchat_ui::RefreshScroll::from_code(
                 self.settings.get("ui.list_refresh_scroll"),
             ));
         let mut inv = Invalidations::default();
         let badge_shape = self.settings.get("ui.link_badge_shape") == "on";
         self.list.set_badge_shape(badge_shape, &mut inv);
-        let pos = nbeep_ui::HudPos::from_code(self.settings.get("ui.typeahead_pos"));
+        let pos = landchat_ui::HudPos::from_code(self.settings.get("ui.typeahead_pos"));
         self.list.set_hud_pos(pos, &mut inv);
         self.list
             .set_typeahead_enabled(self.settings.get("ui.typeahead") == "on");
@@ -17447,7 +17447,7 @@ impl App {
         if let Ok(px) = self.settings.get("ui.toolbar_size").parse::<i32>() {
             self.toolbar.set_icon_size(px);
         }
-        nbeep_ui::controls::set_control_size_mult(nbeep_ui::controls::control_size_mult_from_code(
+        landchat_ui::controls::set_control_size_mult(landchat_ui::controls::control_size_mult_from_code(
             self.settings.get("ui.control_size"),
         ));
         // 파일 수신 승인 — 정상 경로에선 "timed"가 파일에 없다(conf_save가 복귀
@@ -17463,12 +17463,12 @@ impl App {
             _ => {}
         }
         if let Some(w) =
-            nbeep_core::AutoWindow::from_code(self.settings.get("xfer.approval_window"))
+            landchat_core::AutoWindow::from_code(self.settings.get("xfer.approval_window"))
         {
             self.approval_window = w;
         }
-        self.send_rate = nbeep_core::RateLimit::from_code(self.settings.get("xfer.send_rate"));
-        self.recv_rate = nbeep_core::RateLimit::from_code(self.settings.get("xfer.recv_rate"));
+        self.send_rate = landchat_core::RateLimit::from_code(self.settings.get("xfer.send_rate"));
+        self.recv_rate = landchat_core::RateLimit::from_code(self.settings.get("xfer.recv_rate"));
         if let Ok(v) = self.settings.get("xfer.timeout_sec").parse::<u64>() {
             self.wait_timeout_sec = v.clamp(5, 3600);
         }
@@ -17483,7 +17483,7 @@ impl App {
         // 않고 설정을 끔으로 내려 토글 표시와 실제를 일치시킨다.
         // 실패 = 상태바 고지(기능은 계속 — 설정값 유지로 다음 기회에 재시도).
         {
-            use nbeep_plat::autostart::{self, BootSync};
+            use landchat_plat::autostart::{self, BootSync};
             // 테스트 인스턴스(환경변수·cargo 산출 폴더)는 등록하지 않고 내 슬롯을 걷어낸다(10-19).
             let want_on = self.settings.get("app.autostart") != "off" && !autostart::suppressed();
             let was_reg = self.settings.get("app.autostart_reg") == "on";
@@ -17492,7 +17492,7 @@ impl App {
                     self.settings.set("app.autostart", "off".to_string());
                     self.settings.set("app.autostart_reg", "off".to_string());
                     self.conf_mark();
-                    self.set_status(nbeep_core::t(nbeep_core::Msg::StAutostartGone));
+                    self.set_status(landchat_core::t(landchat_core::Msg::StAutostartGone));
                 }
                 sync => match autostart::apply(matches!(sync, BootSync::Register)) {
                     Ok(()) => {
@@ -17503,8 +17503,8 @@ impl App {
                             self.conf_mark();
                         }
                     }
-                    Err(e) => self.set_status(nbeep_core::tf(
-                        nbeep_core::Msg::StfAutostartFail,
+                    Err(e) => self.set_status(landchat_core::tf(
+                        landchat_core::Msg::StfAutostartFail,
                         &[&e.to_string()],
                     )),
                 },
@@ -17514,7 +17514,7 @@ impl App {
         // 이벤트는 프록시로 메인에 복귀(좌클릭/열기·종료).
         if self.tray.is_none() {
             let proxy = self.proxy.clone();
-            self.tray = nbeep_plat::tray::spawn(self.tray_content(), move |ev| {
+            self.tray = landchat_plat::tray::spawn(self.tray_content(), move |ev| {
                 let _ = proxy.send_event(AppEvent::Tray(ev));
             });
         }
@@ -17557,7 +17557,7 @@ impl App {
             return false;
         };
         let secret = self.identity.wrap_secret();
-        let Some(bytes) = nbeep_store::sealed::open(crate::gate::SEAL_PROFILE_CACHE, &secret, &raw)
+        let Some(bytes) = landchat_store::sealed::open(crate::gate::SEAL_PROFILE_CACHE, &secret, &raw)
         else {
             return false; // 열리지 않는 캐시(신원 교체 등) — 재디코드가 다시 굽는다
         };
@@ -17567,7 +17567,7 @@ impl App {
         if cached_src != src || mtime != file_mtime_ms(&src) {
             return false; // 원본이 바뀌었다 — 캐시 무효(재디코드가 갱신)
         }
-        self.my_avatar = Some(std::rc::Rc::new(nbeep_ui::IconImage::from_rgba(w, h, rgba)));
+        self.my_avatar = Some(std::rc::Rc::new(landchat_ui::IconImage::from_rgba(w, h, rgba)));
         true
     }
 
@@ -17582,7 +17582,7 @@ impl App {
             let (w, h, rgba) = crate::imgdec::avatar_raw_from_bytes(&bytes, 256)?;
             let enc = encode_me_avatar_cache(&src, file_mtime_ms(&src), w, h, &rgba);
             if let Ok(env) =
-                nbeep_store::sealed::seal(crate::gate::SEAL_PROFILE_CACHE, &secret, &enc)
+                landchat_store::sealed::seal(crate::gate::SEAL_PROFILE_CACHE, &secret, &enc)
             {
                 if let Some(dir) = cache.parent() {
                     let _ = std::fs::create_dir_all(dir);
@@ -17599,10 +17599,10 @@ impl App {
     /// 반환 = 실제 바인딩된 수신 포트(선호 포트 점유 시 폴백 값).
     fn respawn_transport(&mut self) -> std::io::Result<u16> {
         let mut instance = [0u8; 16];
-        instance.copy_from_slice(&nbeep_crypto::Identity::generate().peer_id().as_bytes()[..16]);
+        instance.copy_from_slice(&landchat_crypto::Identity::generate().peer_id().as_bytes()[..16]);
         let name = effective_display_name(&self.settings, &self.identity.peer_id());
         let port = session_port_from(&self.settings);
-        let local = nbeep_net::LocalDirect::spawn_on(
+        let local = landchat_net::LocalDirect::spawn_on(
             self.identity.peer_id(),
             instance,
             name,
@@ -17611,11 +17611,11 @@ impl App {
             port,
             discovery_advertise_from(&self.settings),
         )?;
-        use nbeep_net::Transport as _;
+        use landchat_net::Transport as _;
         let bound = local.tcp_port();
         let degraded = local.discovery_recv_degraded();
         let ladder =
-            nbeep_relay::LadderTransport::new(std::sync::Arc::new(local), self.identity.peer_id());
+            landchat_relay::LadderTransport::new(std::sync::Arc::new(local), self.identity.peer_id());
         self.discovery = ladder.discovery();
         spawn_inbound_accept(
             ladder.incoming(),
@@ -17635,13 +17635,13 @@ impl App {
             ladder.note_endpoint(*p, a);
         }
         self.transport = std::sync::Arc::clone(&ladder)
-            as std::sync::Arc<dyn nbeep_net::Transport + Send + Sync>;
+            as std::sync::Arc<dyn landchat_net::Transport + Send + Sync>;
         self.ladder = Some(ladder);
-        self.table = nbeep_core::PeerTable::new(60_000);
+        self.table = landchat_core::PeerTable::new(60_000);
         self.listen_port = Some(bound);
         if degraded {
             // M1-13ⓔ — 조용한 비호환 금지: 듣지 못하는 상태는 반드시 화면에.
-            self.status = nbeep_core::t(nbeep_core::Msg::StDiscoveryRecvDegraded).into();
+            self.status = landchat_core::t(landchat_core::Msg::StDiscoveryRecvDegraded).into();
         }
         Ok(bound)
     }
@@ -17709,30 +17709,30 @@ impl App {
                 // 설정 파일 열기(10-09 P2 · 하단 [설정 파일 열기…]) — OS 기본 프로그램으로.
                 // 방화벽 허용 등록/제거(FW-1 · 11-06) — 사용자가 눌렀을 때만 UAC 1회(T0 원칙) · 결과는 비동기라 "요청함"만.
                 "net.firewall_allow" | "net.firewall_remove" => {
-                    use nbeep_plat::firewall::{request, supported, FwAction};
+                    use landchat_plat::firewall::{request, supported, FwAction};
                     let action = if key == "net.firewall_allow" {
                         FwAction::Allow
                     } else {
                         FwAction::Remove
                     };
                     let (msg, outcome) = if !supported() {
-                        (nbeep_core::Msg::StFwUnsupported, "unsupported")
+                        (landchat_core::Msg::StFwUnsupported, "unsupported")
                     } else if request(action) {
-                        (nbeep_core::Msg::StFwRequested, "requested")
+                        (landchat_core::Msg::StFwRequested, "requested")
                     } else {
-                        (nbeep_core::Msg::StFwDenied, "denied")
+                        (landchat_core::Msg::StFwDenied, "denied")
                     };
                     dlog!(self, DL::App, DV::Decide, "firewall", |r| r
                         .arg("action", format!("{action:?}"))
                         .ok(outcome));
-                    self.set_status(nbeep_core::t(msg));
+                    self.set_status(landchat_core::t(msg));
                     continue;
                 }
                 "settings.open_file" => {
                     let path = self.conf.path().to_path_buf();
-                    if path.is_file() && nbeep_plat::launch::open_path(&path) {
-                        self.set_status(nbeep_core::tf(
-                            nbeep_core::Msg::StSettingsFileOpened,
+                    if path.is_file() && landchat_plat::launch::open_path(&path) {
+                        self.set_status(landchat_core::tf(
+                            landchat_core::Msg::StSettingsFileOpened,
                             &[&path.display().to_string()],
                         ));
                     } else {
@@ -17742,8 +17742,8 @@ impl App {
                 }
                 // 키 이름 복사(10-09 P2 · 카드의 키 이름/⧉ 클릭).
                 "prefs.copy_key" => {
-                    if nbeep_plat::clipboard::set_text(&value) {
-                        self.set_status(nbeep_core::tf(nbeep_core::Msg::StKeyCopied, &[&value]));
+                    if landchat_plat::clipboard::set_text(&value) {
+                        self.set_status(landchat_core::tf(landchat_core::Msg::StKeyCopied, &[&value]));
                     }
                     continue;
                 }
@@ -17751,13 +17751,13 @@ impl App {
                 // 없으면 안내 — off 상태 접근성).
                 "log.view" => {
                     let dir = self.data_dir.join("logs");
-                    let t = nbeep_plat::clock::local_time(unix_now());
+                    let t = landchat_plat::clock::local_time(unix_now());
                     let f = dir.join(format!("landchat-{:04}{:02}{:02}.log", t.y, t.mo, t.d));
                     let target = if f.is_file() { f } else { dir };
-                    if target.exists() && nbeep_plat::launch::open_path(&target) {
-                        self.set_status(nbeep_core::t(nbeep_core::Msg::LogView).to_string());
+                    if target.exists() && landchat_plat::launch::open_path(&target) {
+                        self.set_status(landchat_core::t(landchat_core::Msg::LogView).to_string());
                     } else {
-                        self.set_status(nbeep_core::t(nbeep_core::Msg::StNoLogs));
+                        self.set_status(landchat_core::t(landchat_core::Msg::StNoLogs));
                     }
                     continue;
                 }
@@ -17766,7 +17766,7 @@ impl App {
             // ★ 보안 항목 확인 훅(M3-11 · docs/14 §10-2 · 11-06) — 노출·완화 방향의 변경은 모달에서 긍정해야 적용
             //   (el은 about_to_wait에 있다 — pending_reset과 같은 패턴). 위젯은 이미 새 값을 보이므로 부정이면 역반영.
             if !self.setting_confirmed {
-                if let Some(msg) = nbeep_ui::settings::needs_confirm(key, &value) {
+                if let Some(msg) = landchat_ui::settings::needs_confirm(key, &value) {
                     let prev = self.settings.get(key).to_string();
                     if prev != value {
                         self.pending_setting_confirm = Some((key, value, prev, msg));
@@ -17807,7 +17807,7 @@ impl App {
                     } else {
                         WindowMode::Single
                     };
-                    self.set_status(nbeep_core::tf(nbeep_core::Msg::StfWindowMode, &[&value]));
+                    self.set_status(landchat_core::tf(landchat_core::Msg::StfWindowMode, &[&value]));
                 }
                 // 시각 표시 형식(08-10) — 열린 대화 위젯 전부에 즉시 적용.
                 "chat.time_24h" | "chat.date_format" => {
@@ -17832,8 +17832,8 @@ impl App {
                 // 테마 주요 색 사용자 지정(08-10) — 현재 테마에 즉시 적용.
                 k if k.starts_with("theme.") => {
                     self.rebuild_theme();
-                    self.set_status(nbeep_core::tf(
-                        nbeep_core::Msg::StfColorApplied,
+                    self.set_status(landchat_core::tf(
+                        landchat_core::Msg::StfColorApplied,
                         &[k, &value],
                     ));
                     for e in self.windows.values() {
@@ -17842,12 +17842,12 @@ impl App {
                 }
                 "ui.language" => {
                     // 현재 언어 전환 — 전 위젯이 다음 렌더에서 새 언어로 그린다.
-                    nbeep_core::set_lang(resolve_lang(&value));
+                    landchat_core::set_lang(resolve_lang(&value));
                     // 메뉴 라벨은 생성 시 고정이라 재구성.
                     self.menu.set_menus(build_menus(self.is_offline()));
                     // 정렬 드롭다운 라벨도 생성 시 고정 — 값 유지한 채 재구성(08-15).
                     let keep = self.sort_drop.value().to_string();
-                    self.sort_drop = nbeep_ui::IconDropdown::new(Self::sort_drop_items(), &keep);
+                    self.sort_drop = landchat_ui::IconDropdown::new(Self::sort_drop_items(), &keep);
                     self.refresh_system_option_labels(); // 접미 언어 이름도 새 언어로
                     self.refresh_toolbar_tips(); // 툴팁은 생성 시 고정(10-09 "한국어 UI에 영어 툴팁" · ui 190차)
                     if let Some(mid) = self.main_id {
@@ -17865,13 +17865,13 @@ impl App {
                 // 전역이라 이 한 줄로 모든 스크롤 영역(목록·트리·갤러리·대화·설정)에 즉시 반영된다.
                 "ui.scrollbar_hide" => {
                     if let Ok(ms) = value.parse::<u64>() {
-                        nbeep_ui::controls::scroll::set_hide_delay_ms(ms);
+                        landchat_ui::controls::scroll::set_hide_delay_ms(ms);
                     }
                 }
                 "ui.typeahead_pos" => {
                     let mut inv = Invalidations::default();
                     self.list
-                        .set_hud_pos(nbeep_ui::HudPos::from_code(&value), &mut inv);
+                        .set_hud_pos(landchat_ui::HudPos::from_code(&value), &mut inv);
                 }
                 // ★ 고속 스크롤(11-02 · sql 이식) — ctl 전역이라 한 번 넣으면 모든 스크롤 영역이 다음 휠부터 읽는다.
                 k if k.starts_with("scroll.") => self.apply_fast_scroll(),
@@ -17888,8 +17888,8 @@ impl App {
                 // 컨트롤 글리프 크기(체크·스위치·옵션박스 — 08-11) — 전역 배율이라
                 // 전 창 재배치·재그리기.
                 "ui.control_size" => {
-                    nbeep_ui::controls::set_control_size_mult(
-                        nbeep_ui::controls::control_size_mult_from_code(&value),
+                    landchat_ui::controls::set_control_size_mult(
+                        landchat_ui::controls::control_size_mult_from_code(&value),
                     );
                     let ids: Vec<WindowId> = self.windows.keys().copied().collect();
                     for wid in ids {
@@ -17907,7 +17907,7 @@ impl App {
                     }
                 }
                 "xfer.approval" => {
-                    use nbeep_core::{ApprovalPolicy, BasicApproval};
+                    use landchat_core::{ApprovalPolicy, BasicApproval};
                     let now = self.now_ms();
                     self.approval = match value.as_str() {
                         "auto" => ApprovalPolicy::Basic(BasicApproval::Auto),
@@ -17918,25 +17918,25 @@ impl App {
                     };
                     self.approval_started_unix = (value == "timed").then(unix_now);
                     self.set_status(match self.approval.remaining_ms(now) {
-                        Some(ms) => nbeep_core::tf(
-                            nbeep_core::Msg::RecvAutoForMin,
+                        Some(ms) => landchat_core::tf(
+                            landchat_core::Msg::RecvAutoForMin,
                             &[&(ms / 60_000).to_string()],
                         ),
-                        None => nbeep_core::tf(nbeep_core::Msg::RecvApprovalIs, &[&value]),
+                        None => landchat_core::tf(landchat_core::Msg::RecvApprovalIs, &[&value]),
                     });
                     self.refresh_approval_ui();
                 }
                 "xfer.send_rate" => {
-                    self.send_rate = nbeep_core::RateLimit::from_code(&value);
-                    self.set_status(nbeep_core::tf(
-                        nbeep_core::Msg::SendLimitIs,
+                    self.send_rate = landchat_core::RateLimit::from_code(&value);
+                    self.set_status(landchat_core::tf(
+                        landchat_core::Msg::SendLimitIs,
                         &[&rate_label(self.send_rate.target_bps(&self.send_meter))],
                     ));
                 }
                 "xfer.recv_rate" => {
-                    self.recv_rate = nbeep_core::RateLimit::from_code(&value);
-                    self.set_status(nbeep_core::tf(
-                        nbeep_core::Msg::RecvLimitIs,
+                    self.recv_rate = landchat_core::RateLimit::from_code(&value);
+                    self.set_status(landchat_core::tf(
+                        landchat_core::Msg::RecvLimitIs,
                         &[&rate_label(self.recv_rate.target_bps(&self.recv_meter))],
                     ));
                 }
@@ -17951,14 +17951,14 @@ impl App {
                     }
                 }
                 "xfer.approval_window" => {
-                    if let Some(w) = nbeep_core::AutoWindow::from_code(&value) {
+                    if let Some(w) = landchat_core::AutoWindow::from_code(&value) {
                         self.approval_window = w;
                         // 기간 자동이 켜져 있으면 **그때부터 다시 시작**(사용자 확정 08-09).
                         if self.approval.remaining_ms(self.now_ms()).is_some() {
                             let now = self.now_ms();
                             self.approval = self.approval.start_timed(w, now);
                             self.approval_started_unix = Some(unix_now());
-                            self.set_status(nbeep_core::t(nbeep_core::Msg::StAutoRestart));
+                            self.set_status(landchat_core::t(landchat_core::Msg::StAutoRestart));
                         }
                     }
                     self.refresh_approval_ui();
@@ -17969,19 +17969,19 @@ impl App {
                     if let Some(pv) = &mut self.profile_view {
                         pv.set_carousel_inverted(inv);
                     }
-                    self.set_status(nbeep_core::tf(
-                        nbeep_core::Msg::CarouselScrollIs,
-                        &[nbeep_core::t(if inv {
-                            nbeep_core::Msg::ScrollNatural
+                    self.set_status(landchat_core::tf(
+                        landchat_core::Msg::CarouselScrollIs,
+                        &[landchat_core::t(if inv {
+                            landchat_core::Msg::ScrollNatural
                         } else {
-                            nbeep_core::Msg::ScrollForward
+                            landchat_core::Msg::ScrollForward
                         })],
                     ));
                 }
                 // 한글 입력(IME) 기준값(08-15 · H-27) — 어느 키든 일습 재적용(hot-swap).
                 k if k.starts_with("ime.") => {
                     self.apply_ime_tuning();
-                    self.set_status(nbeep_core::t(nbeep_core::Msg::StImeApplied));
+                    self.set_status(landchat_core::t(landchat_core::Msg::StImeApplied));
                 }
                 // 목록 정렬 모드(08-15) — 즉시 재조립 + 드롭다운 동기화.
                 "ui.list_sort" => {
@@ -17992,15 +17992,15 @@ impl App {
                 // 목록 갱신 주기(08-14) — 발견발 재조립을 이 간격으로 묶는다.
                 "ui.list_refresh_ms" => {
                     self.list_refresh_ms = value.parse().unwrap_or(1500);
-                    self.set_status(nbeep_core::tf(
-                        nbeep_core::Msg::StfListRefresh,
+                    self.set_status(landchat_core::tf(
+                        landchat_core::Msg::StfListRefresh,
                         &[&self.list_refresh_ms.to_string()],
                     ));
                 }
                 // 목록 갱신 시 스크롤 동작(08-14 사용자 확정 3택).
                 "ui.list_refresh_scroll" => {
                     self.list
-                        .set_refresh_scroll(nbeep_ui::RefreshScroll::from_code(&value));
+                        .set_refresh_scroll(landchat_ui::RefreshScroll::from_code(&value));
                 }
                 // 세션 배지 실루엣(M3-19) — 목록 + 열린 구성원 모달까지 즉시(hot-swap 원칙).
                 "ui.link_badge_shape" => {
@@ -18021,13 +18021,13 @@ impl App {
                         pv.set_tooltip_ms(ms);
                     }
                     self.status =
-                        nbeep_core::tf(nbeep_core::Msg::StfTooltipDelay, &[&ms.to_string()]);
+                        landchat_core::tf(landchat_core::Msg::StfTooltipDelay, &[&ms.to_string()]);
                 }
                 // 아바타 선택·보더(08-14) — 재전송은 아래 프로필 전파 깔때기가
                 // 맡는다(M3-21에서 키별 arm → 단일 깔때기로 이관).
                 "profile.avatar" | "profile.avatar_border" => {
                     avatar_dirty = true; // 프로필 버튼 = 내 얼굴(루프 뒤 1회)
-                    self.set_status(nbeep_core::t(nbeep_core::Msg::StAvatarChanged));
+                    self.set_status(landchat_core::t(landchat_core::Msg::StAvatarChanged));
                 }
                 // 사진 경로(08-14) — 스와치 선택이 비우면 툴바 버튼도 즉시 따라간다.
                 // 값이 차면(최근 캐러셀 선택 등) 그 사진을 디코드해 미리보기·툴바 갱신.
@@ -18056,8 +18056,8 @@ impl App {
                     let name = effective_display_name(&self.settings, &self.identity.peer_id());
                     self.transport.set_display_name(name.clone());
                     avatar_dirty = true; // 이니셜이 이름을 따라간다(08-14)
-                    self.set_status(nbeep_core::tf(
-                        nbeep_core::Msg::StfDisplayName,
+                    self.set_status(landchat_core::tf(
+                        landchat_core::Msg::StfDisplayName,
                         &[name.as_str()],
                     ));
                 }
@@ -18067,28 +18067,28 @@ impl App {
                     let want = session_port_from(&self.settings);
                     if !self.live {
                         self.status =
-                            nbeep_core::tf(nbeep_core::Msg::PortDemoMode, &[&want.to_string()]);
+                            landchat_core::tf(landchat_core::Msg::PortDemoMode, &[&want.to_string()]);
                     } else if self.listen_port == Some(want) {
                         self.status =
-                            nbeep_core::tf(nbeep_core::Msg::StfPortListening, &[&want.to_string()]);
+                            landchat_core::tf(landchat_core::Msg::StfPortListening, &[&want.to_string()]);
                     } else {
                         match self.respawn_transport() {
                             Ok(bound) if bound == want => {
-                                self.set_status(nbeep_core::tf(
-                                    nbeep_core::Msg::StfPortApplied,
+                                self.set_status(landchat_core::tf(
+                                    landchat_core::Msg::StfPortApplied,
                                     &[&bound.to_string()],
                                 ));
                             }
                             // 폴백을 조용히 하지 않는다 — 상대에게 알려줄 값은 실제 포트다.
                             Ok(bound) => {
-                                self.set_status(nbeep_core::tf(
-                                    nbeep_core::Msg::PortFallback,
+                                self.set_status(landchat_core::tf(
+                                    landchat_core::Msg::PortFallback,
                                     &[&want.to_string(), &bound.to_string()],
                                 ));
                             }
                             Err(e) => {
-                                self.set_status(nbeep_core::tf(
-                                    nbeep_core::Msg::StfRestartFail,
+                                self.set_status(landchat_core::tf(
+                                    landchat_core::Msg::StfRestartFail,
                                     &[&e.to_string()],
                                 ));
                             }
@@ -18206,18 +18206,18 @@ impl App {
                 // 다음 부팅 재동기화·재토글에서 재시도된다.
                 "app.autostart" => {
                     let on = value == "on";
-                    match nbeep_plat::autostart::apply(on) {
+                    match landchat_plat::autostart::apply(on) {
                         Ok(()) => {
                             // 마커 = "등록해 둔 적 있음"(외부 삭제 감지 기준점 · 08-24).
                             self.settings.set("app.autostart_reg", value.clone());
-                            self.set_status(nbeep_core::t(if on {
-                                nbeep_core::Msg::StAutostartOn
+                            self.set_status(landchat_core::t(if on {
+                                landchat_core::Msg::StAutostartOn
                             } else {
-                                nbeep_core::Msg::StAutostartOff
+                                landchat_core::Msg::StAutostartOff
                             }))
                         }
-                        Err(e) => self.set_status(nbeep_core::tf(
-                            nbeep_core::Msg::StfAutostartFail,
+                        Err(e) => self.set_status(landchat_core::tf(
+                            landchat_core::Msg::StfAutostartFail,
                             &[&e.to_string()],
                         )),
                     }
@@ -18228,7 +18228,7 @@ impl App {
                 k if k.starts_with("font.") => {
                     self.fonts = Self::fonts_from_settings(&self.settings);
                     self.reload_faces(); // 글꼴명 → 실제 얼굴 로드(Enter 확정 시 도달)
-                    self.set_status(nbeep_core::t(nbeep_core::Msg::StFontApplied));
+                    self.set_status(landchat_core::t(landchat_core::Msg::StFontApplied));
                     for e in self.windows.values() {
                         e.window.request_redraw();
                     }
@@ -18296,19 +18296,19 @@ impl App {
     }
 
     /// 그룹 행동 처리(M5-1g — 공유 그룹 기준) — 멤버십 변경은 소유자만(ADR G-6).
-    fn handle_group_action(&mut self, action: nbeep_ui::GroupAction, el: &ActiveEventLoop) {
-        use nbeep_ui::GroupAction as GA;
+    fn handle_group_action(&mut self, action: landchat_ui::GroupAction, el: &ActiveEventLoop) {
+        use landchat_ui::GroupAction as GA;
         let me = self.identity.peer_id();
         match action {
             GA::Create { members } => {
                 if members.is_empty() {
-                    self.set_status(nbeep_core::t(nbeep_core::Msg::StGroupNeedSelect));
+                    self.set_status(landchat_core::t(landchat_core::Msg::StGroupNeedSelect));
                     return;
                 }
                 self.open_name_prompt(
                     el,
                     NamePurpose::CreateGroup(members),
-                    nbeep_core::t(nbeep_core::Msg::GroupCreatePrompt),
+                    landchat_core::t(landchat_core::Msg::GroupCreatePrompt),
                     "",
                 );
             }
@@ -18321,7 +18321,7 @@ impl App {
                 self.open_name_prompt(
                     el,
                     NamePurpose::RenameGroup(gid),
-                    nbeep_core::t(nbeep_core::Msg::GroupRenamePrompt),
+                    landchat_core::t(landchat_core::Msg::GroupRenamePrompt),
                     &cur,
                 );
             }
@@ -18334,20 +18334,20 @@ impl App {
                     // 단일 진실을 유지해야 하므로 **요청(Suggest)을 소유자에게** 보낸다.
                     // 소유자가 정책 확인 후 명부에 반영·전원 배포 — 부분 가시성 분기 없음.
                     if !s.roster.member_invite {
-                        self.set_status(nbeep_core::t(nbeep_core::Msg::StGroupOwnerInvite));
+                        self.set_status(landchat_core::t(landchat_core::Msg::StGroupOwnerInvite));
                         return;
                     }
                     let uid = s.roster.uid;
                     let owner = s.roster.owner;
-                    let frame = nbeep_core::SGroupMsg::Suggest {
+                    let frame = landchat_core::SGroupMsg::Suggest {
                         uid,
                         members: peers.clone(),
                     }
                     .encode();
                     self.send_group_frames(owner, vec![frame]);
                     self.list.clear_selection();
-                    self.set_status(nbeep_core::tf(
-                        nbeep_core::Msg::InviteSuggestSent,
+                    self.set_status(landchat_core::tf(
+                        landchat_core::Msg::InviteSuggestSent,
                         &[&peers.len().to_string()],
                     ));
                     return;
@@ -18358,7 +18358,7 @@ impl App {
                     .filter(|p| !roster.members.contains(p))
                     .collect();
                 if new.is_empty() {
-                    self.set_status(nbeep_core::t(nbeep_core::Msg::StGroupAllMembers));
+                    self.set_status(landchat_core::t(landchat_core::Msg::StGroupAllMembers));
                     return;
                 }
                 roster.members.extend(new.iter().copied());
@@ -18366,7 +18366,7 @@ impl App {
                 roster.version += 1;
                 let uid = roster.uid;
                 // 신규자에겐 초대(수락제 — G-4), 기존 구성원에겐 명부 갱신.
-                let invite = nbeep_core::SGroupMsg::Invite {
+                let invite = landchat_core::SGroupMsg::Invite {
                     roster: roster.clone(),
                 }
                 .encode();
@@ -18376,10 +18376,10 @@ impl App {
                     self.send_group_frames(*p, vec![invite.clone()]);
                     let _ =
                         self.groups
-                            .note_member(uid, *p, nbeep_store::MemberState::Invited, now);
+                            .note_member(uid, *p, landchat_store::MemberState::Invited, now);
                 }
                 self.status =
-                    nbeep_core::tf(nbeep_core::Msg::StfInvitesSent, &[&new.len().to_string()]);
+                    landchat_core::tf(landchat_core::Msg::StfInvitesSent, &[&new.len().to_string()]);
                 self.refresh_and_redraw();
             }
             GA::RemoveMembers(gid, peers) => {
@@ -18387,7 +18387,7 @@ impl App {
                     return;
                 };
                 if s.roster.owner != me {
-                    self.set_status(nbeep_core::t(nbeep_core::Msg::StGroupOwnerRemove));
+                    self.set_status(landchat_core::t(landchat_core::Msg::StGroupOwnerRemove));
                     return;
                 }
                 let mut roster = s.roster.clone();
@@ -18398,7 +18398,7 @@ impl App {
                 }
                 roster.version += 1;
                 // 제외자에게도 마지막 1회 배포(방 닫힘을 알게 — ADR §4).
-                let frame = nbeep_core::SGroupMsg::Roster {
+                let frame = landchat_core::SGroupMsg::Roster {
                     roster: roster.clone(),
                 }
                 .encode();
@@ -18406,7 +18406,7 @@ impl App {
                     self.send_group_frames(*p, vec![frame.clone()]);
                 }
                 self.broadcast_roster(roster);
-                self.set_status(nbeep_core::t(nbeep_core::Msg::StGroupRemoved));
+                self.set_status(landchat_core::t(landchat_core::Msg::StGroupRemoved));
                 self.refresh_and_redraw();
             }
             GA::TogglePolicy(gid) => {
@@ -18414,7 +18414,7 @@ impl App {
                     return;
                 };
                 if s.roster.owner != me {
-                    self.set_status(nbeep_core::t(nbeep_core::Msg::StGroupOwnerPolicy));
+                    self.set_status(landchat_core::t(landchat_core::Msg::StGroupOwnerPolicy));
                     return;
                 }
                 let mut roster = s.roster.clone();
@@ -18423,9 +18423,9 @@ impl App {
                 let on = roster.member_invite;
                 self.broadcast_roster(roster);
                 self.set_status(if on {
-                    nbeep_core::t(nbeep_core::Msg::RoomMemberInviteOn).to_string()
+                    landchat_core::t(landchat_core::Msg::RoomMemberInviteOn).to_string()
                 } else {
-                    nbeep_core::t(nbeep_core::Msg::RoomOwnerOnlyInvite).to_string()
+                    landchat_core::t(landchat_core::Msg::RoomOwnerOnlyInvite).to_string()
                 });
                 self.refresh_and_redraw();
             }
@@ -18439,10 +18439,10 @@ impl App {
                 let cur = self.groups.shared_by_id(gid).is_some_and(|s| s.pinned);
                 if self.groups.set_shared_pinned(gid, !cur) {
                     self.refresh_and_redraw();
-                    self.set_status(nbeep_core::t(if cur {
-                        nbeep_core::Msg::StGroupUnpinned
+                    self.set_status(landchat_core::t(if cur {
+                        landchat_core::Msg::StGroupUnpinned
                     } else {
-                        nbeep_core::Msg::StGroupPinned
+                        landchat_core::Msg::StGroupPinned
                     }));
                 }
             }
@@ -18462,17 +18462,17 @@ impl App {
                         .collect();
                     roster.members = vec![me];
                     roster.version += 1;
-                    let frame = nbeep_core::SGroupMsg::Roster { roster }.encode();
+                    let frame = landchat_core::SGroupMsg::Roster { roster }.encode();
                     for p in old {
                         self.send_group_frames(p, vec![frame.clone()]);
                     }
-                    self.set_status(nbeep_core::t(nbeep_core::Msg::StGroupDisband));
+                    self.set_status(landchat_core::t(landchat_core::Msg::StGroupDisband));
                 } else {
                     // 탈퇴 — 소유자에게 통지(명부 갱신은 소유자 몫).
-                    let leave = nbeep_core::SGroupMsg::Leave { uid }.encode();
+                    let leave = landchat_core::SGroupMsg::Leave { uid }.encode();
                     let owner = s.roster.owner;
                     self.send_group_frames(owner, vec![leave]);
-                    self.set_status(nbeep_core::t(nbeep_core::Msg::StGroupLeave));
+                    self.set_status(landchat_core::t(landchat_core::Msg::StGroupLeave));
                 }
                 let _ = self.groups.remove_shared(uid);
                 self.close_group_views(gid);
@@ -18482,7 +18482,7 @@ impl App {
     }
 
     /// 그룹 뷰·스레드 정리(해산·탈퇴·제외 공용).
-    fn close_group_views(&mut self, gid: nbeep_core::group::GroupId) {
+    fn close_group_views(&mut self, gid: landchat_core::group::GroupId) {
         // 기록 세그먼트도 정리(08-19 — 방이 없으면 열 수 없다). uid를 못 찾는
         // 호출 순서(저장소 선삭제)는 부팅 복원의 고아 정리가 처리한다.
         if let Some(uid) = self.groups.shared_by_id(gid).map(|s| s.roster.uid) {
@@ -18551,20 +18551,20 @@ impl App {
         let broadcast = matches!(purpose, NamePurpose::Broadcast);
         let (win_msg, ph_msg) = match purpose {
             NamePurpose::Broadcast => (
-                nbeep_core::Msg::WinBroadcast,
-                nbeep_core::Msg::PhBroadcastBody,
+                landchat_core::Msg::WinBroadcast,
+                landchat_core::Msg::PhBroadcastBody,
             ),
-            NamePurpose::BlockIp => (nbeep_core::Msg::WinBlockIp, nbeep_core::Msg::PhBlockIp),
-            NamePurpose::BlockName => (nbeep_core::Msg::WinBlockName, nbeep_core::Msg::PhBlockName),
+            NamePurpose::BlockIp => (landchat_core::Msg::WinBlockIp, landchat_core::Msg::PhBlockIp),
+            NamePurpose::BlockName => (landchat_core::Msg::WinBlockName, landchat_core::Msg::PhBlockName),
             NamePurpose::CreateGroup(_) | NamePurpose::RenameGroup(_) => {
-                (nbeep_core::Msg::WinGroup, nbeep_core::Msg::PhGroupName)
+                (landchat_core::Msg::WinGroup, landchat_core::Msg::PhGroupName)
             }
         };
         let _ = broadcast;
         self.name_prompt_for = Some(purpose);
         let mut attrs = self
             .win_attrs()
-            .with_title(format!("{APP_TITLE} — {}", nbeep_core::t(win_msg)))
+            .with_title(format!("{APP_TITLE} — {}", landchat_core::t(win_msg)))
             .with_inner_size(winit::dpi::LogicalSize::new(420.0, 150.0))
             .with_resizable(false)
             .with_window_icon(self.icon.clone());
@@ -18599,8 +18599,8 @@ impl App {
                 blinks: true,
             },
         );
-        let ph = nbeep_core::t(ph_msg); // ④ 공지 = 본문 · 차단 = 주소/이름 · 그 외 = 그룹 이름
-        self.name_prompt = Some(nbeep_ui::TextPromptWidget::new(title, ph, initial));
+        let ph = landchat_core::t(ph_msg); // ④ 공지 = 본문 · 차단 = 주소/이름 · 그 외 = 그룹 이름
+        self.name_prompt = Some(landchat_ui::TextPromptWidget::new(title, ph, initial));
         self.layout_window(id);
         self.request_redraw(id);
     }
@@ -18623,8 +18623,8 @@ impl App {
             self.apply_block_input(p, name);
             return;
         }
-        let Ok(dn) = nbeep_core::DisplayName::parse(name) else {
-            self.set_status(nbeep_core::t(nbeep_core::Msg::StGroupBadName));
+        let Ok(dn) = landchat_core::DisplayName::parse(name) else {
+            self.set_status(landchat_core::t(landchat_core::Msg::StGroupBadName));
             return;
         };
         match self.name_prompt_for.take() {
@@ -18636,23 +18636,23 @@ impl App {
         }
         if self.groups.write_failed() {
             self.status =
-                nbeep_core::tf(nbeep_core::Msg::StfGroupSaveFail, &[&self.status.clone()]);
+                landchat_core::tf(landchat_core::Msg::StfGroupSaveFail, &[&self.status.clone()]);
         }
         self.refresh_and_redraw();
     }
 
     /// 공유 그룹 생성 본체(M5-1g · 11-04 스크립트 `group.create`와 공용): uid 무작위 · 명부 = 나 + 구성원 · 초대 발송 ·
     /// 구성원 상태 메모 Invited(GINV-1 S1).
-    fn create_shared_group(&mut self, dn: nbeep_core::DisplayName, members: Vec<PeerId>) {
+    fn create_shared_group(&mut self, dn: landchat_core::DisplayName, members: Vec<PeerId>) {
         // uid = 무작위 32B(기존 instance 생성 관례 — CSPRNG 유래).
-        let uid = nbeep_core::GroupUid(*nbeep_crypto::Identity::generate().peer_id().as_bytes());
+        let uid = landchat_core::GroupUid(*landchat_crypto::Identity::generate().peer_id().as_bytes());
         let me = self.identity.peer_id();
         let mut all = members.clone();
         if !all.contains(&me) {
             all.push(me);
         }
         all.sort();
-        let roster = nbeep_core::Roster {
+        let roster = landchat_core::Roster {
             uid,
             name: dn,
             owner: me,
@@ -18661,23 +18661,23 @@ impl App {
             // 새 방 정책 = 전역 설정 상속(사용자 확정 08-13 — 이후 방별 변경).
             member_invite: self.settings.get("group.member_invite") != "off",
         };
-        let invite = nbeep_core::SGroupMsg::Invite {
+        let invite = landchat_core::SGroupMsg::Invite {
             roster: roster.clone(),
         }
         .encode();
         let _ = self
             .groups
-            .upsert_shared(roster, nbeep_store::MineState::Owner);
+            .upsert_shared(roster, landchat_store::MineState::Owner);
         let now = unix_now_ms();
         for m in &members {
             self.send_group_frames(*m, vec![invite.clone()]);
             let _ = self
                 .groups
-                .note_member(uid, *m, nbeep_store::MemberState::Invited, now);
+                .note_member(uid, *m, landchat_store::MemberState::Invited, now);
         }
         self.list.clear_selection();
-        self.set_status(nbeep_core::tf(
-            nbeep_core::Msg::GroupCreated,
+        self.set_status(landchat_core::tf(
+            landchat_core::Msg::GroupCreated,
             &[&members.len().to_string()],
         ));
     }
@@ -18687,7 +18687,7 @@ impl App {
     /// 대기(M4-6) 편입 + 자동 연결(그룹 팬아웃 규약). Urgent 공지는 만들지 않는다
     /// (docs/24 — 팬아웃 Urgent는 수신측 1단계 강등 · 발신에서부터 그 정신을 지킨다).
     fn send_broadcast(&mut self, body: &str) {
-        let text = nbeep_core::sanitize_message(body);
+        let text = landchat_core::sanitize_message(body);
         if text.as_str().trim().is_empty() {
             return;
         }
@@ -18698,7 +18698,7 @@ impl App {
         let now = self.now_ms();
         let since = now.saturating_sub(self.last_broadcast_ms);
         if self.last_broadcast_ms != 0 && since < BROADCAST_MIN_GAP_MS {
-            self.set_status(nbeep_core::t(nbeep_core::Msg::StBroadcastRateLimit));
+            self.set_status(landchat_core::t(landchat_core::Msg::StBroadcastRateLimit));
             return;
         }
         self.last_broadcast_ms = now;
@@ -18717,11 +18717,11 @@ impl App {
         for peer in targets {
             let (at_ms, wall) = now_stamp();
             if self.conversations.contains_key(&peer) {
-                let msg = nbeep_core::ChatMessage {
+                let msg = landchat_core::ChatMessage {
                     sender_device: me,
                     seq: self.issue_seq(),
-                    body: nbeep_core::MessageBody::Text(text.as_str().to_string()),
-                    importance: nbeep_core::Importance::Notice,
+                    body: landchat_core::MessageBody::Text(text.as_str().to_string()),
+                    importance: landchat_core::Importance::Notice,
                     broadcast: true, // 공지 표식(08-21 — 수신측 "받지 않기"의 근거)
                 };
                 if let Some(chat) = self.chats.get_mut(&self.view_key(peer)) {
@@ -18772,8 +18772,8 @@ impl App {
                 queued_n += 1;
             }
         }
-        self.set_status(nbeep_core::tf(
-            nbeep_core::Msg::StfBroadcastSent,
+        self.set_status(landchat_core::tf(
+            landchat_core::Msg::StfBroadcastSent,
             &[&now_n.to_string(), &queued_n.to_string()],
         ));
     }
@@ -18818,8 +18818,8 @@ impl App {
     /// 재동기 push(소유 방 Invite 재송)가 **세션이 성립하는 순간** 전달을 맡는다.
     fn promote_local_groups(&mut self) {
         let locals: Vec<(
-            nbeep_core::group::GroupId,
-            nbeep_core::DisplayName,
+            landchat_core::group::GroupId,
+            landchat_core::DisplayName,
             Vec<PeerId>,
         )> = self
             .groups
@@ -18838,9 +18838,9 @@ impl App {
                 all.push(me);
             }
             all.sort();
-            let roster = nbeep_core::Roster {
+            let roster = landchat_core::Roster {
                 // uid = 무작위 32B(생성 플로와 같은 관례 — CSPRNG 유래).
-                uid: nbeep_core::GroupUid(*nbeep_crypto::Identity::generate().peer_id().as_bytes()),
+                uid: landchat_core::GroupUid(*landchat_crypto::Identity::generate().peer_id().as_bytes()),
                 name,
                 owner: me,
                 members: all,
@@ -18849,55 +18849,55 @@ impl App {
             };
             let _ = self
                 .groups
-                .upsert_shared(roster, nbeep_store::MineState::Owner);
+                .upsert_shared(roster, landchat_store::MineState::Owner);
             let _ = self.groups.delete(id);
         }
-        self.set_status(nbeep_core::tf(
-            nbeep_core::Msg::LocalGroupsPromoted,
+        self.set_status(landchat_core::tf(
+            landchat_core::Msg::LocalGroupsPromoted,
             &[&n.to_string()],
         ));
     }
 
     /// 공유 그룹 개명(소유자만) — roster v+1 재배포.
-    fn rename_shared(&mut self, gid: nbeep_core::group::GroupId, dn: nbeep_core::DisplayName) {
+    fn rename_shared(&mut self, gid: landchat_core::group::GroupId, dn: landchat_core::DisplayName) {
         let Some(s) = self.groups.shared_by_id(gid) else {
             return;
         };
         if s.roster.owner != self.identity.peer_id() {
-            self.set_status(nbeep_core::t(nbeep_core::Msg::StGroupOwnerRename));
+            self.set_status(landchat_core::t(landchat_core::Msg::StGroupOwnerRename));
             return;
         }
         let mut roster = s.roster.clone();
         roster.name = dn;
         roster.version += 1;
         self.broadcast_roster(roster);
-        self.set_status(nbeep_core::t(nbeep_core::Msg::StGroupRenamed));
+        self.set_status(landchat_core::t(landchat_core::Msg::StGroupRenamed));
     }
 
     /// 새 roster를 저장하고 전 구성원(나 제외)에게 배포(소유자 전용 경로).
-    fn broadcast_roster(&mut self, roster: nbeep_core::Roster) {
+    fn broadcast_roster(&mut self, roster: landchat_core::Roster) {
         let me = self.identity.peer_id();
-        let frame = nbeep_core::SGroupMsg::Roster {
+        let frame = landchat_core::SGroupMsg::Roster {
             roster: roster.clone(),
         }
         .encode();
         let members = roster.members.clone();
         let _ = self
             .groups
-            .upsert_shared(roster, nbeep_store::MineState::Owner);
+            .upsert_shared(roster, landchat_store::MineState::Owner);
         for m in members.iter().filter(|m| **m != me) {
             self.send_group_frames(*m, vec![frame.clone()]);
         }
     }
 
     /// 그룹 스레드를 연다(M5-1 · FR-G-3 — 팬아웃을 하나의 스레드로).
-    fn open_group_thread(&mut self, gid: nbeep_core::group::GroupId, el: &ActiveEventLoop) {
+    fn open_group_thread(&mut self, gid: landchat_core::group::GroupId, el: &ActiveEventLoop) {
         let Some(s) = self.groups.shared_by_id(gid) else {
             return;
         };
         // 초대받은(미수락) 방 클릭 = 대화가 아니라 **수락/거절 모달**(08-19 —
         // 재시작 후 초대 카드가 사라져도 목록에서 언제든 수락할 수 있게).
-        if s.mine == nbeep_store::MineState::Invited {
+        if s.mine == landchat_store::MineState::Invited {
             let uid = s.roster.uid;
             let owner = s.roster.owner;
             let name = s.roster.name.as_str().to_string();
@@ -18905,13 +18905,13 @@ impl App {
             let from = self.peer_title(owner);
             // 거절 실행 취소(S3): 대기 중인 거절이 있으면 방 행 클릭 = 취소 → 카드가 다시 뜬다.
             if self.pending_declines.remove(&uid).is_some() {
-                self.set_status(nbeep_core::t(nbeep_core::Msg::StDeclineUndone));
+                self.set_status(landchat_core::t(landchat_core::Msg::StDeclineUndone));
             }
             self.open_invite_card(el, uid, owner, &from, &name, n);
             return;
         }
-        let title = nbeep_core::tf(
-            nbeep_core::Msg::GroupTitleCount,
+        let title = landchat_core::tf(
+            landchat_core::Msg::GroupTitleCount,
             &[s.roster.name.as_str(), &s.roster.members.len().to_string()],
         );
         // 방을 열었다 = 확인했다(M5-1g unread) — 배지 해제.
@@ -18990,7 +18990,7 @@ impl App {
     fn drain_group_effects(
         &mut self,
         el: &ActiveEventLoop,
-        gid: nbeep_core::group::GroupId,
+        gid: landchat_core::group::GroupId,
         id: WindowId,
     ) {
         let mut inv = Invalidations::default();
@@ -19053,7 +19053,7 @@ impl App {
             let title = std::path::Path::new(&qp)
                 .file_stem()
                 .map(|s| s.to_string_lossy().into_owned())
-                .unwrap_or_else(|| nbeep_core::t(nbeep_core::Msg::ImageTitleFallback).into());
+                .unwrap_or_else(|| landchat_core::t(landchat_core::Msg::ImageTitleFallback).into());
             self.open_image_view(el, id, qp, title);
         }
         // ★ 답장 원본 점프 실패(11-02).
@@ -19062,7 +19062,7 @@ impl App {
             .get_mut(&gid)
             .is_some_and(ChatViewWidget::take_jump_missing)
         {
-            self.set_status(nbeep_core::t(nbeep_core::Msg::StReplyOrigMissing));
+            self.set_status(landchat_core::t(landchat_core::Msg::StReplyOrigMissing));
             if let Some(mid) = self.main_id {
                 self.request_redraw(mid);
             }
@@ -19074,11 +19074,11 @@ impl App {
             .get_mut(&gid)
             .and_then(ChatViewWidget::take_copy_text)
         {
-            let ok = nbeep_plat::clipboard::set_text(&t);
+            let ok = landchat_plat::clipboard::set_text(&t);
             self.set_status(copied_status(ok, &t));
             if ok {
                 if let Some(c) = self.gchats.get_mut(&gid) {
-                    c.show_hud(nbeep_core::t(nbeep_core::Msg::HudCopied)); // 순간 메시지(11-02)
+                    c.show_hud(landchat_core::t(landchat_core::Msg::HudCopied)); // 순간 메시지(11-02)
                 }
             }
             self.request_redraw(id);
@@ -19091,13 +19091,13 @@ impl App {
             .get_mut(&gid)
             .is_some_and(ChatViewWidget::take_paste_request)
         {
-            if let Some(t) = nbeep_plat::clipboard::get_text() {
+            if let Some(t) = landchat_plat::clipboard::get_text() {
                 if let Some(c) = self.gchats.get_mut(&gid) {
                     c.paste(&t, &mut inv);
                 }
             } else if !self.try_clipboard_image_paste(id) {
                 // 텍스트도 이미지도 없다(③ 08-20 — 이미지는 파일 전송으로 폴백).
-                self.set_status(nbeep_core::t(nbeep_core::Msg::StPasteFail));
+                self.set_status(landchat_core::t(landchat_core::Msg::StPasteFail));
                 if let Some(mid) = self.main_id {
                     self.request_redraw(mid);
                 }
@@ -19156,14 +19156,14 @@ impl App {
     /// 구버전 구성원 평문 폴백 · 미연결 = 대기 큐 + 자동 연결 · 상태 바 요약.
     fn send_group_text(
         &mut self,
-        gid: nbeep_core::group::GroupId,
-        text: nbeep_core::SafeText,
-        reply: Option<(nbeep_core::ReplyRef, String)>,
+        gid: landchat_core::group::GroupId,
+        text: landchat_core::SafeText,
+        reply: Option<(landchat_core::ReplyRef, String)>,
         inv: &mut Invalidations,
     ) {
         // 방 발신(M5-1g) — 명부 기준 팬아웃(나 제외 · Group 스트림 · ADR §4).
         let Some(s) = self.groups.shared_by_id(gid) else {
-            self.set_status(nbeep_core::t(nbeep_core::Msg::StGroupGone));
+            self.set_status(landchat_core::t(landchat_core::Msg::StGroupGone));
             return;
         };
         let uid = s.roster.uid;
@@ -19176,7 +19176,7 @@ impl App {
             .filter(|m| *m != me)
             .collect();
         if members.is_empty() {
-            self.set_status(nbeep_core::t(nbeep_core::Msg::StGroupNoMembers));
+            self.set_status(landchat_core::t(landchat_core::Msg::StGroupNoMembers));
             return;
         }
         let (at_ms, wall) = now_stamp();
@@ -19209,14 +19209,14 @@ impl App {
             let knows = self.peer_knows_reply(*m);
             if let Some(conv) = self.conversations.get(m) {
                 let frame = match (&fallback_text, knows) {
-                    (Some(fb), false) => nbeep_core::SGroupMsg::Msg {
+                    (Some(fb), false) => landchat_core::SGroupMsg::Msg {
                         uid,
                         seq,
                         text: fb.clone(),
                         sender: None,
                         reply: None,
                     },
-                    _ => nbeep_core::SGroupMsg::Msg {
+                    _ => landchat_core::SGroupMsg::Msg {
                         uid,
                         seq,
                         text: text.as_str().to_string(),
@@ -19252,11 +19252,11 @@ impl App {
         // FR-G-4 — 전달 경과는 **상태 바**에만(정보성 라인이 스레드에 섞이면
         // 대화를 가린다 — 08-13 실기 피드백). 스레드에는 ⚠ 실패만 남긴다.
         self.set_status(if queued.is_empty() {
-            nbeep_core::tf(nbeep_core::Msg::GroupSendNoQueue, &[&sent.to_string()])
+            landchat_core::tf(landchat_core::Msg::GroupSendNoQueue, &[&sent.to_string()])
         } else {
             let names: Vec<String> = queued.iter().map(|p| self.peer_title(*p)).collect();
-            nbeep_core::tf(
-                nbeep_core::Msg::GroupSendQueued,
+            landchat_core::tf(
+                landchat_core::Msg::GroupSendQueued,
                 &[
                     &sent.to_string(),
                     &queued.len().to_string(),
@@ -19270,12 +19270,12 @@ impl App {
     /// 그룹 스레드에 시스템 안내 라인(FR-G-4 — 전달 상태는 스레드에서 보인다).
     fn push_group_note(
         &mut self,
-        gid: nbeep_core::group::GroupId,
+        gid: landchat_core::group::GroupId,
         note: &str,
         inv: &mut Invalidations,
     ) {
         let (at_ms, wall) = now_stamp();
-        let line = ChatLine::text(false, nbeep_core::sanitize_message(note), at_ms, wall);
+        let line = ChatLine::text(false, landchat_core::sanitize_message(note), at_ms, wall);
         self.group_threads
             .entry(gid)
             .or_default()
@@ -19317,7 +19317,7 @@ impl App {
             .iter()
             .filter(|s| s.roster.owner == me && s.roster.has_member(peer) && peer != me)
             .map(|s| {
-                nbeep_core::SGroupMsg::Invite {
+                landchat_core::SGroupMsg::Invite {
                     roster: s.roster.clone(),
                 }
                 .encode()
@@ -19365,8 +19365,8 @@ impl App {
                 n += 1;
             }
             if n > 0 {
-                self.set_status(nbeep_core::tf(
-                    nbeep_core::Msg::XferReofferN,
+                self.set_status(landchat_core::tf(
+                    landchat_core::Msg::XferReofferN,
                     &[&n.to_string()],
                 ));
                 self.pump_send_queue(peer);
@@ -19383,7 +19383,7 @@ impl App {
                     .map_or_else(|| "file".to_string(), |n| n.to_string_lossy().into_owned());
                 let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
                 if let Some(uid) = self.groups.shared_by_id(gid).map(|s| s.roster.uid) {
-                    hints.push(nbeep_core::xfer::encode_group_hint(&uid.0, &fname, size));
+                    hints.push(landchat_core::xfer::encode_group_hint(&uid.0, &fname, size));
                 }
                 self.send_queue.entry(peer).or_default().push_back(path);
                 let b = self.send_batch.entry(peer).or_insert((0, 0, 0, 0));
@@ -19417,7 +19417,7 @@ impl App {
             let sender_dev = knows_reply.then_some(self.identity.peer_id()); // P-10 kind 9(11-07 · 위와 같은 게이트)
             let sent = uid.is_some_and(|uid| {
                 self.conversations.get(&peer).is_some_and(|conv| {
-                    let frame = nbeep_core::SGroupMsg::Msg {
+                    let frame = landchat_core::SGroupMsg::Msg {
                         uid,
                         seq,
                         text: text.clone(),
@@ -19431,8 +19431,8 @@ impl App {
             if sent {
                 self.ledger.note_sent(peer);
                 // 성공 종결은 상태 바만 — 스레드는 대화 몫(08-13 실기 피드백).
-                self.set_status(nbeep_core::tf(
-                    nbeep_core::Msg::StfGroupPendingSent,
+                self.set_status(landchat_core::tf(
+                    landchat_core::Msg::StfGroupPendingSent,
                     &[&title],
                 ));
                 if let Some(mid) = self.main_id {
@@ -19441,7 +19441,7 @@ impl App {
             } else {
                 self.push_group_note(
                     gid,
-                    &nbeep_core::tf(nbeep_core::Msg::GroupDeliverFailed, &[&title]),
+                    &landchat_core::tf(landchat_core::Msg::GroupDeliverFailed, &[&title]),
                     &mut inv,
                 );
             }
@@ -19461,7 +19461,7 @@ impl App {
                     .map_or_else(|| "?".into(), |n| n.to_string_lossy().into_owned());
                 self.push_group_note(
                     gid,
-                    &nbeep_core::tf(nbeep_core::Msg::GroupFileDeliverFailed, &[&title, &name]),
+                    &landchat_core::tf(landchat_core::Msg::GroupFileDeliverFailed, &[&title, &name]),
                     &mut inv,
                 );
             }
@@ -19475,7 +19475,7 @@ impl App {
         for (gid, ..) in pends {
             self.push_group_note(
                 gid,
-                &nbeep_core::tf(nbeep_core::Msg::GroupDeliverFailedOffline, &[&title]),
+                &landchat_core::tf(landchat_core::Msg::GroupDeliverFailedOffline, &[&title]),
                 &mut inv,
             );
         }
@@ -19510,11 +19510,11 @@ impl App {
         let mut members: HashMap<PeerId, GxState> = HashMap::new();
         let mut sent_to: Vec<PeerId> = Vec::new();
         for &d in devs {
-            let gate_ok = match nbeep_core::check_send_eligibility(
+            let gate_ok = match landchat_core::check_send_eligibility(
                 self.effective_trust(d),
                 self.ledger.get(d),
             ) {
-                Ok(()) | Err(nbeep_core::DenyReason::NoMutualConversation) => true,
+                Ok(()) | Err(landchat_core::DenyReason::NoMutualConversation) => true,
                 Err(_) => false,
             };
             let cap_ok = self
@@ -19554,7 +19554,7 @@ impl App {
             vk,
             name,
             size,
-            nbeep_ui::XferLineState::GroupAgg {
+            landchat_ui::XferLineState::GroupAgg {
                 done: 0,
                 active: 0,
                 waiting: n,
@@ -19582,12 +19582,12 @@ impl App {
         vk: PeerId,
         name: &str,
         size: u64,
-        state: nbeep_ui::XferLineState,
+        state: landchat_ui::XferLineState,
     ) {
         let (at_ms, wall) = now_stamp();
-        let safe = nbeep_core::sanitize_message(name);
+        let safe = landchat_core::sanitize_message(name);
         let mut line = ChatLine::xfer(true, safe, size, at_ms, wall);
-        if let nbeep_ui::ChatBody::Xfer(x) = &mut line.body {
+        if let landchat_ui::ChatBody::Xfer(x) = &mut line.body {
             x.state = state;
         }
         let rep = self.file_target(vk);
@@ -19607,20 +19607,20 @@ impl App {
         vk: PeerId,
         name: &str,
         size: u64,
-        state: nbeep_ui::XferLineState,
+        state: landchat_ui::XferLineState,
     ) -> bool {
         let terminal = matches!(
             state,
-            nbeep_ui::XferLineState::Done { .. } | nbeep_ui::XferLineState::Failed { .. }
+            landchat_ui::XferLineState::Done { .. } | landchat_ui::XferLineState::Failed { .. }
         );
         let mut hit = false;
         for d in self.fold_group(vk) {
             let h = self.conversations.get_mut(&d).is_some_and(|c| {
-                nbeep_ui::update_xfer_named(&mut c.lines, true, name, size, state.clone())
+                landchat_ui::update_xfer_named(&mut c.lines, true, name, size, state.clone())
             }) || self
                 .parked_lines
                 .get_mut(&d)
-                .is_some_and(|l| nbeep_ui::update_xfer_named(l, true, name, size, state.clone()));
+                .is_some_and(|l| landchat_ui::update_xfer_named(l, true, name, size, state.clone()));
             if h {
                 if terminal {
                     self.record_history(d);
@@ -19670,7 +19670,7 @@ impl App {
 
     /// 카운터 재계산 → 풍선 갱신(`gx_refresh` 동형) — 전 기기 종결이면 요약 종결(Done/Failed · 그때만 이력).
     fn fx_refresh(&mut self, vk: PeerId, name: &str, size: u64) {
-        use nbeep_core::{t, Msg};
+        use landchat_core::{t, Msg};
         let Some(fx) = self.fold_xfers.get_mut(&vk).and_then(|v| {
             v.iter_mut()
                 .find(|x| !x.closed && x.name == name && (size == 0 || x.size == size))
@@ -19702,12 +19702,12 @@ impl App {
                 c[5],
             );
             if c[0] > 0 {
-                nbeep_ui::XferLineState::Done { note: summary }
+                landchat_ui::XferLineState::Done { note: summary }
             } else {
-                nbeep_ui::XferLineState::Failed { why: summary }
+                landchat_ui::XferLineState::Failed { why: summary }
             }
         } else {
-            nbeep_ui::XferLineState::GroupAgg {
+            landchat_ui::XferLineState::GroupAgg {
                 done: c[0],
                 active: c[1],
                 waiting: c[2],
@@ -19736,7 +19736,7 @@ impl App {
         }
     }
 
-    fn group_send_gid(&self, peer: PeerId, name: &str) -> Option<nbeep_core::group::GroupId> {
+    fn group_send_gid(&self, peer: PeerId, name: &str) -> Option<landchat_core::group::GroupId> {
         self.group_send_tags.get(&peer)?.iter().find_map(|(p, g)| {
             p.file_name()
                 .is_some_and(|n| n.to_string_lossy() == name)
@@ -19752,14 +19752,14 @@ impl App {
         peer: PeerId,
         name: &str,
         size: u64,
-    ) -> Option<nbeep_core::group::GroupId> {
+    ) -> Option<landchat_core::group::GroupId> {
         let uid = self
             .recv_group_hints
             .get(&peer)?
             .iter()
             .find_map(|(n, s, u)| (n == name && (size == 0 || *s == size)).then_some(*u))?;
-        let s = self.groups.shared_by_uid(nbeep_core::GroupUid(uid))?;
-        (s.mine != nbeep_store::MineState::Invited && s.roster.has_member(peer))
+        let s = self.groups.shared_by_uid(landchat_core::GroupUid(uid))?;
+        (s.mine != landchat_store::MineState::Invited && s.roster.has_member(peer))
             .then_some(s.local_id)
     }
 
@@ -19769,7 +19769,7 @@ impl App {
         peer: PeerId,
         name: &str,
         size: u64,
-    ) -> Option<nbeep_core::group::GroupId> {
+    ) -> Option<landchat_core::group::GroupId> {
         self.recv_group_live.iter().find_map(|(gid, v)| {
             v.iter()
                 .any(|(p, n, s)| *p == peer && n == name && (size == 0 || *s == size))
@@ -19780,7 +19780,7 @@ impl App {
     /// 수신 그룹 라인 등록(오퍼·manifest 도착 시) — 이벤트 라우팅·⏸▶✕ 대상 식별 키.
     fn recv_group_register(
         &mut self,
-        gid: nbeep_core::group::GroupId,
+        gid: landchat_core::group::GroupId,
         peer: PeerId,
         name: &str,
         size: u64,
@@ -19801,10 +19801,10 @@ impl App {
     /// 합산(수신 = recv_group_live의 발신자들 · 발신 = group_send_tags에 이 방이
     /// 걸린 구성원들). 개별 행에서는 같은 진행을 숨긴다(refresh_rows — 그룹발은
     /// 그룹 축으로).
-    fn group_row_xfer(&self, gid: nbeep_core::group::GroupId) -> Option<nbeep_ui::XferProgress> {
-        let mut agg: Option<nbeep_ui::XferProgress> = None;
-        let fold = |xp: &nbeep_ui::XferProgress, agg: &mut Option<nbeep_ui::XferProgress>| {
-            let a = agg.get_or_insert(nbeep_ui::XferProgress {
+    fn group_row_xfer(&self, gid: landchat_core::group::GroupId) -> Option<landchat_ui::XferProgress> {
+        let mut agg: Option<landchat_ui::XferProgress> = None;
+        let fold = |xp: &landchat_ui::XferProgress, agg: &mut Option<landchat_ui::XferProgress>| {
+            let a = agg.get_or_insert(landchat_ui::XferProgress {
                 done_bytes: 0,
                 total_bytes: 0,
                 done_files: 0,
@@ -19855,7 +19855,7 @@ impl App {
     }
 
     /// 이 방이 보이는 창 전부 재도(push_group_note의 꼬리와 동일 대상).
-    fn redraw_group(&mut self, gid: nbeep_core::group::GroupId) {
+    fn redraw_group(&mut self, gid: landchat_core::group::GroupId) {
         if self.single_open_group == Some(gid) {
             if let Some(mid) = self.main_id {
                 self.request_redraw(mid);
@@ -19876,19 +19876,19 @@ impl App {
     /// 동시 · DR-26). 재활성 가드 동형(재-Offer = 같은 전송의 연속 · M4-10c).
     fn push_group_xfer_line(
         &mut self,
-        gid: nbeep_core::group::GroupId,
+        gid: landchat_core::group::GroupId,
         mine: bool,
         from: Option<String>,
         name: &str,
         size: u64,
-        state: nbeep_ui::XferLineState,
+        state: landchat_ui::XferLineState,
     ) {
         let (at_ms, wall) = now_stamp();
-        let safe = nbeep_core::sanitize_message(name);
+        let safe = landchat_core::sanitize_message(name);
         let mut inv = Invalidations::default();
         let re_store = {
             let lines = self.group_threads.entry(gid).or_default();
-            nbeep_ui::reactivate_xfer_in(lines, mine, safe.as_str(), size)
+            landchat_ui::reactivate_xfer_in(lines, mine, safe.as_str(), size)
         };
         let re_view = self
             .gchats
@@ -19900,10 +19900,10 @@ impl App {
         }
         let terminal = matches!(
             state,
-            nbeep_ui::XferLineState::Done { .. } | nbeep_ui::XferLineState::Failed { .. }
+            landchat_ui::XferLineState::Done { .. } | landchat_ui::XferLineState::Failed { .. }
         );
         let mut line = ChatLine::xfer(mine, safe, size, at_ms, wall);
-        if let nbeep_ui::ChatBody::Xfer(x) = &mut line.body {
+        if let landchat_ui::ChatBody::Xfer(x) = &mut line.body {
             x.state = state;
         }
         if let Some(f) = from {
@@ -19932,19 +19932,19 @@ impl App {
     /// 반환 = 갱신된 라인이 있었는가(FIFO 폴백 판정용).
     fn set_group_xfer_line(
         &mut self,
-        gid: nbeep_core::group::GroupId,
+        gid: landchat_core::group::GroupId,
         mine: bool,
         name: &str,
         size: u64,
-        state: nbeep_ui::XferLineState,
+        state: landchat_ui::XferLineState,
     ) -> bool {
         let mut hit = self.group_threads.get_mut(&gid).is_some_and(|lines| {
-            nbeep_ui::update_xfer_named(lines, mine, name, size, state.clone())
+            landchat_ui::update_xfer_named(lines, mine, name, size, state.clone())
         });
         if hit
             && matches!(
                 state,
-                nbeep_ui::XferLineState::Done { .. } | nbeep_ui::XferLineState::Failed { .. }
+                landchat_ui::XferLineState::Done { .. } | landchat_ui::XferLineState::Failed { .. }
             )
         {
             self.record_group_history(gid); // 종결만 이력(1:1과 같은 규약 · M2-5b)
@@ -19963,7 +19963,7 @@ impl App {
     /// 다시 그린다. 종결 상태면 그 구성원 몫의 라우팅 표식도 정리한다.
     fn gx_note(
         &mut self,
-        gid: nbeep_core::group::GroupId,
+        gid: landchat_core::group::GroupId,
         peer: PeerId,
         name: &str,
         size: u64,
@@ -19999,8 +19999,8 @@ impl App {
 
     /// 카운터 재계산 → 풍선 갱신. 전 구성원 종결이면 요약 종결(Done/Failed)로
     /// 전환한다 — 그때만 기록 영속 대상이 된다(진행 중 재시작 = 1:1과 동일 소실).
-    fn gx_refresh(&mut self, gid: nbeep_core::group::GroupId, name: &str, size: u64) {
-        use nbeep_core::{t, Msg};
+    fn gx_refresh(&mut self, gid: landchat_core::group::GroupId, name: &str, size: u64) {
+        use landchat_core::{t, Msg};
         let Some(gx) = self.group_xfers.get_mut(&gid).and_then(|v| {
             v.iter_mut()
                 .find(|x| !x.closed && x.name == name && (size == 0 || x.size == size))
@@ -20035,12 +20035,12 @@ impl App {
                 c[5],
             );
             if c[0] > 0 {
-                nbeep_ui::XferLineState::Done { note: summary }
+                landchat_ui::XferLineState::Done { note: summary }
             } else {
-                nbeep_ui::XferLineState::Failed { why: summary }
+                landchat_ui::XferLineState::Failed { why: summary }
             }
         } else {
-            nbeep_ui::XferLineState::GroupAgg {
+            landchat_ui::XferLineState::GroupAgg {
                 done: c[0],
                 active: c[1],
                 waiting: c[2],
@@ -20055,7 +20055,7 @@ impl App {
     /// 이 상대의 그룹발 미종결 몫을 일괄 전이(세션 축 이벤트 — 실패·재-Offer 대기).
     fn gx_mark_peer(&mut self, peer: PeerId, st: GxState) {
         self.fx_mark_peer(peer, st); // 접힌 스레드 집계 몫도 같은 세션 축 이벤트(11-07)
-        let works: Vec<(nbeep_core::group::GroupId, String, u64)> = self
+        let works: Vec<(landchat_core::group::GroupId, String, u64)> = self
             .group_xfers
             .iter()
             .flat_map(|(gid, v)| {
@@ -20073,7 +20073,7 @@ impl App {
     /// 이 상대의 수신 그룹 라인을 일괄 종결(배치 거절·전체취소 — 1:1
     /// `fail_pending_xfer_lines`의 그룹판. 종결 라인은 named 갱신이 안 건드린다).
     fn fail_group_recv_lines(&mut self, peer: PeerId, why: &str) {
-        let targets: Vec<(nbeep_core::group::GroupId, String, u64)> = self
+        let targets: Vec<(landchat_core::group::GroupId, String, u64)> = self
             .recv_group_live
             .iter()
             .flat_map(|(gid, v)| {
@@ -20086,7 +20086,7 @@ impl App {
         // 걸린 방을 **지우기 전에** 붙잡아 둔다 — 정리 후 배너 재계산이 이 목록을
         // 못 찾으면 합산 배너·타이머가 잔존한다(실기 08-24 4차: 자동 취소 발화 후
         // "Receiving 0%·Cancel all·0:00"이 그대로 남던 것).
-        let mut gids: Vec<nbeep_core::group::GroupId> = Vec::new();
+        let mut gids: Vec<landchat_core::group::GroupId> = Vec::new();
         for (gid, _, _) in &targets {
             if !gids.contains(gid) {
                 gids.push(*gid);
@@ -20099,7 +20099,7 @@ impl App {
                 false,
                 &name,
                 size,
-                nbeep_ui::XferLineState::Failed { why: why.into() },
+                landchat_ui::XferLineState::Failed { why: why.into() },
             );
         }
         for v in self.recv_group_live.values_mut() {
@@ -20153,7 +20153,7 @@ impl App {
     /// 그룹 수신 합산 배너 재계산(M5-1h · 08-24 사용자 확정 — **수신자만**: 발신
     /// 풍선은 카운터가 전부지만 수신자는 전체 진척·전체취소가 필요하다). 이 방에
     /// 걸린 발신자들의 **수신 방향** 진행을 합산해 그룹 뷰 헤더 아래에 단다.
-    fn refresh_group_recv_banner(&mut self, gid: nbeep_core::group::GroupId) {
+    fn refresh_group_recv_banner(&mut self, gid: landchat_core::group::GroupId) {
         let peers: Vec<PeerId> = self
             .recv_group_live
             .get(&gid)
@@ -20178,7 +20178,7 @@ impl App {
 
     /// 이 상대가 걸린 방들의 수신 배너 일괄 재계산(진행·종결·취소 합류점).
     fn refresh_group_banners_for(&mut self, peer: PeerId) {
-        let gids: Vec<nbeep_core::group::GroupId> = self
+        let gids: Vec<landchat_core::group::GroupId> = self
             .recv_group_live
             .iter()
             .filter(|(_, v)| v.iter().any(|(p, _, _)| *p == peer))
@@ -20192,7 +20192,7 @@ impl App {
     /// 그룹 풍선 ✕ = **전송 제외**(M5-1h · 사용자 확정 08-23) — 1:N에서 일시정지는
     /// 송신자가 제어하기 어렵다: 제어는 제외 하나. 구성원별 처분 = 대기 = 철회 ·
     /// 진행·정지 = Cancel(수신측은 "사용자 취소" 실패 처리) · 완료 = 불변.
-    fn group_exclude_file(&mut self, gid: nbeep_core::group::GroupId, name: &str, size: u64) {
+    fn group_exclude_file(&mut self, gid: landchat_core::group::GroupId, name: &str, size: u64) {
         let Some((path, members)) = self.group_xfers.get(&gid).and_then(|v| {
             v.iter()
                 .find(|x| !x.closed && x.name == name && (size == 0 || x.size == size))
@@ -20266,12 +20266,12 @@ impl App {
         }
         self.set_status(format!(
             "{name} — {}",
-            nbeep_core::t(nbeep_core::Msg::XferExcluded)
+            landchat_core::t(landchat_core::Msg::XferExcluded)
         ));
     }
 
     /// 이 방이 지금 화면에 있는가(M5-1g unread 기준 — 1:1 `chat_visible`과 동형).
-    fn group_visible(&self, gid: nbeep_core::group::GroupId) -> bool {
+    fn group_visible(&self, gid: landchat_core::group::GroupId) -> bool {
         match self.mode {
             WindowMode::Single => self.single_open_group == Some(gid),
             WindowMode::Separate => self
@@ -20298,7 +20298,7 @@ impl App {
     fn open_invite_card(
         &mut self,
         el: &ActiveEventLoop,
-        uid: nbeep_core::GroupUid,
+        uid: landchat_core::GroupUid,
         owner: PeerId,
         from: &str,
         name: &str,
@@ -20306,15 +20306,15 @@ impl App {
     ) {
         self.open_choice_ex(
             el,
-            nbeep_core::t(nbeep_core::Msg::GroupInviteTitle),
-            &nbeep_core::tf(
-                nbeep_core::Msg::GroupInviteBody,
+            landchat_core::t(landchat_core::Msg::GroupInviteTitle),
+            &landchat_core::tf(
+                landchat_core::Msg::GroupInviteBody,
                 &[from, name, &n.to_string()],
             ),
-            nbeep_core::t(nbeep_core::Msg::BtnAccept),
-            nbeep_core::t(nbeep_core::Msg::BtnDecline),
-            Some(nbeep_core::t(nbeep_core::Msg::Later)),
-            Some(nbeep_core::t(nbeep_core::Msg::InviteNoMore)),
+            landchat_core::t(landchat_core::Msg::BtnAccept),
+            landchat_core::t(landchat_core::Msg::BtnDecline),
+            Some(landchat_core::t(landchat_core::Msg::Later)),
+            Some(landchat_core::t(landchat_core::Msg::InviteNoMore)),
             AlertCtx::GroupInvite {
                 uid,
                 owner,
@@ -20347,7 +20347,7 @@ impl App {
             .win_attrs()
             .with_title(format!(
                 "{APP_TITLE} — {}",
-                nbeep_core::t(nbeep_core::Msg::WinConfirm)
+                landchat_core::t(landchat_core::Msg::WinConfirm)
             ))
             .with_inner_size(winit::dpi::LogicalSize::new(
                 400.0,
@@ -20371,7 +20371,7 @@ impl App {
                 blinks: true,
             },
         );
-        let mut av = nbeep_ui::AlertWidget::new(title, message).with_choice(yes, no);
+        let mut av = landchat_ui::AlertWidget::new(title, message).with_choice(yes, no);
         if let Some(l) = later {
             av = av.with_third(l);
         }
@@ -20397,7 +20397,7 @@ impl App {
                         self.accept_inbound(session, path, via_server);
                     } else {
                         drop(session);
-                        self.set_status(nbeep_core::t(nbeep_core::Msg::StRemoteInboundDropped));
+                        self.set_status(landchat_core::t(landchat_core::Msg::StRemoteInboundDropped));
                         if let Some(mid) = self.main_id {
                             self.request_redraw(mid);
                         }
@@ -20408,13 +20408,13 @@ impl App {
                 if yes {
                     // 기존 제외 경로 재사용(소유자 검증·마지막 명부 배포 포함 — G4).
                     self.handle_group_action(
-                        nbeep_ui::GroupAction::RemoveMembers(gid, vec![peer]),
+                        landchat_ui::GroupAction::RemoveMembers(gid, vec![peer]),
                         el,
                     );
                     // 편집 후 구성원 모달을 새 명부로 다시 연다(이어서 편집).
                     self.open_group_members(gid);
                 } else {
-                    self.set_status(nbeep_core::t(nbeep_core::Msg::StRemoveCancel));
+                    self.set_status(landchat_core::t(landchat_core::Msg::StRemoveCancel));
                 }
             }
             AlertCtx::GroupReinvite {
@@ -20427,17 +20427,17 @@ impl App {
                     let _ = self.reinvite_member(gid, uid, peer, in_roster, el);
                 } else if in_roster {
                     self.handle_group_action(
-                        nbeep_ui::GroupAction::RemoveMembers(gid, vec![peer]),
+                        landchat_ui::GroupAction::RemoveMembers(gid, vec![peer]),
                         el,
                     );
                 } else if self.groups.forget_member(uid, peer) {
-                    self.set_status(nbeep_core::t(nbeep_core::Msg::BtnForget));
+                    self.set_status(landchat_core::t(landchat_core::Msg::BtnForget));
                 }
                 self.open_group_members(gid); // 편집 후 새 명부로 다시 연다(GroupKick과 같은 흐름)
             }
             AlertCtx::GroupForget { gid, uid, peer } => {
                 if yes && self.groups.forget_member(uid, peer) {
-                    self.set_status(nbeep_core::t(nbeep_core::Msg::BtnForget));
+                    self.set_status(landchat_core::t(landchat_core::Msg::BtnForget));
                 }
                 self.open_group_members(gid);
             }
@@ -20458,19 +20458,19 @@ impl App {
                             true,
                         );
                     }
-                    self.set_status(nbeep_core::tf(
-                        nbeep_core::Msg::StfFirstContactAccepted,
+                    self.set_status(landchat_core::tf(
+                        landchat_core::Msg::StfFirstContactAccepted,
                         &[&title, &n.to_string()],
                     ));
                 } else if block {
-                    self.apply_block(nbeep_core::BlockEntry::manual(
-                        nbeep_core::BlockAxis::Peer(peer),
+                    self.apply_block(landchat_core::BlockEntry::manual(
+                        landchat_core::BlockAxis::Peer(peer),
                         unix_now_ms(),
                         None,
                     ));
-                    self.set_status(nbeep_core::tf(
-                        nbeep_core::Msg::StfBlocked,
-                        &[&title, nbeep_core::t(nbeep_core::Msg::DurForever)],
+                    self.set_status(landchat_core::tf(
+                        landchat_core::Msg::StfBlocked,
+                        &[&title, landchat_core::t(landchat_core::Msg::DurForever)],
                     ));
                 }
                 // 무시 = 그림자 폐기(상대는 모른다) — 다음 메시지는 다시 카드로.
@@ -20483,7 +20483,7 @@ impl App {
                         BlockRow::Entry(axis) => self.remove_block(axis),
                     };
                     if ok {
-                        self.set_status(nbeep_core::t(nbeep_core::Msg::StUnblocked));
+                        self.set_status(landchat_core::t(landchat_core::Msg::StUnblocked));
                         self.refresh_and_redraw();
                     }
                 }
@@ -20496,7 +20496,7 @@ impl App {
                         self.set_status(m);
                     }
                 } else {
-                    self.set_status(nbeep_core::t(nbeep_core::Msg::StResetCancel));
+                    self.set_status(landchat_core::t(landchat_core::Msg::StResetCancel));
                 }
             }
             AlertCtx::SettingConfirm { key, value, prev } => {
@@ -20519,7 +20519,7 @@ impl App {
                     {
                         self.request_redraw(sid);
                     }
-                    self.set_status(nbeep_core::t(nbeep_core::Msg::StSettingCanceled));
+                    self.set_status(landchat_core::t(landchat_core::Msg::StSettingCanceled));
                 }
             }
             AlertCtx::GroupInvite { uid, owner, hard } => {
@@ -20533,8 +20533,8 @@ impl App {
                     } else {
                         self.pending_declines
                             .insert(uid, (owner, hard, unix_now_ms() + secs * 1000));
-                        self.set_status(nbeep_core::tf(
-                            nbeep_core::Msg::StfDeclineUndoHint,
+                        self.set_status(landchat_core::tf(
+                            landchat_core::Msg::StfDeclineUndoHint,
                             &[&secs.to_string()],
                         ));
                     }
@@ -20545,16 +20545,16 @@ impl App {
     }
 
     /// 초대 수락 본체(ADR-0012 G-4 · 11-04 스크립트 `group.accept`와 공용): 내 상태 Joined → 소유자에게 Accept → 구성원 연결.
-    fn accept_group_invite(&mut self, uid: nbeep_core::GroupUid, owner: PeerId) {
-        if self.groups.set_mine(uid, nbeep_store::MineState::Joined) {
-            let frame = nbeep_core::SGroupMsg::Accept { uid }.encode();
+    fn accept_group_invite(&mut self, uid: landchat_core::GroupUid, owner: PeerId) {
+        if self.groups.set_mine(uid, landchat_store::MineState::Joined) {
+            let frame = landchat_core::SGroupMsg::Accept { uid }.encode();
             self.send_group_frames(owner, vec![frame]);
             let name = self
                 .groups
                 .shared_by_uid(uid)
                 .map(|s| s.roster.name.as_str().to_string())
                 .unwrap_or_default();
-            self.set_status(nbeep_core::tf(nbeep_core::Msg::StfJoinedGroup, &[&name]));
+            self.set_status(landchat_core::tf(landchat_core::Msg::StfJoinedGroup, &[&name]));
             // 합류 = 구성원들과 연결(아바타·프로필은 세션 경유 · 08-14).
             self.connect_group_members(uid);
         }
@@ -20565,8 +20565,8 @@ impl App {
     /// 반환 = 보냈는가(아니면 "n시간 뒤 가능" 상태 바).
     fn reinvite_member(
         &mut self,
-        gid: nbeep_core::group::GroupId,
-        uid: nbeep_core::GroupUid,
+        gid: landchat_core::group::GroupId,
+        uid: landchat_core::GroupUid,
         peer: PeerId,
         in_roster: bool,
         el: &ActiveEventLoop,
@@ -20574,18 +20574,18 @@ impl App {
         let now = unix_now_ms();
         let hours = group_reinvite_hours(&self.settings);
         if let Some(m) = self.groups.member_meta(uid, peer) {
-            if m.state == nbeep_store::MemberState::Joined {
+            if m.state == landchat_store::MemberState::Joined {
                 return false; // 이미 구성원
             }
             if m.hard {
                 // 상대가 "다시 받지 않기"(S4) — 보내도 카드 없이 조용히 거절된다 · 보내지 않는다.
-                self.set_status(nbeep_core::t(nbeep_core::Msg::StReinviteBlocked));
+                self.set_status(landchat_core::t(landchat_core::Msg::StReinviteBlocked));
                 return false;
             }
             if let Some(wait_ms) = reinvite_wait_ms(m.last_ms, hours, now) {
                 let left_h = wait_ms.div_ceil(3_600_000).max(1);
-                self.set_status(nbeep_core::tf(
-                    nbeep_core::Msg::StfReinviteWait,
+                self.set_status(landchat_core::tf(
+                    landchat_core::Msg::StfReinviteWait,
                     &[&left_h.to_string()],
                 ));
                 return false;
@@ -20593,7 +20593,7 @@ impl App {
         }
         if in_roster {
             let Some(invite) = self.groups.shared_by_id(gid).map(|s| {
-                nbeep_core::SGroupMsg::Invite {
+                landchat_core::SGroupMsg::Invite {
                     roster: s.roster.clone(),
                 }
                 .encode()
@@ -20603,13 +20603,13 @@ impl App {
             self.send_group_frames(peer, vec![invite]);
             let _ = self
                 .groups
-                .note_member(uid, peer, nbeep_store::MemberState::Invited, now);
+                .note_member(uid, peer, landchat_store::MemberState::Invited, now);
         } else {
             // 거절 메모만 남은 상대 — 구성원 추가와 같은 길(명부 갱신·전원 배포·Invite · note_member Invited = 새 시작).
-            self.handle_group_action(nbeep_ui::GroupAction::AddMembers(gid, vec![peer]), el);
+            self.handle_group_action(landchat_ui::GroupAction::AddMembers(gid, vec![peer]), el);
         }
-        self.set_status(nbeep_core::tf(
-            nbeep_core::Msg::StfReinviteSent,
+        self.set_status(landchat_core::tf(
+            landchat_core::Msg::StfReinviteSent,
             &[&self.peer_title(peer)],
         ));
         self.refresh_and_redraw();
@@ -20633,7 +20633,7 @@ impl App {
         }
         let me = self.identity.peer_id();
         let limit = days.saturating_mul(86_400_000);
-        let targets: Vec<(nbeep_core::group::GroupId, nbeep_core::Roster, Vec<PeerId>)> = self
+        let targets: Vec<(landchat_core::group::GroupId, landchat_core::Roster, Vec<PeerId>)> = self
             .groups
             .shared_list()
             .iter()
@@ -20647,7 +20647,7 @@ impl App {
                     .filter(|p| *p != me)
                     .filter(|p| {
                         self.groups.member_meta(s.roster.uid, *p).is_some_and(|m| {
-                            m.state == nbeep_store::MemberState::Invited
+                            m.state == landchat_store::MemberState::Invited
                                 && (force || now >= m.at_ms.saturating_add(limit))
                         })
                     })
@@ -20661,7 +20661,7 @@ impl App {
         for (gid, mut roster, expired) in targets {
             roster.members.retain(|m| !expired.contains(m));
             roster.version += 1;
-            let frame = nbeep_core::SGroupMsg::Roster {
+            let frame = landchat_core::SGroupMsg::Roster {
                 roster: roster.clone(),
             }
             .encode();
@@ -20670,7 +20670,7 @@ impl App {
             }
             self.broadcast_roster(roster);
             let names: Vec<String> = expired.iter().map(|p| self.peer_title(*p)).collect();
-            let text = nbeep_core::tf(nbeep_core::Msg::StfInviteExpired, &[&names.join(", ")]);
+            let text = landchat_core::tf(landchat_core::Msg::StfInviteExpired, &[&names.join(", ")]);
             let mut inv = Invalidations::default();
             self.push_group_note(gid, &text, &mut inv);
             self.set_status(text);
@@ -20680,8 +20680,8 @@ impl App {
 
     /// 초대 거절 본체(11-04 스크립트 `group.decline`와 공용): 소유자에게 Decline → 내 쪽 방 제거.
     /// `hard`(S3 체크 · "다시 받지 않기") = 이 방의 다음 초대는 카드 없이 조용히 거절(S3 = 메모리 집합 · S4 = 영속+DeclineV2).
-    fn decline_group_invite(&mut self, uid: nbeep_core::GroupUid, owner: PeerId, hard: bool) {
-        let mut frames = vec![nbeep_core::SGroupMsg::Decline { uid }.encode()];
+    fn decline_group_invite(&mut self, uid: landchat_core::GroupUid, owner: PeerId, hard: bool) {
+        let mut frames = vec![landchat_core::SGroupMsg::Decline { uid }.encode()];
         if hard {
             // 영속 차단(S4 · groups.seg v6) — 이름은 지금 알 때 담아 둔다(방이 곧 지워진다).
             let name = self
@@ -20691,11 +20691,11 @@ impl App {
                 .unwrap_or_default();
             let _ = self.groups.block_invite(uid, &name, owner, unix_now_ms());
             // 구버전 소유자는 V2를 버리고 Decline만 처리(해석기 선배포 규약) — 둘 다 보낸다.
-            frames.push(nbeep_core::SGroupMsg::DeclineV2 { uid, hard: true }.encode());
+            frames.push(landchat_core::SGroupMsg::DeclineV2 { uid, hard: true }.encode());
         }
         self.send_group_frames(owner, frames);
         let _ = self.groups.remove_shared(uid);
-        self.set_status(nbeep_core::t(nbeep_core::Msg::StInviteDeclined));
+        self.set_status(landchat_core::t(landchat_core::Msg::StInviteDeclined));
     }
 
     /// 거절 실행 취소 창(S3) 만료 틱 — 기한이 지난 대기 거절을 보낸다.
@@ -20704,7 +20704,7 @@ impl App {
             return;
         }
         let now = unix_now_ms();
-        let due: Vec<(nbeep_core::GroupUid, PeerId, bool)> = self
+        let due: Vec<(landchat_core::GroupUid, PeerId, bool)> = self
             .pending_declines
             .iter()
             .filter(|(_, (_, _, at))| now >= *at)
@@ -20720,10 +20720,10 @@ impl App {
     /// 프로필(아바타)이 안 온다 — 프로필은 세션 경유가 원칙(DR-22)이라 브로드캐스트로
     /// 풀지 않고 연결로 푼다. 방 발신 즉시 도달률도 함께 오른다). 자동(창 안 열음) ·
     /// 중복은 ConnectLatch가 거른다(13 §12-1).
-    fn connect_group_members(&mut self, uid: nbeep_core::GroupUid) {
+    fn connect_group_members(&mut self, uid: landchat_core::GroupUid) {
         let me = self.identity.peer_id();
         let members: Vec<PeerId> = match self.groups.shared_by_uid(uid) {
-            Some(s) if s.mine != nbeep_store::MineState::Invited => s
+            Some(s) if s.mine != landchat_store::MineState::Invited => s
                 .roster
                 .members
                 .iter()
@@ -20738,8 +20738,8 @@ impl App {
     }
 
     /// 공유 그룹 프레임 처리(M5-1g · ADR-0012 §4) — **명부 검증 단일 지점**.
-    fn handle_sgroup(&mut self, peer: PeerId, msg: nbeep_core::SGroupMsg, el: &ActiveEventLoop) {
-        use nbeep_core::SGroupMsg as G;
+    fn handle_sgroup(&mut self, peer: PeerId, msg: landchat_core::SGroupMsg, el: &ActiveEventLoop) {
+        use landchat_core::SGroupMsg as G;
         let me = self.identity.peer_id();
         match msg {
             G::Invite { roster } => {
@@ -20751,20 +20751,20 @@ impl App {
                 // 다시 열지 않고 **명부 갱신으로만** 취급한다(G::Roster와 같은 처리 —
                 // 소유자는 상대의 수락 여부를 몰라 세션 성립마다 Invite를 재송한다).
                 if let Some(s) = self.groups.shared_by_uid(roster.uid) {
-                    if s.mine != nbeep_store::MineState::Invited {
+                    if s.mine != landchat_store::MineState::Invited {
                         let gid = s.local_id;
                         let ver = roster.version;
                         let uid = roster.uid;
                         if self
                             .groups
-                            .upsert_shared(roster, nbeep_store::MineState::Joined)
+                            .upsert_shared(roster, landchat_store::MineState::Joined)
                             .is_some()
                         {
                             let mut inv = Invalidations::default();
                             self.push_group_note(
                                 gid,
-                                &nbeep_core::tf(
-                                    nbeep_core::Msg::RosterUpdated,
+                                &landchat_core::tf(
+                                    landchat_core::Msg::RosterUpdated,
                                     &[&ver.to_string()],
                                 ),
                                 &mut inv,
@@ -20775,7 +20775,7 @@ impl App {
                         // ★ 수락 재통지(08-19 자가 치유) — 이미 수락한 방의 재초대(resync)에
                         //   Accept를 되보낸다. 소유자가 재시작으로 수락 기록을 잃어도
                         //   구성원 목록에서 나를 "초대 대기"로 오인하지 않게 한다(멱등).
-                        let ack = nbeep_core::SGroupMsg::Accept { uid }.encode();
+                        let ack = landchat_core::SGroupMsg::Accept { uid }.encode();
                         self.send_group_frames(peer, vec![ack]);
                         return; // 같은 버전 재송 = 조용히 무시(멱등)
                     }
@@ -20786,7 +20786,7 @@ impl App {
                 let n = roster.members.len();
                 if self
                     .groups
-                    .upsert_shared(roster, nbeep_store::MineState::Invited)
+                    .upsert_shared(roster, landchat_store::MineState::Invited)
                     .is_none()
                 {
                     return; // 구버전 재생 — 거부
@@ -20809,11 +20809,11 @@ impl App {
                     let _ = self.groups.note_member(
                         uid,
                         peer,
-                        nbeep_store::MemberState::Joined,
+                        landchat_store::MemberState::Joined,
                         unix_now_ms(),
                     );
-                    self.status = nbeep_core::tf(
-                        nbeep_core::Msg::InviteAcceptedBy,
+                    self.status = landchat_core::tf(
+                        landchat_core::Msg::InviteAcceptedBy,
                         &[&self.peer_title(peer)],
                     );
                     self.refresh_and_redraw();
@@ -20832,14 +20832,14 @@ impl App {
                 let _ = self.groups.note_member(
                     uid,
                     peer,
-                    nbeep_store::MemberState::Declined,
+                    landchat_store::MemberState::Declined,
                     unix_now_ms(),
                 );
                 roster.members.retain(|m| *m != peer);
                 roster.version += 1;
                 self.broadcast_roster(roster);
-                self.set_status(nbeep_core::tf(
-                    nbeep_core::Msg::StfInviteDeclinedBy,
+                self.set_status(landchat_core::tf(
+                    landchat_core::Msg::StfInviteDeclinedBy,
                     &[&self.peer_title(peer)],
                 ));
                 self.refresh_and_redraw();
@@ -20869,8 +20869,8 @@ impl App {
                     let name = s.roster.name.as_str().to_string();
                     let _ = self.groups.remove_shared(roster.uid);
                     self.close_group_views(gid);
-                    self.set_status(nbeep_core::tf(
-                        nbeep_core::Msg::StfRemovedFromGroup,
+                    self.set_status(landchat_core::tf(
+                        landchat_core::Msg::StfRemovedFromGroup,
                         &[&name],
                     ));
                     self.refresh_and_redraw();
@@ -20880,13 +20880,13 @@ impl App {
                 let uid = roster.uid;
                 if self
                     .groups
-                    .upsert_shared(roster, nbeep_store::MineState::Joined)
+                    .upsert_shared(roster, landchat_store::MineState::Joined)
                     .is_some()
                 {
                     let mut inv = Invalidations::default();
                     self.push_group_note(
                         gid,
-                        &nbeep_core::tf(nbeep_core::Msg::RosterUpdated, &[&ver.to_string()]),
+                        &landchat_core::tf(landchat_core::Msg::RosterUpdated, &[&ver.to_string()]),
                         &mut inv,
                     );
                     // 새 구성원과도 연결(아바타·프로필은 세션 경유 · 08-14).
@@ -20909,7 +20909,7 @@ impl App {
                 let Some(s) = self.groups.shared_by_uid(uid) else {
                     return; // 모르는 방(미수락·해산) — 버림(fail-closed)
                 };
-                if s.mine == nbeep_store::MineState::Invited || !s.roster.has_member(peer) {
+                if s.mine == landchat_store::MineState::Invited || !s.roster.has_member(peer) {
                     return; // 수락 전이거나 명부 밖 발신자
                 }
                 if !self.dedup.accept(peer, seq) {
@@ -20922,7 +20922,7 @@ impl App {
                 // 발신자 라벨 = 카카오톡류 수신 풍선 위 이름(기존 with_from 재사용).
                 // ★ 열쇠 `(발신 기기, seq)`(11-02) — 답장 참조·원본 점프의 근거(그룹 줄도 열쇠를 갖는다).
                 let reply_from = reply.as_ref().map(|r| self.reply_from_name(r.origin));
-                let line = ChatLine::text(false, nbeep_core::sanitize_message(&text), at_ms, wall)
+                let line = ChatLine::text(false, landchat_core::sanitize_message(&text), at_ms, wall)
                     .with_from(self.peer_title(peer))
                     .with_seq(seq)
                     .with_origin(peer)
@@ -20939,14 +20939,14 @@ impl App {
                 // OS 알림(M3-8) — 방 이름 제목 · 그룹 와이어에는 등급이 없다 = Normal · 팬아웃 표식 · 발신자 신뢰·경로로
                 //   판정. ★ 본문은 **무해화 뒤** 미리보기(11-06 수정 — 종전은 원문 String을 토스트에 그대로 실었다).
                 {
-                    let decision = nbeep_core::decide_alert(self.alert_input(
+                    let decision = landchat_core::decide_alert(self.alert_input(
                         peer,
-                        nbeep_core::Importance::Normal,
+                        landchat_core::Importance::Normal,
                         true,
                         0,
                     ));
                     let body = self.notify_body(
-                        nbeep_core::sanitize_message(&text).as_str(),
+                        landchat_core::sanitize_message(&text).as_str(),
                         decision.hide_preview,
                     );
                     self.notify_user(
@@ -20962,8 +20962,8 @@ impl App {
                 } else {
                     let e = self.gunread.entry(gid).or_insert(0);
                     *e = e.saturating_add(1);
-                    self.set_status(nbeep_core::tf(
-                        nbeep_core::Msg::StfGroupNewMsg,
+                    self.set_status(landchat_core::tf(
+                        landchat_core::Msg::StfGroupNewMsg,
                         &[&room, &self.peer_title(peer)],
                     ));
                     self.update_main_title();
@@ -20996,7 +20996,7 @@ impl App {
                 let mut inv = Invalidations::default();
                 self.push_group_note(
                     gid,
-                    &nbeep_core::tf(nbeep_core::Msg::MemberLeft, &[&who]),
+                    &landchat_core::tf(landchat_core::Msg::MemberLeft, &[&who]),
                     &mut inv,
                 );
                 self.refresh_and_redraw();
@@ -21017,7 +21017,7 @@ impl App {
                     let mut inv = Invalidations::default();
                     self.push_group_note(
                         gid,
-                        &nbeep_core::tf(nbeep_core::Msg::InviteSuggestDenied, &[&who]),
+                        &landchat_core::tf(landchat_core::Msg::InviteSuggestDenied, &[&who]),
                         &mut inv,
                     );
                     return;
@@ -21034,7 +21034,7 @@ impl App {
                 roster.members.sort();
                 roster.version += 1;
                 let uid = roster.uid;
-                let invite = nbeep_core::SGroupMsg::Invite {
+                let invite = landchat_core::SGroupMsg::Invite {
                     roster: roster.clone(),
                 }
                 .encode();
@@ -21044,13 +21044,13 @@ impl App {
                     self.send_group_frames(*p, vec![invite.clone()]);
                     let _ =
                         self.groups
-                            .note_member(uid, *p, nbeep_store::MemberState::Invited, now);
+                            .note_member(uid, *p, landchat_store::MemberState::Invited, now);
                 }
                 let mut inv = Invalidations::default();
                 self.push_group_note(
                     gid,
-                    &nbeep_core::tf(
-                        nbeep_core::Msg::InviteByMember,
+                    &landchat_core::tf(
+                        landchat_core::Msg::InviteByMember,
                         &[&who, &new.len().to_string()],
                     ),
                     &mut inv,
@@ -21081,7 +21081,7 @@ impl App {
         }
         // 프로필 연락처가 있으면 대화 열 때 함께 보여준다(M3-17 — 상세 UI 전 최소 노출).
         self.set_status(match self.peer_profiles.get(&peer) {
-            _ if offline => nbeep_core::t(nbeep_core::Msg::ChatOpenedOffline).into(),
+            _ if offline => landchat_core::t(landchat_core::Msg::ChatOpenedOffline).into(),
             Some(p) if p.email.is_some() || p.phone.is_some() || p.image_file.is_some() => {
                 let mut parts: Vec<String> = Vec::new();
                 if let Some(e) = &p.email {
@@ -21091,11 +21091,11 @@ impl App {
                     parts.push(ph.clone());
                 }
                 if p.image_file.is_some() {
-                    parts.push(nbeep_core::t(nbeep_core::Msg::StItemImagePresent).into());
+                    parts.push(landchat_core::t(landchat_core::Msg::StItemImagePresent).into());
                 }
-                nbeep_core::tf(nbeep_core::Msg::ChatOpenedProfile, &[&parts.join(" · ")])
+                landchat_core::tf(landchat_core::Msg::ChatOpenedProfile, &[&parts.join(" · ")])
             }
-            _ => nbeep_core::t(nbeep_core::Msg::ChatOpenedSession).into(),
+            _ => landchat_core::t(landchat_core::Msg::ChatOpenedSession).into(),
         });
         self.send_read_ack(peer); // 대화창 열기 = 받은 것 읽음(N-2 · 사용자 요청)
         let chat = self.build_chat_view(peer);
@@ -21152,7 +21152,7 @@ impl App {
                 let chrome = self.chrome_h(scale);
                 if chrome > 0 {
                     let menu_h = (30.0 * scale).round() as i32;
-                    let fb_h = (nbeep_ui::FILTER_H as f32 * scale).round() as i32;
+                    let fb_h = (landchat_ui::FILTER_H as f32 * scale).round() as i32;
                     let tb_h = chrome - menu_h - fb_h;
                     self.menu.set_scale(scale);
                     self.menu.set_bounds(Rect::new(0, 0, w, menu_h), &mut inv);
@@ -21211,7 +21211,7 @@ impl App {
             }
             Role::Picker => {
                 if let Some(pv) = &mut self.picker_view {
-                    use nbeep_ui::Control as _;
+                    use landchat_ui::Control as _;
                     pv.set_scale(scale);
                     pv.set_bounds(Rect::new(0, 0, w, h), &mut inv);
                 }
@@ -21282,14 +21282,14 @@ impl App {
     fn decline_remaining_request(&mut self, peer: PeerId) {
         if let Some(q) = self.pending_offers.remove(&peer) {
             for (xid, name, size, _) in q {
-                self.send_xfer_decision(peer, xid, false, nbeep_core::RejectWhy::Declined, None);
+                self.send_xfer_decision(peer, xid, false, landchat_core::RejectWhy::Declined, None);
                 self.set_xfer_line_named(
                     peer,
                     false,
                     &name,
                     size,
-                    nbeep_ui::XferLineState::Failed {
-                        why: nbeep_core::t(nbeep_core::Msg::XferCanceled).into(),
+                    landchat_ui::XferLineState::Failed {
+                        why: landchat_core::t(landchat_core::Msg::XferCanceled).into(),
                     },
                 );
             }
@@ -21332,12 +21332,12 @@ impl App {
             self.set_xfer_line(
                 peer,
                 true,
-                nbeep_ui::XferLineState::Failed {
-                    why: nbeep_core::t(nbeep_core::Msg::XferCanceled).into(),
+                landchat_ui::XferLineState::Failed {
+                    why: landchat_core::t(landchat_core::Msg::XferCanceled).into(),
                 },
             );
             self.clear_xfer(peer);
-            self.set_status(nbeep_core::t(nbeep_core::Msg::XferCanceled).to_string());
+            self.set_status(landchat_core::t(landchat_core::Msg::XferCanceled).to_string());
             self.redraw_conversation(peer);
             return;
         }
@@ -21374,17 +21374,17 @@ impl App {
                 self.fail_pending_xfer_lines(
                     peer,
                     false,
-                    nbeep_core::t(nbeep_core::Msg::XferCanceled).to_string(),
+                    landchat_core::t(landchat_core::Msg::XferCanceled).to_string(),
                 );
                 // 그룹 수신 라인·배너도 마감(M5-1h — 활성 분기와 대칭).
-                self.fail_group_recv_lines(peer, nbeep_core::t(nbeep_core::Msg::XferCanceled));
+                self.fail_group_recv_lines(peer, landchat_core::t(landchat_core::Msg::XferCanceled));
                 self.clear_xfer(peer);
-                self.set_status(nbeep_core::t(nbeep_core::Msg::XferCanceled).to_string());
+                self.set_status(landchat_core::t(landchat_core::Msg::XferCanceled).to_string());
                 return;
             }
             // 실패도 말한다(08-10 교훈 — 조용한 무반응은 디버깅 불가). 배너 잔존
             // 등으로 활성 xid가 없으면 왜 안 되는지 상태바로 알린다.
-            self.set_status(nbeep_core::t(nbeep_core::Msg::StNoActiveXfer));
+            self.set_status(landchat_core::t(landchat_core::Msg::StNoActiveXfer));
             if let Some(mid) = self.main_id {
                 self.request_redraw(mid);
             }
@@ -21419,26 +21419,26 @@ impl App {
             self.preparing_send.remove(&peer);
             self.resend_offers.remove(&peer);
             // 남은 미종결 발신 라인 일괄 종결(대기·정지 라인 영구 잔존 방지).
-            let why = nbeep_core::t(nbeep_core::Msg::XferCanceled).to_string();
+            let why = landchat_core::t(landchat_core::Msg::XferCanceled).to_string();
             while self.conversations.get_mut(&peer).is_some_and(|conv| {
-                nbeep_ui::update_xfer_in(
+                landchat_ui::update_xfer_in(
                     &mut conv.lines,
                     true,
-                    nbeep_ui::XferLineState::Failed { why: why.clone() },
+                    landchat_ui::XferLineState::Failed { why: why.clone() },
                 )
             }) {}
             // Paused 라인 잔여 종결(FIFO는 Paused를 건너뛴다).
             if let Some(conv) = self.conversations.get_mut(&peer) {
                 for line in conv.lines.iter_mut() {
                     if line.mine {
-                        if let nbeep_ui::ChatBody::Xfer(x) = &mut line.body {
+                        if let landchat_ui::ChatBody::Xfer(x) = &mut line.body {
                             if matches!(
                                 x.state,
-                                nbeep_ui::XferLineState::Paused { .. }
-                                    | nbeep_ui::XferLineState::Waiting
-                                    | nbeep_ui::XferLineState::Active { .. }
+                                landchat_ui::XferLineState::Paused { .. }
+                                    | landchat_ui::XferLineState::Waiting
+                                    | landchat_ui::XferLineState::Active { .. }
                             ) {
-                                x.state = nbeep_ui::XferLineState::Failed { why: why.clone() };
+                                x.state = landchat_ui::XferLineState::Failed { why: why.clone() };
                             }
                         }
                     }
@@ -21449,7 +21449,7 @@ impl App {
                 if let Some(chat) = self.chats.get_mut(&self.view_key(peer)) {
                     while chat.update_xfer_line(
                         true,
-                        nbeep_ui::XferLineState::Failed { why: why.clone() },
+                        landchat_ui::XferLineState::Failed { why: why.clone() },
                         &mut inv,
                     ) {}
                     // 뷰의 Paused 라인(FIFO가 건너뜀) — 이름 대상으로 종결.
@@ -21458,7 +21458,7 @@ impl App {
                             true,
                             n,
                             *sz,
-                            nbeep_ui::XferLineState::Failed { why: why.clone() },
+                            landchat_ui::XferLineState::Failed { why: why.clone() },
                             &mut inv,
                         );
                     }
@@ -21482,10 +21482,10 @@ impl App {
             self.fail_pending_xfer_lines(
                 peer,
                 false,
-                nbeep_core::t(nbeep_core::Msg::XferCanceled).to_string(),
+                landchat_core::t(landchat_core::Msg::XferCanceled).to_string(),
             );
             // 그룹 수신 라인(M5-1h)도 같은 사유로 마감(1:1 fail_pending과 짝).
-            self.fail_group_recv_lines(peer, nbeep_core::t(nbeep_core::Msg::XferCanceled));
+            self.fail_group_recv_lines(peer, landchat_core::t(landchat_core::Msg::XferCanceled));
             if let Some(sha) = self.resumed_recv.remove(&peer) {
                 // 수동 취소 = 의사 표시 — 보존 부분물도 함께 폐기(재개 제안 금지 · M4-10).
                 crate::part::remove_partial(crate::gate::CH_GUI, &sha);
@@ -21494,15 +21494,15 @@ impl App {
         self.set_xfer_line(
             peer,
             mine,
-            nbeep_ui::XferLineState::Failed {
-                why: nbeep_core::t(nbeep_core::Msg::XferCanceled).into(),
+            landchat_ui::XferLineState::Failed {
+                why: landchat_core::t(landchat_core::Msg::XferCanceled).into(),
             },
         );
         self.clear_xfer(peer);
         self.set_status(if sent {
-            nbeep_core::tf(nbeep_core::Msg::StfXferCancelled, &[&self.peer_title(peer)])
+            landchat_core::tf(landchat_core::Msg::StfXferCancelled, &[&self.peer_title(peer)])
         } else {
-            nbeep_core::t(nbeep_core::Msg::StXferCancelLocalOnly).into()
+            landchat_core::t(landchat_core::Msg::StXferCancelLocalOnly).into()
         });
         self.redraw_conversation(peer);
     }
@@ -21510,8 +21510,8 @@ impl App {
     /// 라인별 트랜스포트 제어 실행(M4-2e) — 채팅창 안 항목 옆 아이콘을 큐·액터·
     /// 와이어로 옮긴다. 발신 = 로컬 큐/액터 게이트 · 수신 = 와이어 PauseReq/
     /// ResumeReq(구버전 발신자는 무시 = 자연 강등).
-    fn handle_xfer_ctl(&mut self, peer: PeerId, ctl: nbeep_ui::XferCtl) {
-        use nbeep_ui::{XferCtlAct as A, XferLineState as St};
+    fn handle_xfer_ctl(&mut self, peer: PeerId, ctl: landchat_ui::XferCtl) {
+        use landchat_ui::{XferCtlAct as A, XferLineState as St};
         let done_now = |app: &Self, sending: bool| -> u64 {
             app.xfer_progress
                 .get(&peer)
@@ -21603,7 +21603,7 @@ impl App {
                         &ctl.name,
                         ctl.size,
                         St::Failed {
-                            why: nbeep_core::t(nbeep_core::Msg::XferCanceled).into(),
+                            why: landchat_core::t(landchat_core::Msg::XferCanceled).into(),
                         },
                     );
                     self.refresh_send_batch(peer);
@@ -21621,7 +21621,7 @@ impl App {
                         &ctl.name,
                         ctl.size,
                         St::Failed {
-                            why: nbeep_core::t(nbeep_core::Msg::XferCanceled).into(),
+                            why: landchat_core::t(landchat_core::Msg::XferCanceled).into(),
                         },
                     );
                 }
@@ -21634,7 +21634,7 @@ impl App {
                 if let Some(xid) = xid_by_name.or_else(|| self.active_recv.get(&peer).copied()) {
                     if let Some(c) = self.conversations.get(&peer) {
                         let _ = c.out_tx.send(SessionCmd::Control(vec![
-                            nbeep_core::xfer::encode_pause_req(xid, true),
+                            landchat_core::xfer::encode_pause_req(xid, true),
                         ]));
                     }
                     let done = done_now(self, false);
@@ -21649,7 +21649,7 @@ impl App {
                 if let Some(xid) = xid_by_name.or_else(|| self.active_recv.get(&peer).copied()) {
                     if let Some(c) = self.conversations.get(&peer) {
                         let _ = c.out_tx.send(SessionCmd::Control(vec![
-                            nbeep_core::xfer::encode_pause_req(xid, false),
+                            landchat_core::xfer::encode_pause_req(xid, false),
                         ]));
                     }
                     let done = done_now(self, false);
@@ -21691,7 +21691,7 @@ impl App {
                     &ctl.name,
                     ctl.size,
                     St::Failed {
-                        why: nbeep_core::t(nbeep_core::Msg::XferCanceled).into(),
+                        why: landchat_core::t(landchat_core::Msg::XferCanceled).into(),
                     },
                 );
                 self.note_xfer_state_change(peer);
@@ -21708,7 +21708,7 @@ impl App {
         peer: PeerId,
         mine: bool,
         name: &str,
-        state: nbeep_ui::XferLineState,
+        state: landchat_ui::XferLineState,
     ) {
         // ★ 그룹발 라우팅(M5-1h) — 이름이 있으니 방·풍선을 바로 되찾는다.
         if mine {
@@ -21726,7 +21726,7 @@ impl App {
             // 종결 = 표식 소비(1:1 오라우팅 방지 — consume_recv_group_hint 주석).
             if matches!(
                 state,
-                nbeep_ui::XferLineState::Done { .. } | nbeep_ui::XferLineState::Failed { .. }
+                landchat_ui::XferLineState::Done { .. } | landchat_ui::XferLineState::Failed { .. }
             ) {
                 self.consume_recv_group_hint(peer, name, 0);
             }
@@ -21736,7 +21736,7 @@ impl App {
         let hit = {
             let mut any = false;
             if let Some(conv) = self.conversations.get_mut(&peer) {
-                any |= nbeep_ui::update_xfer_named(&mut conv.lines, mine, name, 0, state.clone());
+                any |= landchat_ui::update_xfer_named(&mut conv.lines, mine, name, 0, state.clone());
             }
             let mut inv = Invalidations::default();
             if let Some(chat) = self.chats.get_mut(&self.view_key(peer)) {
@@ -21756,7 +21756,7 @@ impl App {
         mine: bool,
         name: &str,
         size: u64,
-        state: nbeep_ui::XferLineState,
+        state: landchat_ui::XferLineState,
     ) {
         // ★ 그룹발 라우팅(M5-1h) — 발신 = 구성원 상태로 접어 카운터에 · 수신 =
         //   그룹 스레드의 그 라인에 1:1 동형 갱신.
@@ -21775,7 +21775,7 @@ impl App {
             // 종결 = 표식 소비(1:1 오라우팅 방지 — consume_recv_group_hint 주석).
             if matches!(
                 state,
-                nbeep_ui::XferLineState::Done { .. } | nbeep_ui::XferLineState::Failed { .. }
+                landchat_ui::XferLineState::Done { .. } | landchat_ui::XferLineState::Failed { .. }
             ) {
                 self.consume_recv_group_hint(peer, name, size);
             }
@@ -21783,7 +21783,7 @@ impl App {
             return;
         }
         if let Some(conv) = self.conversations.get_mut(&peer) {
-            nbeep_ui::update_xfer_named(&mut conv.lines, mine, name, size, state.clone());
+            landchat_ui::update_xfer_named(&mut conv.lines, mine, name, size, state.clone());
         }
         let mut inv = Invalidations::default();
         if let Some(chat) = self.chats.get_mut(&self.view_key(peer)) {
@@ -21823,7 +21823,7 @@ impl App {
             let title = std::path::Path::new(&qp)
                 .file_stem()
                 .map(|s| s.to_string_lossy().into_owned())
-                .unwrap_or_else(|| nbeep_core::t(nbeep_core::Msg::ImageTitleFallback).into());
+                .unwrap_or_else(|| landchat_core::t(landchat_core::Msg::ImageTitleFallback).into());
             self.open_image_view(el, id, qp, title);
         }
         // ★ 답장 원본 점프 실패(11-02) — 이 대화에 원본이 없다(기록 상한·다른 기기 기록).
@@ -21832,7 +21832,7 @@ impl App {
             .get_mut(&peer)
             .is_some_and(ChatViewWidget::take_jump_missing)
         {
-            self.set_status(nbeep_core::t(nbeep_core::Msg::StReplyOrigMissing));
+            self.set_status(landchat_core::t(landchat_core::Msg::StReplyOrigMissing));
             if let Some(mid) = self.main_id {
                 self.request_redraw(mid);
             }
@@ -21844,11 +21844,11 @@ impl App {
             .and_then(ChatViewWidget::take_copy_text)
         {
             // 실패도 말한다(조용한 무반응은 디버깅 불가 — 08-10 실기에서 배운 것).
-            let ok = nbeep_plat::clipboard::set_text(&t);
+            let ok = landchat_plat::clipboard::set_text(&t);
             self.set_status(copied_status(ok, &t));
             if ok {
                 if let Some(c) = self.chats.get_mut(&peer) {
-                    c.show_hud(nbeep_core::t(nbeep_core::Msg::HudCopied)); // 순간 메시지(11-02)
+                    c.show_hud(landchat_core::t(landchat_core::Msg::HudCopied)); // 순간 메시지(11-02)
                 }
             }
             self.request_redraw(id);
@@ -21862,13 +21862,13 @@ impl App {
             .get_mut(&peer)
             .is_some_and(ChatViewWidget::take_paste_request)
         {
-            if let Some(t) = nbeep_plat::clipboard::get_text() {
+            if let Some(t) = landchat_plat::clipboard::get_text() {
                 if let Some(c) = self.chats.get_mut(&peer) {
                     c.paste(&t, &mut inv);
                 }
             } else if !self.try_clipboard_image_paste(id) {
                 // 텍스트도 이미지도 없다(③ 08-20 — 이미지는 파일 전송으로 폴백).
-                self.set_status(nbeep_core::t(nbeep_core::Msg::StPasteFail));
+                self.set_status(landchat_core::t(landchat_core::Msg::StPasteFail));
                 if let Some(mid) = self.main_id {
                     self.request_redraw(mid);
                 }
@@ -21881,7 +21881,7 @@ impl App {
             .get_mut(&peer)
             .is_some_and(ChatViewWidget::take_grade_notice)
         {
-            self.set_status(nbeep_core::t(nbeep_core::Msg::StUrgentArmed));
+            self.set_status(landchat_core::t(landchat_core::Msg::StUrgentArmed));
             if let Some(mid) = self.main_id {
                 self.request_redraw(mid);
             }
@@ -21932,7 +21932,7 @@ impl App {
                 WindowMode::Single => {
                     self.single_open = None;
                     self.set_main_ime(false); // 목록 복귀 = 직접 조합 모드
-                    self.set_status(nbeep_core::t(nbeep_core::Msg::ListNavHint));
+                    self.set_status(landchat_core::t(landchat_core::Msg::ListNavHint));
                     // 복귀 재레이아웃 — 대화 중 크롬 0으로 잡힌 목록 bounds를
                     // 크롬 아래로 되돌린다(없으면 목록이 메뉴·툴바 뒤에 숨는다).
                     self.layout_window(id);
@@ -21956,7 +21956,7 @@ impl App {
         } else {
             DV::Detail
         };
-        if !self.user_trace && !nbeep_core::devlog::wants(DL::User, level) {
+        if !self.user_trace && !landchat_core::devlog::wants(DL::User, level) {
             return;
         }
         let line = line();
@@ -22136,8 +22136,8 @@ impl App {
                 // 확대 미리보기(08-16) — Esc = 닫기(카드류 관례). 그 외 입력 없음.
                 if matches!(
                     ev,
-                    nbeep_ui::InputEvent::Key {
-                        key: nbeep_ui::Key::Escape,
+                    landchat_ui::InputEvent::Key {
+                        key: landchat_ui::Key::Escape,
                         ..
                     }
                 ) {
@@ -22180,8 +22180,8 @@ impl App {
                         //   제출 Enter의 잔향이 목록 캐럿 행을 활성화하지 않게.
                         let stray_enter = matches!(
                             ev,
-                            nbeep_ui::InputEvent::Key {
-                                key: nbeep_ui::Key::Enter,
+                            landchat_ui::InputEvent::Key {
+                                key: landchat_ui::Key::Enter,
                                 ..
                             }
                         ) && self.now_ms() < self.enter_guard_until_ms;
@@ -22209,7 +22209,7 @@ impl App {
                             "broadcast" => self.open_name_prompt(
                                 el,
                                 NamePurpose::Broadcast,
-                                nbeep_core::t(nbeep_core::Msg::BroadcastTitle),
+                                landchat_core::t(landchat_core::Msg::BroadcastTitle),
                                 "",
                             ),
                             "about" => self.open_about(el),
@@ -22227,7 +22227,7 @@ impl App {
                                 // 목록 갱신(사용자 요청) — 발견 테이블·신뢰·세션 상태 재조립.
                                 self.refresh_rows(&mut inv);
                                 self.status =
-                                    nbeep_core::t(nbeep_core::Msg::RefreshList).to_string();
+                                    landchat_core::t(landchat_core::Msg::RefreshList).to_string();
                             }
                             // 직접 등록(DR-19 수동 엔드포인트) — 별도 모달 창(M3-16).
                             "add" => self.open_add_endpoint(el),
@@ -22239,7 +22239,7 @@ impl App {
                                 self.open_settings(el);
                                 if let Some(sv) = &mut self.settings_view {
                                     let mut sinv = Invalidations::default();
-                                    sv.select_category(nbeep_core::Msg::CatServer, &mut sinv);
+                                    sv.select_category(landchat_core::Msg::CatServer, &mut sinv);
                                 }
                                 if let Some((id, _)) =
                                     self.windows.iter().find(|(_, e)| e.role == Role::Settings)
@@ -22263,8 +22263,8 @@ impl App {
                             && self.now_ms() < self.enter_guard_until_ms);
                     match self.list.take_activated() {
                         Some(_) if stray_act => {}
-                        Some(nbeep_ui::Activated::Peer(peer)) => self.activate(peer, el),
-                        Some(nbeep_ui::Activated::Group(gid)) => self.open_group_thread(gid, el),
+                        Some(landchat_ui::Activated::Peer(peer)) => self.activate(peer, el),
+                        Some(landchat_ui::Activated::Group(gid)) => self.open_group_thread(gid, el),
                         None => {}
                     }
                     // 우클릭 ▸ 프로필 보기(M3-17).
@@ -22276,9 +22276,9 @@ impl App {
                         self.trust.set_fav(peer, fav);
                         self.refresh_and_redraw();
                         self.set_status(if fav {
-                            nbeep_core::tf(nbeep_core::Msg::FavPinned, &[&self.peer_title(peer)])
+                            landchat_core::tf(landchat_core::Msg::FavPinned, &[&self.peer_title(peer)])
                         } else {
-                            nbeep_core::tf(nbeep_core::Msg::FavUnpinned, &[&self.peer_title(peer)])
+                            landchat_core::tf(landchat_core::Msg::FavUnpinned, &[&self.peer_title(peer)])
                         });
                     }
                     // 우클릭 ▸ 목록에서 삭제(08-17) — 핀·캐시 파일까지 지운다.
@@ -22288,23 +22288,23 @@ impl App {
                     // 우클릭 ▸ 차단(BL-3 · docs/38 §6) — Peer 축 · 기간 선택.
                     if let Some((peer, code)) = self.list.take_block_request() {
                         let (dur, label) = match code {
-                            0 => (Some(nbeep_core::block::DUR_1H_MS), nbeep_core::Msg::Hours1),
+                            0 => (Some(landchat_core::block::DUR_1H_MS), landchat_core::Msg::Hours1),
                             1 => (
-                                Some(nbeep_core::block::DUR_24H_MS),
-                                nbeep_core::Msg::Hours24,
+                                Some(landchat_core::block::DUR_24H_MS),
+                                landchat_core::Msg::Hours24,
                             ),
-                            2 => (Some(nbeep_core::block::DUR_7D_MS), nbeep_core::Msg::Days7),
-                            _ => (None, nbeep_core::Msg::DurForever),
+                            2 => (Some(landchat_core::block::DUR_7D_MS), landchat_core::Msg::Days7),
+                            _ => (None, landchat_core::Msg::DurForever),
                         };
                         let title = self.peer_title(peer);
-                        self.apply_block(nbeep_core::BlockEntry::manual(
-                            nbeep_core::BlockAxis::Peer(peer),
+                        self.apply_block(landchat_core::BlockEntry::manual(
+                            landchat_core::BlockAxis::Peer(peer),
                             unix_now_ms(),
                             dur,
                         ));
-                        self.set_status(nbeep_core::tf(
-                            nbeep_core::Msg::StfBlocked,
-                            &[&title, nbeep_core::t(label)],
+                        self.set_status(landchat_core::tf(
+                            landchat_core::Msg::StfBlocked,
+                            &[&title, landchat_core::t(label)],
                         ));
                     }
                     // 그룹 행동(M5-1) — 저장소 반영·이름 모달은 여기(호스트) 몫.
@@ -22360,8 +22360,8 @@ impl App {
                     // 검증 실패(08-20) — 확정 즉시 경고 모달(원복은 위젯이 끝냈다).
                     for w in warnings {
                         self.pending_alert = Some((
-                            nbeep_core::t(nbeep_core::Msg::ValOutOfRangeTitle).to_string(),
-                            nbeep_core::t(w).to_string(),
+                            landchat_core::t(landchat_core::Msg::ValOutOfRangeTitle).to_string(),
+                            landchat_core::t(w).to_string(),
                             Some(id),
                         ));
                     }
@@ -22404,23 +22404,23 @@ impl App {
                 pv.on_event(&ev, &mut inv);
                 match pv.take_action() {
                     // 행동 없음 = 보이는 변화(hover·선택·목록)만 — sql file_win처럼 매 입력 다시 그린다.
-                    nbeep_ui::PickerAction::None => inv.push(Rect::new(0, 0, 1, 1)),
-                    nbeep_ui::PickerAction::CopyText(text) => {
-                        self.set_status(if nbeep_plat::clipboard::set_text(&text) {
-                            nbeep_core::t(nbeep_core::Msg::NoteAddrCopied).to_string()
+                    landchat_ui::PickerAction::None => inv.push(Rect::new(0, 0, 1, 1)),
+                    landchat_ui::PickerAction::CopyText(text) => {
+                        self.set_status(if landchat_plat::clipboard::set_text(&text) {
+                            landchat_core::t(landchat_core::Msg::NoteAddrCopied).to_string()
                         } else {
-                            nbeep_core::t(nbeep_core::Msg::ClipboardWriteFailed).to_string()
+                            landchat_core::t(landchat_core::Msg::ClipboardWriteFailed).to_string()
                         });
                     }
-                    nbeep_ui::PickerAction::Cancel => {
+                    landchat_ui::PickerAction::Cancel => {
                         self.close_picker(id);
                         return;
                     }
-                    nbeep_ui::PickerAction::Confirm(p) => {
+                    landchat_ui::PickerAction::Confirm(p) => {
                         self.finish_picker(id, vec![p]);
                         return;
                     }
-                    nbeep_ui::PickerAction::ConfirmMany(v) => {
+                    landchat_ui::PickerAction::ConfirmMany(v) => {
                         self.finish_picker(id, v);
                         return;
                     }
@@ -22466,10 +22466,10 @@ impl App {
                         let label = self.block_row_value(&r);
                         self.open_choice(
                             el,
-                            nbeep_core::t(nbeep_core::Msg::UnblockTitle),
-                            &nbeep_core::tf(nbeep_core::Msg::UnblockAskAxis, &[&label]),
-                            nbeep_core::t(nbeep_core::Msg::BtnUnblock),
-                            nbeep_core::t(nbeep_core::Msg::OfferCancel),
+                            landchat_core::t(landchat_core::Msg::UnblockTitle),
+                            &landchat_core::tf(landchat_core::Msg::UnblockAskAxis, &[&label]),
+                            landchat_core::t(landchat_core::Msg::BtnUnblock),
+                            landchat_core::t(landchat_core::Msg::OfferCancel),
                             AlertCtx::BlockUnblock { row: r },
                         );
                     }
@@ -22492,46 +22492,46 @@ impl App {
                                     });
                                     match info {
                                         Some((uid, _, Some(meta)))
-                                            if meta.state == nbeep_store::MemberState::Declined
+                                            if meta.state == landchat_store::MemberState::Declined
                                                 && meta.hard =>
                                         {
                                             // 상대가 차단(S4) — 재초대 불가 · 기록 지우기만.
                                             self.open_choice(
                                                 el,
-                                                nbeep_core::t(nbeep_core::Msg::MemberReinviteTitle),
+                                                landchat_core::t(landchat_core::Msg::MemberReinviteTitle),
                                                 &format!(
                                                     "'{name}' — {}",
-                                                    nbeep_core::t(
-                                                        nbeep_core::Msg::MemberDeclinedHard
+                                                    landchat_core::t(
+                                                        landchat_core::Msg::MemberDeclinedHard
                                                     )
                                                 ),
-                                                nbeep_core::t(nbeep_core::Msg::BtnForget),
-                                                nbeep_core::t(nbeep_core::Msg::OfferCancel),
+                                                landchat_core::t(landchat_core::Msg::BtnForget),
+                                                landchat_core::t(landchat_core::Msg::OfferCancel),
                                                 AlertCtx::GroupForget { gid, uid, peer },
                                             );
                                         }
                                         Some((uid, in_roster, meta))
                                             if meta.map(|m| m.state)
-                                                != Some(nbeep_store::MemberState::Joined) =>
+                                                != Some(landchat_store::MemberState::Joined) =>
                                         {
                                             let state = match meta.map(|m| m.state) {
-                                                Some(nbeep_store::MemberState::Declined) => {
-                                                    nbeep_core::t(nbeep_core::Msg::MemberDeclined)
+                                                Some(landchat_store::MemberState::Declined) => {
+                                                    landchat_core::t(landchat_core::Msg::MemberDeclined)
                                                 }
-                                                _ => nbeep_core::t(nbeep_core::Msg::MemberPending),
+                                                _ => landchat_core::t(landchat_core::Msg::MemberPending),
                                             };
                                             self.open_choice(
                                                 el,
-                                                nbeep_core::t(nbeep_core::Msg::MemberReinviteTitle),
-                                                &nbeep_core::tf(
-                                                    nbeep_core::Msg::MemberReinviteAsk,
+                                                landchat_core::t(landchat_core::Msg::MemberReinviteTitle),
+                                                &landchat_core::tf(
+                                                    landchat_core::Msg::MemberReinviteAsk,
                                                     &[&name, state],
                                                 ),
-                                                nbeep_core::t(nbeep_core::Msg::BtnReinvite),
-                                                nbeep_core::t(if in_roster {
-                                                    nbeep_core::Msg::BtnKick
+                                                landchat_core::t(landchat_core::Msg::BtnReinvite),
+                                                landchat_core::t(if in_roster {
+                                                    landchat_core::Msg::BtnKick
                                                 } else {
-                                                    nbeep_core::Msg::BtnForget
+                                                    landchat_core::Msg::BtnForget
                                                 }),
                                                 AlertCtx::GroupReinvite {
                                                     gid,
@@ -22543,10 +22543,10 @@ impl App {
                                         }
                                         _ => self.open_choice(
                                             el,
-                                            nbeep_core::t(nbeep_core::Msg::KickTitle),
-                                            &nbeep_core::tf(nbeep_core::Msg::KickAsk, &[&name]),
-                                            nbeep_core::t(nbeep_core::Msg::BtnKick),
-                                            nbeep_core::t(nbeep_core::Msg::OfferCancel),
+                                            landchat_core::t(landchat_core::Msg::KickTitle),
+                                            &landchat_core::tf(landchat_core::Msg::KickAsk, &[&name]),
+                                            landchat_core::t(landchat_core::Msg::BtnKick),
+                                            landchat_core::t(landchat_core::Msg::OfferCancel),
                                             AlertCtx::GroupKick { gid, peer },
                                         ),
                                     }
@@ -22607,10 +22607,10 @@ impl App {
                     // SAS 대조 완료(M3-6) — 사람이 확인했다는 선언을 신뢰 저장소에
                     // 승격(FingerprintVerified · write-through 영속). 배지는 파란
                     // 실(verified)로 — 목록·카드가 즉시 따라간다.
-                    use nbeep_core::TrustStore as _;
+                    use landchat_core::TrustStore as _;
                     self.trust.verify(peer);
                     self.status =
-                        nbeep_core::tf(nbeep_core::Msg::StfVerified, &[&self.peer_title(peer)]);
+                        landchat_core::tf(landchat_core::Msg::StfVerified, &[&self.peer_title(peer)]);
                     let mut rinv = Invalidations::default();
                     self.refresh_rows(&mut rinv);
                     self.refresh_peer_info_card(peer); // 버튼 → ✓ 완료 표시로
@@ -22637,10 +22637,10 @@ impl App {
                 }
                 // 지문 복사(M3-26) — 위젯은 I/O를 모른다 · 클립보드 쓰기는 여기.
                 if let Some(fp) = copy_fp {
-                    self.set_status(if nbeep_plat::clipboard::set_text(&fp) {
-                        nbeep_core::t(nbeep_core::Msg::StFpCopied).to_string()
+                    self.set_status(if landchat_plat::clipboard::set_text(&fp) {
+                        landchat_core::t(landchat_core::Msg::StFpCopied).to_string()
                     } else {
-                        nbeep_core::t(nbeep_core::Msg::CopyFailedNoClipboard).to_string()
+                        landchat_core::t(landchat_core::Msg::CopyFailedNoClipboard).to_string()
                     });
                     if let Some(mid) = self.main_id {
                         self.request_redraw(mid);
@@ -22696,7 +22696,7 @@ impl App {
                 if let Some(qp) = preview {
                     let secret = self.identity.wrap_secret();
                     let meta = crate::gate::read_qmeta(std::path::Path::new(&qp), &secret);
-                    if meta.as_ref().map(|m| m.risk) == Some(nbeep_core::RiskLevel::Archive) {
+                    if meta.as_ref().map(|m| m.risk) == Some(landchat_core::RiskLevel::Archive) {
                         // 아카이브 재클릭 = **내용 목록**(M4-4 ⓐ — 해제 없는 중앙
                         // 디렉터리 목록 · 이미지의 확대 미리보기와 같은 진입점).
                         // 개봉(수백 MB 가능)은 워커 — 완료가 ArchiveList로 돌아온다.
@@ -22708,7 +22708,7 @@ impl App {
                                 .and_then(|mut q| q.body_all(crate::gate::ARCHIVE_INSPECT_MAX))
                                 .map_or_else(
                                     || {
-                                        nbeep_core::t(nbeep_core::Msg::ArchiveUnreadable)
+                                        landchat_core::t(landchat_core::Msg::ArchiveUnreadable)
                                             .to_string()
                                     },
                                     |b| archive_listing_body(&b),
@@ -22726,7 +22726,7 @@ impl App {
                             .file_stem()
                             .map(|t| t.to_string_lossy().into_owned())
                             .unwrap_or_else(|| {
-                                nbeep_core::t(nbeep_core::Msg::QuarantineItemFallback).into()
+                                landchat_core::t(landchat_core::Msg::QuarantineItemFallback).into()
                             });
                         self.open_image_view(el, id, qp, title);
                     }
@@ -22770,25 +22770,25 @@ impl App {
         };
         let Some(a) = action else { return };
         match a {
-            nbeep_ui::controls::EditCtxAction::Copy => {
+            landchat_ui::controls::EditCtxAction::Copy => {
                 if let Some(t) = self.clipboard_copy_for(id) {
-                    if nbeep_plat::clipboard::set_text(&t) {
-                        self.set_status(nbeep_core::t(nbeep_core::Msg::StCopied));
+                    if landchat_plat::clipboard::set_text(&t) {
+                        self.set_status(landchat_core::t(landchat_core::Msg::StCopied));
                     }
                 }
             }
-            nbeep_ui::controls::EditCtxAction::Cut => {
+            landchat_ui::controls::EditCtxAction::Cut => {
                 if let Some(t) = self.clipboard_cut_for(id) {
-                    nbeep_plat::clipboard::set_text(&t);
+                    landchat_plat::clipboard::set_text(&t);
                 }
             }
-            nbeep_ui::controls::EditCtxAction::Paste => {
-                if let Some(t) = nbeep_plat::clipboard::get_text() {
+            landchat_ui::controls::EditCtxAction::Paste => {
+                if let Some(t) = landchat_plat::clipboard::get_text() {
                     self.clipboard_paste_for(id, &t);
                 }
             }
             // ctl 확장 항목(`set_menu_extras` · 10-09 이관) — landchat은 호스트 항목을 넣지 않는다.
-            nbeep_ui::controls::EditCtxAction::Custom(_) => {}
+            landchat_ui::controls::EditCtxAction::Custom(_) => {}
         }
         self.request_redraw(id);
     }
@@ -22809,7 +22809,7 @@ impl App {
         let chip_link = self.server_link();
         let chip_path_text = self.path_chip_text();
         let chip_user_text = self.user_chip_text();
-        let fonts = nbeep_ui::FontSet {
+        let fonts = landchat_ui::FontSet {
             base: self.face_base.as_ref().unwrap_or(&self.font),
             peerlist: self.face_peerlist.as_ref(),
             message: self.face_message.as_ref(),
@@ -22879,14 +22879,14 @@ impl App {
                         }
                     }
                     Some(ImgLoad::Loading) => {
-                        ctx.select_font(nbeep_ui::FontSlot::Status, false);
-                        let msg = nbeep_core::t(nbeep_core::Msg::ImgLoading);
+                        ctx.select_font(landchat_ui::FontSlot::Status, false);
+                        let msg = landchat_core::t(landchat_core::Msg::ImgLoading);
                         let tw = ctx.text_width(msg);
                         ctx.text((fw - tw) / 2, fh / 2, full, msg, theme.text_dim);
                     }
                     _ => {
-                        ctx.select_font(nbeep_ui::FontSlot::Status, false);
-                        let msg = nbeep_core::t(nbeep_core::Msg::ImgPreviewUnavailable);
+                        ctx.select_font(landchat_ui::FontSlot::Status, false);
+                        let msg = landchat_core::t(landchat_core::Msg::ImgPreviewUnavailable);
                         let tw = ctx.text_width(msg);
                         ctx.text((fw - tw) / 2, fh / 2, full, msg, theme.text_dim);
                     }
@@ -22910,14 +22910,14 @@ impl App {
                 let ww = i32::try_from(size.width).unwrap_or(i32::MAX);
                 let bar_h = Self::bar_h(entry.scale);
                 let bar = Rect::new(0, hh - bar_h, ww, bar_h);
-                ctx.select_font(nbeep_ui::FontSlot::Status, false);
+                ctx.select_font(landchat_ui::FontSlot::Status, false);
                 let pad = (8.0 * entry.scale).round() as i32;
                 let dy = (bar_h - (14.0 * entry.scale) as i32) / 2;
                 // 우측: 실제 수신 포트(DR-19 — 발견이 안 닿는 상대에게 알려줄 값이라 상시 표시).
                 let mut status_clip = bar;
                 let mut right = bar.right() - pad;
                 if let Some(p) = self.listen_port {
-                    let label = format!("{}{p}", nbeep_core::t(nbeep_core::Msg::PortLabel));
+                    let label = format!("{}{p}", landchat_core::t(landchat_core::Msg::PortLabel));
                     let lw = ctx.text_width(&label);
                     let lx = right - lw;
                     ctx.text_opaque(lx, bar.y + dy, bar, &label, theme.text_dim, theme.chrome_bg);
@@ -22932,7 +22932,7 @@ impl App {
                     let chip_pad = (6.0 * entry.scale).round() as i32;
                     let chip_h = bar_h - (4.0 * entry.scale).round() as i32 * 2;
                     let chip_y = bar.y + (bar_h - chip_h) / 2;
-                    let draw_chip = |ctx: &mut dyn nbeep_ui::DrawCtx,
+                    let draw_chip = |ctx: &mut dyn landchat_ui::DrawCtx,
                                      right: &mut i32,
                                      text: &str,
                                      lit: bool,
@@ -22963,7 +22963,7 @@ impl App {
                         draw_chip(
                             &mut ctx,
                             &mut right,
-                            nbeep_core::t(nbeep_core::Msg::ChipCloneKey),
+                            landchat_core::t(landchat_core::Msg::ChipCloneKey),
                             false,
                             true,
                         );
@@ -23173,7 +23173,7 @@ fn headless_attrs(attrs: winit::window::WindowAttributes) -> winit::window::Wind
 }
 
 /// ★ winit 창 생성 **깔때기** — 모든 창은 여기서만 만든다(정적 가드 `taskbar_guard_tests`).
-/// ① 헤드리스 속성(`headless_attrs`) ② GAP-042 `TaskbarCreated` 교착 가드(Windows · `nbeep_plat::taskbar_guard` ·
+/// ① 헤드리스 속성(`headless_attrs`) ② GAP-042 `TaskbarCreated` 교착 가드(Windows · `landchat_plat::taskbar_guard` ·
 /// 출처 dir3 docs/27 · 11-05 이식 — winit 0.30.13이 이 메시지를 창 상태 잠금을 쥔 채 처리하다 테마 변경 재진입으로
 /// 영구 "응답 없음"이 되는 결함을 앱 쪽에서 막는다 · 서브클래스는 창을 만든 UI 스레드에서 바로 달아야 하므로 생성 직후).
 /// 제거 조건 = winit #4563이 든 판(0.31 이후)으로 올릴 때(가드 호출 · 시험 · plat 모듈 함께).
@@ -23195,8 +23195,8 @@ fn new_window(
 static OPACITY_FOCUSED_PCT: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
 /// raw-window-handle → 플랫폼 핸들(Win32 HWND · AppKit NSView · X11 창 id · 그 밖 = 미지원).
-fn win_handle_of(w: &Window) -> nbeep_plat::opacity::WinHandle {
-    use nbeep_plat::opacity::WinHandle;
+fn win_handle_of(w: &Window) -> landchat_plat::opacity::WinHandle {
+    use landchat_plat::opacity::WinHandle;
     use winit::raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
     let Ok(h) = w.window_handle() else {
         return WinHandle::Unsupported;
@@ -23219,9 +23219,9 @@ fn apply_window_opacity(w: &Window, pct: u8) {
     if headless() {
         return;
     }
-    let _ = nbeep_plat::opacity::apply(
+    let _ = landchat_plat::opacity::apply(
         win_handle_of(w),
-        nbeep_plat::opacity::opacity_alpha(i64::from(pct)),
+        landchat_plat::opacity::opacity_alpha(i64::from(pct)),
     );
 }
 
@@ -23254,7 +23254,7 @@ fn guard_taskbar_created(w: &Window) {
         use winit::raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
         if let Ok(h) = w.window_handle() {
             if let RawWindowHandle::Win32(h) = h.as_raw() {
-                let _ = nbeep_plat::taskbar_guard::install(h.hwnd.get());
+                let _ = landchat_plat::taskbar_guard::install(h.hwnd.get());
             }
         }
     }
@@ -23285,16 +23285,16 @@ impl ApplicationHandler<AppEvent> for App {
         self.read_opacity_prefs(); // 창 투명도(dir3 DR-22) — 주 창 생성 전에(new_window가 전역을 읽는다)
         self.create_main_window(el);
         // 앱 아이콘(M3-22 · 11-06) — 번들 밖 실행(포터블·cargo run)의 Dock 기본 아이콘을 내장 그림으로(mac · 다른 OS no-op).
-        nbeep_plat::dock::set_app_icon(nbeep_ui::brand::ICON_RGBA, nbeep_ui::brand::ICON_SIZE);
+        landchat_plat::dock::set_app_icon(landchat_ui::brand::ICON_RGBA, landchat_ui::brand::ICON_SIZE);
         // App Nap 방지(11-21 · mac · 다른 OS no-op) — 창이 숨어 있어도(트레이·가려짐·헤드리스) 타이머가 제때
-        // 돌게. 재연결 백오프·발견 만료·거절 만기·기록 저장이 초 단위로 밀리던 것(`nbeep_plat::napguard`).
-        let _ = nbeep_plat::napguard::hold("presence, reconnect and delivery timers");
+        // 돌게. 재연결 백오프·발견 만료·거절 만기·기록 저장이 초 단위로 밀리던 것(`landchat_plat::napguard`).
+        let _ = landchat_plat::napguard::hold("presence, reconnect and delivery timers");
         // keytap 설치(G1 · H-26 — mac 한정): winit이 삼키는 "조합 직후 첫 1byte"를
         // 로컬 모니터로 관측해 보충한다. 단일 설치(resumed는 main_id 가드로 1회).
         #[cfg(target_os = "macos")]
         {
             let proxy = self.proxy.clone();
-            nbeep_plat::keytap::install_keydown_tap(Box::new(move |c| {
+            landchat_plat::keytap::install_keydown_tap(Box::new(move |c| {
                 let _ = proxy.send_event(AppEvent::RawKey(c));
             }));
         }
@@ -23329,7 +23329,7 @@ impl ApplicationHandler<AppEvent> for App {
             // 기존 파일 전송 경로(offer_file — 1:1·그룹·상한·승인 전부 공용)에 태운다.
             AppEvent::ClipImage { win, png } => {
                 let Some(png) = png else {
-                    self.set_status(nbeep_core::t(nbeep_core::Msg::StClipImageNone));
+                    self.set_status(landchat_core::t(landchat_core::Msg::StClipImageNone));
                     if let Some(mid) = self.main_id {
                         self.request_redraw(mid);
                     }
@@ -23342,7 +23342,7 @@ impl ApplicationHandler<AppEvent> for App {
                 if std::fs::write(&path, &png).is_ok() {
                     self.offer_file(win, &path);
                 } else {
-                    self.set_status(nbeep_core::t(nbeep_core::Msg::StClipImageNone));
+                    self.set_status(landchat_core::t(landchat_core::Msg::StClipImageNone));
                 }
                 self.request_redraw(win);
                 if let Some(mid) = self.main_id {
@@ -23392,7 +23392,7 @@ impl ApplicationHandler<AppEvent> for App {
                 // 수신 확인 도착(N-2) — 내가 보낸 seq의 전달/읽음을 **독립 갱신**.
                 // '읽음 up-to' 규약: Read는 그 seq 이하 내 메시지 전부 읽음(대화창
                 // 열면 보이는 것 다 읽힌다) · Delivered는 그 seq 하나(전달과 독립).
-                use nbeep_core::AckKind;
+                use landchat_core::AckKind;
                 if ack_trace_enabled() && matches!(kind, AckKind::Delivered) {
                     if let Some(t0) = self.ack_sent_at.remove(&target_seq) {
                         self.ack_lat_ms
@@ -23453,7 +23453,7 @@ impl ApplicationHandler<AppEvent> for App {
                 sha256,
             } => {
                 let _ = sha256; // 지연 해시(08-18) — Offer 선언은 0, 검증은 Done에서
-                use nbeep_core::{judge_offer, DenyReason, OfferVerdict, RejectWhy};
+                use landchat_core::{judge_offer, DenyReason, OfferVerdict, RejectWhy};
                 // 수신 xid 장부(M4-2e ⑥) — 이름으로 ⏸▶✕ 대상 xid를 찾는다
                 // (active_recv 1슬롯은 배치에서 최신 파일로 덮인다).
                 {
@@ -23506,8 +23506,8 @@ impl ApplicationHandler<AppEvent> for App {
                     if let Some(prefix) = self.load_resume(peer, &rkey, size) {
                         let pct = prefix.prefix_len * 100 / size.max(1);
                         self.send_xfer_decision(peer, id, true, RejectWhy::Declined, Some(prefix));
-                        self.set_status(nbeep_core::tf(
-                            nbeep_core::Msg::XferResumeFrom,
+                        self.set_status(landchat_core::tf(
+                            landchat_core::Msg::XferResumeFrom,
                             &[&name, &pct.to_string()],
                         ));
                         self.push_xfer_line(peer, false, &name, size); // 재활성화 우선
@@ -23522,8 +23522,8 @@ impl ApplicationHandler<AppEvent> for App {
                     OfferVerdict::Accept => {
                         let resume = self.load_resume(peer, &rkey, size);
                         self.send_xfer_decision(peer, id, true, RejectWhy::Declined, resume);
-                        self.set_status(nbeep_core::tf(
-                            nbeep_core::Msg::StfAutoAcceptRecv,
+                        self.set_status(landchat_core::tf(
+                            landchat_core::Msg::StfAutoAcceptRecv,
                             &[&name, &human_size(size)],
                         ));
                         self.push_xfer_line(peer, false, &name, size);
@@ -23547,8 +23547,8 @@ impl ApplicationHandler<AppEvent> for App {
                                 false,
                                 &name,
                                 size,
-                                nbeep_ui::XferLineState::Failed {
-                                    why: nbeep_core::t(nbeep_core::Msg::XferDeclined).into(),
+                                landchat_ui::XferLineState::Failed {
+                                    why: landchat_core::t(landchat_core::Msg::XferDeclined).into(),
                                 },
                             );
                             self.redraw_conversation(peer);
@@ -23597,13 +23597,13 @@ impl ApplicationHandler<AppEvent> for App {
                                 ),
                             };
                             // 파일 요청 = Notice 등급으로 판정(승인이 필요한 행위 · 미검증은 Badge — 승인 창이 어차피 뜬다).
-                            let decision = nbeep_core::decide_alert(self.alert_input(
+                            let decision = landchat_core::decide_alert(self.alert_input(
                                 peer,
-                                nbeep_core::Importance::Notice,
+                                landchat_core::Importance::Notice,
                                 matches!(target, NotifyTarget::Group(_)),
                                 0,
                             ));
-                            let body = nbeep_core::t(nbeep_core::Msg::NotifyFileOffer).to_string();
+                            let body = landchat_core::t(landchat_core::Msg::NotifyFileOffer).to_string();
                             self.notify_user(&key, &title, &body, decision, target);
                         }
                         // 스레드에 수신 항목(승인 대기) — 거절하면 이 항목이 실패로 남는다.
@@ -23616,12 +23616,12 @@ impl ApplicationHandler<AppEvent> for App {
                             self.pending_approve_window = Some(peer);
                         }
                         let more = if n > 1 {
-                            nbeep_core::tf(nbeep_core::Msg::PendingMore, &[&n.to_string()])
+                            landchat_core::tf(landchat_core::Msg::PendingMore, &[&n.to_string()])
                         } else {
                             String::new()
                         };
-                        self.set_status(nbeep_core::tf(
-                            nbeep_core::Msg::FileOfferStatus,
+                        self.set_status(landchat_core::tf(
+                            landchat_core::Msg::FileOfferStatus,
                             &[&name, &human_size(size), &more],
                         ));
                     }
@@ -23633,8 +23633,8 @@ impl ApplicationHandler<AppEvent> for App {
                             }
                         };
                         self.send_xfer_decision(peer, id, false, why, None);
-                        self.set_status(nbeep_core::tf(
-                            nbeep_core::Msg::StfFileRejected,
+                        self.set_status(landchat_core::tf(
+                            landchat_core::Msg::StfFileRejected,
                             &[&name, reason.message()],
                         ));
                     }
@@ -23675,7 +23675,7 @@ impl ApplicationHandler<AppEvent> for App {
                             sending,
                             &name,
                             total,
-                            nbeep_ui::XferLineState::Active { done: got },
+                            landchat_ui::XferLineState::Active { done: got },
                         );
                         self.redraw_conversation(peer);
                     }
@@ -23691,7 +23691,7 @@ impl ApplicationHandler<AppEvent> for App {
                     self.recv_batch.get(&peer).copied()
                 };
                 let xp = if let Some((done_f, total_f, done_b, total_b)) = batch {
-                    nbeep_ui::XferProgress {
+                    landchat_ui::XferProgress {
                         done_bytes: done_b.saturating_add(got),
                         total_bytes: total_b.max(done_b.saturating_add(total)),
                         done_files: (done_f + 1).min(total_f.max(1)),
@@ -23700,7 +23700,7 @@ impl ApplicationHandler<AppEvent> for App {
                         auto_cancel_ms: None, // 진행 중 = 카운트다운 아님(ⓓ 틱이 채움)
                     }
                 } else {
-                    nbeep_ui::XferProgress {
+                    landchat_ui::XferProgress {
                         done_bytes: got,
                         total_bytes: total,
                         done_files: prev.map_or(1, |p| p.done_files.max(1)),
@@ -23717,7 +23717,7 @@ impl ApplicationHandler<AppEvent> for App {
                     self.set_xfer_line(
                         peer,
                         sending,
-                        nbeep_ui::XferLineState::Active { done: got },
+                        landchat_ui::XferLineState::Active { done: got },
                     );
                 } else {
                     self.set_xfer_line_named(
@@ -23725,7 +23725,7 @@ impl ApplicationHandler<AppEvent> for App {
                         sending,
                         &name,
                         total,
-                        nbeep_ui::XferLineState::Active { done: got },
+                        landchat_ui::XferLineState::Active { done: got },
                     );
                 }
                 if sending {
@@ -23848,16 +23848,16 @@ impl ApplicationHandler<AppEvent> for App {
                 // 격리 보관까지 끝난 상태 — **실체화는 승인 후 별도**(FR-S-9).
                 // ★ 검사 탐지(FR-S-15 · 08-21) = 즉시 상태바 경고(격리함을 안 열어도
                 //   안다). 표기는 사실뿐 — "안전" 단정 금지(NFR-S-5).
-                if scan == nbeep_core::ScanOutcome::Detected {
-                    self.set_status(nbeep_core::tf(nbeep_core::Msg::StfScanDetected, &[&name]));
+                if scan == landchat_core::ScanOutcome::Detected {
+                    self.set_status(landchat_core::tf(landchat_core::Msg::StfScanDetected, &[&name]));
                 } else {
-                    self.set_status(nbeep_core::tf(
-                        nbeep_core::Msg::FileQuarantined,
+                    self.set_status(landchat_core::tf(
+                        landchat_core::Msg::FileQuarantined,
                         &[
                             &name,
                             &format!("{risk:?}"),
                             if mismatch {
-                                nbeep_core::t(nbeep_core::Msg::MismatchNote)
+                                landchat_core::t(landchat_core::Msg::MismatchNote)
                             } else {
                                 ""
                             },
@@ -23868,17 +23868,17 @@ impl ApplicationHandler<AppEvent> for App {
                     peer,
                     false,
                     &name,
-                    nbeep_ui::XferLineState::Done {
+                    landchat_ui::XferLineState::Done {
                         note: format!(
                             "{} · {} {risk:?}{} · {} {}",
-                            nbeep_core::t(nbeep_core::Msg::XferQuarantined),
-                            nbeep_core::t(nbeep_core::Msg::XferRisk),
+                            landchat_core::t(landchat_core::Msg::XferQuarantined),
+                            landchat_core::t(landchat_core::Msg::XferRisk),
                             if mismatch {
-                                format!(" · {}", nbeep_core::t(nbeep_core::Msg::XferMismatch))
+                                format!(" · {}", landchat_core::t(landchat_core::Msg::XferMismatch))
                             } else {
                                 String::new()
                             },
-                            nbeep_core::t(nbeep_core::Msg::XferAvg),
+                            landchat_core::t(landchat_core::Msg::XferAvg),
                             speed_label(avg_bps)
                         ),
                     },
@@ -23894,7 +23894,7 @@ impl ApplicationHandler<AppEvent> for App {
                         self.proxy.clone(),
                         DecodeTarget::XferThumb(peer, qpath),
                         move || {
-                            crate::imgdec::thumb_raw_from_beepq(
+                            crate::imgdec::thumb_raw_from_landchatq(
                                 std::path::Path::new(&qp),
                                 96,
                                 &secret,
@@ -23940,7 +23940,7 @@ impl ApplicationHandler<AppEvent> for App {
                 // 확정 08-19: 상태 공유 후 각자 함수 호출). 와이어 재전파는 안
                 // 한다(에코 루프 방지 — 발신자가 이미 자기 쪽을 정리했다).
                 self.apply_local_cancel_all(peer);
-                self.set_status(nbeep_core::t(nbeep_core::Msg::XferPeerCanceledAll).to_string());
+                self.set_status(landchat_core::t(landchat_core::Msg::XferPeerCanceledAll).to_string());
             }
             AppEvent::XferPeerPauseNotice { peer, name, paused } => {
                 {
@@ -23957,9 +23957,9 @@ impl ApplicationHandler<AppEvent> for App {
                 // 발신측이 멈췄다/이었다 — 내 수신 라인을 같은 상태로(done 승계 =
                 // u64::MAX 센티널 · ▶는 ResumeReq, ⏸는 PauseReq로 원격 제어).
                 let st = if paused {
-                    nbeep_ui::XferLineState::Paused { done: u64::MAX }
+                    landchat_ui::XferLineState::Paused { done: u64::MAX }
                 } else {
-                    nbeep_ui::XferLineState::Active { done: u64::MAX }
+                    landchat_ui::XferLineState::Active { done: u64::MAX }
                 };
                 self.set_xfer_line_named(peer, false, &name, 0, st);
                 self.note_xfer_state_change(peer);
@@ -23997,7 +23997,7 @@ impl ApplicationHandler<AppEvent> for App {
                     true,
                     &name,
                     size,
-                    nbeep_ui::XferLineState::Paused { done },
+                    landchat_ui::XferLineState::Paused { done },
                 );
                 self.pump_send_queue(peer); // 다음 파일 진행(ⓐ)
                 self.refresh_send_batch(peer);
@@ -24027,7 +24027,7 @@ impl ApplicationHandler<AppEvent> for App {
                     true,
                     &name,
                     size,
-                    nbeep_ui::XferLineState::Active { done },
+                    landchat_ui::XferLineState::Active { done },
                 );
                 self.note_xfer_state_change(peer);
                 self.redraw_conversation(peer);
@@ -24058,8 +24058,8 @@ impl ApplicationHandler<AppEvent> for App {
                     self.pause_active_send(peer, true);
                 }
                 self.refresh_send_batch(peer);
-                self.set_xfer_line(peer, true, nbeep_ui::XferLineState::Active { done: 0 });
-                self.set_status(nbeep_core::t(nbeep_core::Msg::StPeerAccepted));
+                self.set_xfer_line(peer, true, landchat_ui::XferLineState::Active { done: 0 });
+                self.set_status(landchat_core::t(landchat_core::Msg::StPeerAccepted));
                 self.redraw_conversation(peer);
             }
             AppEvent::QuarantineScanned { gen, rows } => {
@@ -24126,8 +24126,8 @@ impl ApplicationHandler<AppEvent> for App {
             }
             AppEvent::HashProgress { peer, name, pct } => {
                 if self.preparing_send.contains(&peer) {
-                    self.set_status(nbeep_core::tf(
-                        nbeep_core::Msg::XferHashingPct,
+                    self.set_status(landchat_core::tf(
+                        landchat_core::Msg::XferHashingPct,
                         &[&name, &pct.to_string()],
                     ));
                     if let Some(mid) = self.main_id {
@@ -24146,8 +24146,8 @@ impl ApplicationHandler<AppEvent> for App {
                     return; // 준비 중 취소됨(08-18) — 낡은 해시 결과 폐기
                 }
                 let Some(sha) = sha else {
-                    self.set_status(nbeep_core::tf(
-                        nbeep_core::Msg::StfFileReadFail,
+                    self.set_status(landchat_core::tf(
+                        landchat_core::Msg::StfFileReadFail,
                         &[&path.display().to_string()],
                     ));
                     self.current_send.remove(&peer);
@@ -24164,7 +24164,7 @@ impl ApplicationHandler<AppEvent> for App {
                     .map_or_else(|| "file".to_string(), |n| n.to_string_lossy().into_owned());
                 // 전송 id — 새 키의 앞 16B(세션 내 유일하면 충분한 간이 난수).
                 let mut xid = [0u8; 16];
-                xid.copy_from_slice(&nbeep_crypto::Identity::generate().peer_id().as_bytes()[..16]);
+                xid.copy_from_slice(&landchat_crypto::Identity::generate().peer_id().as_bytes()[..16]);
                 let sent = self.conversations.get(&peer).is_some_and(|c| {
                     c.out_tx
                         .send(SessionCmd::OfferFile {
@@ -24177,15 +24177,15 @@ impl ApplicationHandler<AppEvent> for App {
                         .is_ok()
                 });
                 if !sent {
-                    self.set_status(nbeep_core::t(nbeep_core::Msg::StSessionDropSend));
+                    self.set_status(landchat_core::t(landchat_core::Msg::StSessionDropSend));
                     self.send_queue.remove(&peer);
                     self.send_batch.remove(&peer);
                     self.send_excluded.remove(&peer); // 배치 종료 = 제외 목록도 마감(M4-2e)
                     return;
                 }
                 self.awaiting_accept.insert(peer, xid);
-                self.set_status(nbeep_core::tf(
-                    nbeep_core::Msg::StfFileOffer,
+                self.set_status(landchat_core::tf(
+                    landchat_core::Msg::StfFileOffer,
                     &[&name, &human_size(size)],
                 ));
                 // 스레드에 송신 항목 추가(승인 대기 → 진행 → 완료가 이 항목 위에서 갱신).
@@ -24216,7 +24216,7 @@ impl ApplicationHandler<AppEvent> for App {
                                                      // ★ 전송 끝 ≠ 완료(M4-9) — 청크·Done을 다 보냈을 뿐, 상대 격리 확인(ack)
                                                      //   전까지는 **확인 대기**다. 미확인 카운트를 올려 종료 가드가 본다.
                 if name.is_empty() {
-                    self.set_xfer_line(peer, true, nbeep_ui::XferLineState::AwaitingAck);
+                    self.set_xfer_line(peer, true, landchat_ui::XferLineState::AwaitingAck);
                 } else {
                     // 파일 단위 즉시 종료 처리(M4-2e — 사용자 확정: 전부 끝나야
                     // 닫히던 것을 파일마다 그 라인에서 닫는다).
@@ -24225,7 +24225,7 @@ impl ApplicationHandler<AppEvent> for App {
                         true,
                         &name,
                         size,
-                        nbeep_ui::XferLineState::AwaitingAck,
+                        landchat_ui::XferLineState::AwaitingAck,
                     );
                 }
                 *self.awaiting_ack.entry(peer).or_insert(0) += 1;
@@ -24238,7 +24238,7 @@ impl ApplicationHandler<AppEvent> for App {
                     let (done_f, total_f, done_b, total_b) = *b;
                     self.xfer_progress.insert(
                         peer,
-                        nbeep_ui::XferProgress {
+                        landchat_ui::XferProgress {
                             done_bytes: done_b,
                             total_bytes: total_b.max(done_b),
                             done_files: done_f,
@@ -24248,8 +24248,8 @@ impl ApplicationHandler<AppEvent> for App {
                         },
                     );
                     self.apply_xfer_view(peer);
-                    self.set_status(nbeep_core::tf(
-                        nbeep_core::Msg::StfDeliveredWait,
+                    self.set_status(landchat_core::tf(
+                        landchat_core::Msg::StfDeliveredWait,
                         &[&done_f.to_string(), &total_f.to_string()],
                     ));
                 }
@@ -24277,7 +24277,7 @@ impl ApplicationHandler<AppEvent> for App {
             } => {
                 // 수신 종단 확인 도착 — 확인 대기 항목을 완료/실패로 닫는다(M4-9).
                 let terminal = if ok {
-                    nbeep_ui::XferLineState::Done {
+                    landchat_ui::XferLineState::Done {
                         // 평균 송신 속도(08-16) — 청크 첫 발신~Done 기준.
                         note: self
                             .send_avg
@@ -24285,15 +24285,15 @@ impl ApplicationHandler<AppEvent> for App {
                             .map(|b| {
                                 format!(
                                     "{} {}",
-                                    nbeep_core::t(nbeep_core::Msg::XferAvg),
+                                    landchat_core::t(landchat_core::Msg::XferAvg),
                                     speed_label(b)
                                 )
                             })
                             .unwrap_or_default(),
                     }
                 } else {
-                    nbeep_ui::XferLineState::Failed {
-                        why: nbeep_core::t(nbeep_core::Msg::XferPeerFailed).into(),
+                    landchat_ui::XferLineState::Failed {
+                        why: landchat_core::t(landchat_core::Msg::XferPeerFailed).into(),
                     }
                 };
                 if name.is_empty() {
@@ -24313,9 +24313,9 @@ impl ApplicationHandler<AppEvent> for App {
                     self.close_armed = false; // 확인이 다 끝났으면 종료 가드 해제
                 }
                 self.set_status(if ok {
-                    nbeep_core::t(nbeep_core::Msg::PeerAckDone).to_string()
+                    landchat_core::t(landchat_core::Msg::PeerAckDone).to_string()
                 } else {
-                    nbeep_core::t(nbeep_core::Msg::PeerAckFailed).to_string()
+                    landchat_core::t(landchat_core::Msg::PeerAckFailed).to_string()
                 });
                 self.redraw_conversation(peer);
                 if let Some(mid) = self.main_id {
@@ -24365,7 +24365,7 @@ impl ApplicationHandler<AppEvent> for App {
                             true,
                             &name,
                             0,
-                            nbeep_ui::XferLineState::Failed { why: why.clone() },
+                            landchat_ui::XferLineState::Failed { why: why.clone() },
                         );
                         if is_current {
                             self.pump_send_queue(peer); // 다음 파일(배치 계속)
@@ -24378,12 +24378,12 @@ impl ApplicationHandler<AppEvent> for App {
                             peer,
                             false,
                             &name,
-                            nbeep_ui::XferLineState::Failed { why: why.clone() },
+                            landchat_ui::XferLineState::Failed { why: why.clone() },
                         );
                         self.refresh_group_banners_for(peer);
                     }
                     self.note_xfer_state_change(peer);
-                    self.set_status(nbeep_core::tf(nbeep_core::Msg::StfFileWhy, &[&why]));
+                    self.set_status(landchat_core::tf(landchat_core::Msg::StfFileWhy, &[&why]));
                     self.redraw_conversation(peer);
                     return;
                 }
@@ -24402,9 +24402,9 @@ impl ApplicationHandler<AppEvent> for App {
                 self.set_xfer_line(
                     peer,
                     mine,
-                    nbeep_ui::XferLineState::Failed { why: why.clone() },
+                    landchat_ui::XferLineState::Failed { why: why.clone() },
                 );
-                self.set_status(nbeep_core::tf(nbeep_core::Msg::StfFileWhy, &[&why]));
+                self.set_status(landchat_core::tf(landchat_core::Msg::StfFileWhy, &[&why]));
                 self.awaiting_accept.remove(&peer);
                 self.close_send_wait(peer);
                 self.send_queue.remove(&peer);
@@ -24547,8 +24547,8 @@ impl ApplicationHandler<AppEvent> for App {
                 } else if reachable {
                     // 상한 소진(짧게 살다 끊김 반복) — 자동 재연결 중단 · 사람이 클릭하면 재개(13 §12-1 종료 조건).
                     self.gx_mark_peer(peer, GxState::Failed);
-                    self.set_status(nbeep_core::tf(
-                        nbeep_core::Msg::StfSessionDropStop,
+                    self.set_status(landchat_core::tf(
+                        landchat_core::Msg::StfSessionDropStop,
                         &[&self.peer_title(peer)],
                     ));
                 } else {
@@ -24560,7 +24560,7 @@ impl ApplicationHandler<AppEvent> for App {
                     self.unread.remove(&peer);
                     self.update_main_title();
                 }
-                self.set_status(nbeep_core::t(nbeep_core::Msg::StSessionEndedPeer));
+                self.set_status(landchat_core::t(landchat_core::Msg::StSessionEndedPeer));
                 self.refresh_chat_link(peer); // 헤더 아이콘 = 끊김(M3-20 — 제거 뒤라야 Lost)
                 let mut inv = Invalidations::default();
                 self.refresh_rows(&mut inv);
@@ -24575,7 +24575,7 @@ impl ApplicationHandler<AppEvent> for App {
                 auto,
             } => {
                 // 워커가 만든 아웃바운드 세션(M2-8) — TOFU 판정은 여기(메인 · TrustStore 소유).
-                use nbeep_core::Session as _;
+                use landchat_core::Session as _;
                 let InboundSession {
                     session,
                     path,
@@ -24617,8 +24617,8 @@ impl ApplicationHandler<AppEvent> for App {
                 if let Some(want) = intent {
                     if want != peer && self.manual_addrs.remove(&want).is_some() {
                         self.transport.forget_endpoint(want); // 사다리 2단에서도 뺀다(X-2)
-                        self.set_status(nbeep_core::tf(
-                            nbeep_core::Msg::StfPathInvalidated,
+                        self.set_status(landchat_core::tf(
+                            landchat_core::Msg::StfPathInvalidated,
                             &[&self.peer_title(want)],
                         ));
                     }
@@ -24650,15 +24650,15 @@ impl ApplicationHandler<AppEvent> for App {
                         .ok("outbound replaces existing session"));
                 }
                 if !self.conversations.contains_key(&peer) || glare_win {
-                    let est = match nbeep_core::TrustedSession::wrap(session, &mut self.trust) {
+                    let est = match landchat_core::TrustedSession::wrap(session, &mut self.trust) {
                         Ok(est) => est,
                         Err(e) => {
                             dlog!(self, DL::Sess, DV::Decide, "tofu", |r| r
                                 .arg("peer", peer.short())
                                 .rule("trust_store", "reject")
                                 .fail(e.to_string()));
-                            self.set_status(nbeep_core::tf(
-                                nbeep_core::Msg::StfTrustReject,
+                            self.set_status(landchat_core::tf(
+                                landchat_core::Msg::StfTrustReject,
                                 &[&e.to_string()],
                             ));
                             if let Some(mid) = self.main_id {
@@ -24673,14 +24673,14 @@ impl ApplicationHandler<AppEvent> for App {
                         .rule("decision", format!("{decision:?}"))
                         .ok("session installed"));
                     self.install_conversation(
-                        nbeep_core::MuxSession::new(est.session),
+                        landchat_core::MuxSession::new(est.session),
                         path,
                         via_server,
                     );
                     if auto {
                         // **조용한 연결**(자동 재연결 ⓑ · 프로필 pull 08-14) — 창을
                         // 열지 않는다(② 자동 열림 금지와 같은 규칙 · 카드와 대화 분리).
-                        self.set_status(nbeep_core::tf(
+                        self.set_status(landchat_core::tf(
                             self.connected_msg(peer),
                             &[&self.peer_title(peer)],
                         ));
@@ -24691,11 +24691,11 @@ impl ApplicationHandler<AppEvent> for App {
                         // 뷰를 여니 보통 이 경우) 다시 만들지 않는다(입력 중 텍스트·스크롤 보존).
                         self.activate_or_refresh(peer, el);
                         self.set_status(match decision {
-                            nbeep_core::TrustDecision::FirstContact => {
-                                nbeep_core::t(nbeep_core::Msg::StSessionFirstContact).into()
+                            landchat_core::TrustDecision::FirstContact => {
+                                landchat_core::t(landchat_core::Msg::StSessionFirstContact).into()
                             }
                             d => {
-                                nbeep_core::tf(nbeep_core::Msg::StfSessionUp, &[&format!("{d:?}")])
+                                landchat_core::tf(landchat_core::Msg::StfSessionUp, &[&format!("{d:?}")])
                             }
                         });
                     }
@@ -24765,8 +24765,8 @@ impl ApplicationHandler<AppEvent> for App {
                     Some(delay) => {
                         let due = self.now_ms() + delay;
                         self.reconnect.insert(peer, (stage, due));
-                        self.set_status(nbeep_core::tf(
-                            nbeep_core::Msg::StfConnectFailRetry,
+                        self.set_status(landchat_core::tf(
+                            landchat_core::Msg::StfConnectFailRetry,
                             &[&self.peer_title(peer), &why, &(delay / 1000).to_string()],
                         ));
                     }
@@ -24774,8 +24774,8 @@ impl ApplicationHandler<AppEvent> for App {
                         self.reconnect.remove(&peer);
                         // 그룹 대기 본문도 실패로 종결(FR-G-4 — 조용히 버리지 않는다).
                         self.fail_group_sends(peer);
-                        self.set_status(nbeep_core::tf(
-                            nbeep_core::Msg::StfConnectFailStop,
+                        self.set_status(landchat_core::tf(
+                            landchat_core::Msg::StfConnectFailStop,
                             &[&self.peer_title(peer), &why],
                         ));
                     }
@@ -24808,15 +24808,15 @@ impl ApplicationHandler<AppEvent> for App {
                 match outcome {
                     Ok(at) => {
                         if at.pin_write_failed {
-                            self.set_status(nbeep_core::t(nbeep_core::Msg::StServerPinWriteFail));
+                            self.set_status(landchat_core::t(landchat_core::Msg::StServerPinWriteFail));
                         } else if at.first_pin {
-                            self.set_status(nbeep_core::tf(
-                                nbeep_core::Msg::StfServerFirstPin,
+                            self.set_status(landchat_core::tf(
+                                landchat_core::Msg::StfServerFirstPin,
                                 &[&at.addr],
                             ));
                         } else {
-                            self.set_status(nbeep_core::tf(
-                                nbeep_core::Msg::StfServerAttached,
+                            self.set_status(landchat_core::tf(
+                                landchat_core::Msg::StfServerAttached,
                                 &[&at.addr],
                             ));
                         }
@@ -24825,11 +24825,11 @@ impl ApplicationHandler<AppEvent> for App {
                         self.relay_last_err = None;
                         self.relay_test_failed = None;
                         self.relay_hold = false; // 성공한 등록 = 보류 해제
-                        let pin = nbeep_relay::peer_hex(&at.client.server_peer());
+                        let pin = landchat_relay::peer_hex(&at.client.server_peer());
                         self.mark_server_verified(&at.addr, &pin);
                         if std::mem::take(&mut self.relay_test) {
-                            self.set_status(nbeep_core::tf(
-                                nbeep_core::Msg::StfServerTestOk,
+                            self.set_status(landchat_core::tf(
+                                landchat_core::Msg::StfServerTestOk,
                                 &[&at.addr, &pin[..8]],
                             ));
                         }
@@ -24856,8 +24856,8 @@ impl ApplicationHandler<AppEvent> for App {
                         self.relay_test = false; // 테스트 문구보다 모달이 진실을 말한다
                         self.relay_backoff = (0, u64::MAX);
                         let pin = self.data_dir.join("server.pin");
-                        let body = nbeep_core::tf(
-                            nbeep_core::Msg::StfServerPinMismatch,
+                        let body = landchat_core::tf(
+                            landchat_core::Msg::StfServerPinMismatch,
                             &[
                                 self.settings.get("net.server.address"),
                                 &pin.display().to_string(),
@@ -24865,7 +24865,7 @@ impl ApplicationHandler<AppEvent> for App {
                         );
                         self.open_alert(
                             el,
-                            nbeep_core::t(nbeep_core::Msg::AlertServerPinTitle),
+                            landchat_core::t(landchat_core::Msg::AlertServerPinTitle),
                             &body,
                             None,
                         );
@@ -24873,11 +24873,11 @@ impl ApplicationHandler<AppEvent> for App {
                     Err(fail) => {
                         let why = match fail {
                             ServerAttachFail::Resolve => {
-                                nbeep_core::t(nbeep_core::Msg::StServerResolveFail).to_string()
+                                landchat_core::t(landchat_core::Msg::StServerResolveFail).to_string()
                             }
                             ServerAttachFail::Other(w) => w,
-                            ServerAttachFail::Generation(m) => nbeep_core::tf(
-                                nbeep_core::Msg::StfServerGeneration,
+                            ServerAttachFail::Generation(m) => landchat_core::tf(
+                                landchat_core::Msg::StfServerGeneration,
                                 &[&m.to_string()],
                             ),
                             ServerAttachFail::PinMismatch => String::new(), // 위 갈래가 소진
@@ -24888,8 +24888,8 @@ impl ApplicationHandler<AppEvent> for App {
                             //   **서버 미사용**(자동 재시도 없음 · 게이트가 막는다).
                             //   재개 = 값 고치고 다시 테스트(또는 검증된 값으로 복귀).
                             self.relay_test_failed = Some(why.clone());
-                            self.set_status(nbeep_core::tf(
-                                nbeep_core::Msg::StfServerTestFail,
+                            self.set_status(landchat_core::tf(
+                                landchat_core::Msg::StfServerTestFail,
                                 &[&why],
                             ));
                         } else {
@@ -24897,8 +24897,8 @@ impl ApplicationHandler<AppEvent> for App {
                             let stage = self.relay_backoff.0;
                             let delay = server_retry_delay(stage);
                             self.relay_backoff = (stage.saturating_add(1), self.now_ms() + delay);
-                            self.set_status(nbeep_core::tf(
-                                nbeep_core::Msg::StfServerRetry,
+                            self.set_status(landchat_core::tf(
+                                landchat_core::Msg::StfServerRetry,
                                 &[&why, &(delay / 1000).to_string()],
                             ));
                         }
@@ -24918,8 +24918,8 @@ impl ApplicationHandler<AppEvent> for App {
                 dlog!(self, DL::Conn, DV::Decide, "manual_add_failed", |r| r
                     .arg("why", &why)
                     .fail("no session — not remembered"));
-                self.set_status(nbeep_core::tf(
-                    nbeep_core::Msg::StfManualConnFail,
+                self.set_status(landchat_core::tf(
+                    landchat_core::Msg::StfManualConnFail,
                     &[&addr, &why],
                 ));
                 if let Some(mid) = self.main_id {
@@ -24979,7 +24979,7 @@ impl ApplicationHandler<AppEvent> for App {
                 }
                 self.peer_profile_fp.insert(peer, fp);
                 // 이름은 무해화(DisplayName) 통과분만 채택 · 이력은 신뢰 저장소에도 남긴다.
-                let display = name.and_then(|n| nbeep_core::DisplayName::parse(&n).ok());
+                let display = name.and_then(|n| landchat_core::DisplayName::parse(&n).ok());
                 if let Some(n) = &display {
                     self.trust.record_name(peer, n.clone());
                 }
@@ -24987,10 +24987,10 @@ impl ApplicationHandler<AppEvent> for App {
                 // (바이트가 아니라 키라 디코드 자체가 없다 — imgdec 무관·R-5 무관).
                 // 미지 키(신버전 값)는 조용히 버린다(전방 호환).
                 let builtin_key =
-                    avatar_key.filter(|k| nbeep_core::avatar::is_valid_builtin_key(k));
+                    avatar_key.filter(|k| landchat_core::avatar::is_valid_builtin_key(k));
                 let builtin = builtin_key.as_ref().and_then(|k| self.builtin_avatar(k));
                 // 보더 색 — 검증 통과분만(무효는 조용히 폐기 · fail-closed).
-                let border = border.as_deref().and_then(nbeep_core::avatar::parse_border);
+                let border = border.as_deref().and_then(landchat_core::avatar::parse_border);
                 // 캐시 파일 경로(부팅 복원의 짝 — restore_cached_profiles가 읽는다).
                 let dir = self.data_dir.join("profiles");
                 let img_path = dir.join(format!("{}.img", peer.short()));
@@ -25012,7 +25012,7 @@ impl ApplicationHandler<AppEvent> for App {
                         // 디스크 봉인(08-17 평문 3면 ③) — 상대의 사진은 상대가 나에게만
                         // 공개한 PII다. 봉인 실패 = 캐시 포기(평문 폴백 없음 · 표시용
                         // 디코드는 메모리의 bytes로 그대로 진행되니 화면은 안 죽는다).
-                        let env = nbeep_store::sealed::seal(
+                        let env = landchat_store::sealed::seal(
                             crate::gate::SEAL_PROFILE_CACHE,
                             &self.identity.wrap_secret(),
                             &bytes,
@@ -25065,19 +25065,19 @@ impl ApplicationHandler<AppEvent> for App {
                     // 받은 항목 요약(08-17 i18n) — 상세는 카드가 그린다.
                     let mut got: Vec<&str> = Vec::new();
                     if display.is_some() {
-                        got.push(nbeep_core::t(nbeep_core::Msg::ItemName));
+                        got.push(landchat_core::t(landchat_core::Msg::ItemName));
                     }
                     if email.is_some() {
-                        got.push(nbeep_core::t(nbeep_core::Msg::ItemEmail));
+                        got.push(landchat_core::t(landchat_core::Msg::ItemEmail));
                     }
                     if phone.is_some() {
-                        got.push(nbeep_core::t(nbeep_core::Msg::ItemPhone));
+                        got.push(landchat_core::t(landchat_core::Msg::ItemPhone));
                     }
                     if bio.is_some() {
-                        got.push(nbeep_core::t(nbeep_core::Msg::ItemBio));
+                        got.push(landchat_core::t(landchat_core::Msg::ItemBio));
                     }
                     if image_file.is_some() {
-                        got.push(nbeep_core::t(nbeep_core::Msg::ItemImage));
+                        got.push(landchat_core::t(landchat_core::Msg::ItemImage));
                     }
                     self.peer_profiles.insert(
                         peer,
@@ -25094,8 +25094,8 @@ impl ApplicationHandler<AppEvent> for App {
                             received_ms: unix_now_ms(), // 경량(Info)도 수신이다
                         },
                     );
-                    self.set_status(nbeep_core::tf(
-                        nbeep_core::Msg::ProfileReceived,
+                    self.set_status(landchat_core::tf(
+                        landchat_core::Msg::ProfileReceived,
                         &[&self.peer_title(peer), &got.join("·")],
                     ));
                 } else {
@@ -25176,7 +25176,7 @@ impl ApplicationHandler<AppEvent> for App {
                             .send(SessionCmd::Control(vec![LINK_PROBE_FRAME.to_vec()]));
                     }
                 }
-                self.set_status(nbeep_core::t(nbeep_core::Msg::StNetChanged));
+                self.set_status(landchat_core::t(landchat_core::Msg::StNetChanged));
                 if let Some(mid) = self.main_id {
                     self.request_redraw(mid);
                 }
@@ -25191,7 +25191,7 @@ impl ApplicationHandler<AppEvent> for App {
                 self.open_alert(el, &title, &body, Some(anchor));
             }
             AppEvent::Inbound { session } => {
-                use nbeep_core::Session as _;
+                use landchat_core::Session as _;
                 let InboundSession {
                     session,
                     path,
@@ -25238,13 +25238,13 @@ impl ApplicationHandler<AppEvent> for App {
                 //   LAN 밖에서 걸어온 모르는 키를 TOFU로 자동 등록하면 공인망 스캐너가
                 //   목록에 스스로를 심는다 — 등록은 사람이 결정한다. 아는 상대(핀·대조)의
                 //   원격 인바운드는 즉시 통과.
-                if path == nbeep_core::PathClass::Remote {
+                if path == landchat_core::PathClass::Remote {
                     // 내 기기(형제)는 원격이어도 요청 대기 없이 통과(ADR-0015 §4).
-                    if self.effective_trust(peer) == nbeep_core::TrustLevel::Unverified {
+                    if self.effective_trust(peer) == landchat_core::TrustLevel::Unverified {
                         // 대기 슬롯 1개(모달 1개 규칙) — 점유 중 추가 원격 인바운드는
                         // 드롭(fail-closed · 정보 최소 — 침묵 폐기, 상대는 Closed만 관측).
                         if self.pending_remote.is_some() {
-                            self.set_status(nbeep_core::t(nbeep_core::Msg::StRemoteInboundDropped));
+                            self.set_status(landchat_core::t(landchat_core::Msg::StRemoteInboundDropped));
                             if let Some(mid) = self.main_id {
                                 self.request_redraw(mid);
                             }
@@ -25254,10 +25254,10 @@ impl ApplicationHandler<AppEvent> for App {
                         self.pending_remote = Some((peer, session, path, via_server));
                         self.open_choice(
                             el,
-                            nbeep_core::t(nbeep_core::Msg::AlertRemoteReqTitle),
-                            &nbeep_core::tf(nbeep_core::Msg::StfRemoteReqBody, &[&title]),
-                            nbeep_core::t(nbeep_core::Msg::BtnAccept),
-                            nbeep_core::t(nbeep_core::Msg::BtnDecline),
+                            landchat_core::t(landchat_core::Msg::AlertRemoteReqTitle),
+                            &landchat_core::tf(landchat_core::Msg::StfRemoteReqBody, &[&title]),
+                            landchat_core::t(landchat_core::Msg::BtnAccept),
+                            landchat_core::t(landchat_core::Msg::BtnDecline),
                             AlertCtx::RemoteInbound { peer },
                         );
                         return;
@@ -25268,12 +25268,12 @@ impl ApplicationHandler<AppEvent> for App {
             AppEvent::SystemTheme(dark) => self.on_system_theme(dark),
             AppEvent::Tray(ev) => match ev {
                 // 트레이(M3-2a) — 좌클릭/"열기" = 메인 복원 · "종료" = 명시적 종료.
-                nbeep_plat::tray::TrayEvent::Open => self.raise_main(el),
+                landchat_plat::tray::TrayEvent::Open => self.raise_main(el),
                 // 알림 클릭(08-15 사용자 요청) — 메인 표시 + **해당 대화까지**:
                 // 단일 모드 = 메인 안에서 그 대화로 전환 · 분리 모드 = 그 대화 창을
                 // 열어 마지막 스레드 표시 — 둘 다 기존 "대화 열기" 경로(activate/
                 // open_group_thread)가 모드 분기까지 그대로 맡는다(새 규칙 0).
-                nbeep_plat::tray::TrayEvent::OpenTarget(tok) => {
+                landchat_plat::tray::TrayEvent::OpenTarget(tok) => {
                     self.raise_main(el);
                     match self.notify_targets.get(&tok).copied() {
                         Some(NotifyTarget::Peer(p)) => self.activate(p, el),
@@ -25283,14 +25283,14 @@ impl ApplicationHandler<AppEvent> for App {
                 }
                 // "설정"(10-09 사용자 요청) — 메인을 먼저 복원(숨김 상주 중이면 소유 창이 없다)하고
                 // ⌘/Ctrl+, 와 같은 경로로 연다(있으면 포커스).
-                nbeep_plat::tray::TrayEvent::Settings => {
+                landchat_plat::tray::TrayEvent::Settings => {
                     // 메인은 토큰 없이 복원(소유 창 확보) → 설정 창을 열고 **토큰은 설정 창에**(10-09 Linux 실기:
                     // 메인이 토큰을 써 버리면 설정 창은 포커스 없이 메인 뒤에 깔려 "숨은" 것처럼 보였다).
                     self.raise_main_with(el, false);
                     self.open_settings(el);
                     self.activate_role_window(Role::Settings);
                 }
-                nbeep_plat::tray::TrayEvent::Quit => el.exit(),
+                landchat_plat::tray::TrayEvent::Quit => el.exit(),
             },
             AppEvent::WireAvatar { gen, png } => {
                 if gen != self.wire_gen {
@@ -25310,13 +25310,13 @@ impl ApplicationHandler<AppEvent> for App {
                     // 보류했던 push가 여기서 **한 번에** 나간다(실사진 동봉 —
                     // 08-16 실기: 종전엔 키만 실린 프레임이 먼저 나가 2단계였다).
                     self.push_profile(ProfileScope::Full);
-                    self.set_status(nbeep_core::t(nbeep_core::Msg::StWireAvatarReady));
+                    self.set_status(landchat_core::t(landchat_core::Msg::StWireAvatarReady));
                 } else {
                     // ★ 조용한 생략 금지(08-16 사용자 확정) — 초과 사진이 안 나가면
                     // 소리 내어 알린다. 보류했던 push는 그래도 내보낸다(사진만 빠질
                     // 뿐 텍스트·내장 키 폴백은 상대에게 닿아야 한다).
                     self.push_profile(ProfileScope::Full);
-                    self.status = nbeep_core::t(nbeep_core::Msg::PhotoTooBigNotSent).into();
+                    self.status = landchat_core::t(landchat_core::Msg::PhotoTooBigNotSent).into();
                 }
                 if let Some(id) = self.main_id {
                     self.request_redraw(id);
@@ -25325,7 +25325,7 @@ impl ApplicationHandler<AppEvent> for App {
             AppEvent::Decoded { target, image } => {
                 // 워커 격리 디코드 복귀(M4-5 · 08-13) — 메인은 감싸고, 꽂고, 다시 그린다.
                 let icon = image.map(|(w, h, rgba)| {
-                    std::rc::Rc::new(nbeep_ui::IconImage::from_rgba(w, h, rgba))
+                    std::rc::Rc::new(landchat_ui::IconImage::from_rgba(w, h, rgba))
                 });
                 match target {
                     DecodeTarget::PeerAvatar(peer) => {
@@ -25365,7 +25365,7 @@ impl ApplicationHandler<AppEvent> for App {
                             let mut pinv = Invalidations::default();
                             if icon.is_none() {
                                 self.status =
-                                    nbeep_core::t(nbeep_core::Msg::ProfileImgPreviewUnavailable)
+                                    landchat_core::t(landchat_core::Msg::ProfileImgPreviewUnavailable)
                                         .into();
                             }
                             // 현재 경로의 최근 캐러셀 썸네일도 이 디코드로 채운다
@@ -25389,7 +25389,7 @@ impl ApplicationHandler<AppEvent> for App {
                         if let Some(t) = icon {
                             let mut hit = false;
                             if let Some(conv) = self.conversations.get_mut(&peer) {
-                                hit |= nbeep_ui::chat_view::attach_xfer_thumb(
+                                hit |= landchat_ui::chat_view::attach_xfer_thumb(
                                     &mut conv.lines,
                                     false,
                                     t.clone(),
@@ -25408,7 +25408,7 @@ impl ApplicationHandler<AppEvent> for App {
                             if !hit {
                                 // 그룹 수신 라인(M5-1h) — 1:1에 대상이 없으면 이
                                 // 발신자가 걸린 방의 스레드에 부착(같은 FIFO 규약).
-                                let gids: Vec<nbeep_core::group::GroupId> = self
+                                let gids: Vec<landchat_core::group::GroupId> = self
                                     .recv_group_live
                                     .iter()
                                     .filter(|(_, v)| v.iter().any(|(p, _, _)| *p == peer))
@@ -25417,7 +25417,7 @@ impl ApplicationHandler<AppEvent> for App {
                                 for gid in gids {
                                     let mut ghit = false;
                                     if let Some(lines) = self.group_threads.get_mut(&gid) {
-                                        ghit |= nbeep_ui::chat_view::attach_xfer_thumb(
+                                        ghit |= landchat_ui::chat_view::attach_xfer_thumb(
                                             lines,
                                             false,
                                             t.clone(),
@@ -25447,14 +25447,14 @@ impl ApplicationHandler<AppEvent> for App {
                             if let Some(peer) = peer {
                                 for d in self.fold_group(peer) {
                                     if let Some(c) = self.conversations.get_mut(&d) {
-                                        nbeep_ui::chat_view::attach_xfer_thumb_by_qpath(
+                                        landchat_ui::chat_view::attach_xfer_thumb_by_qpath(
                                             &mut c.lines,
                                             &qpath,
                                             t.clone(),
                                         );
                                     }
                                     if let Some(l) = self.parked_lines.get_mut(&d) {
-                                        nbeep_ui::chat_view::attach_xfer_thumb_by_qpath(
+                                        landchat_ui::chat_view::attach_xfer_thumb_by_qpath(
                                             l,
                                             &qpath,
                                             t.clone(),
@@ -25470,7 +25470,7 @@ impl ApplicationHandler<AppEvent> for App {
                             }
                             if let Some(gid) = gid {
                                 if let Some(lines) = self.group_threads.get_mut(&gid) {
-                                    nbeep_ui::chat_view::attach_xfer_thumb_by_qpath(
+                                    landchat_ui::chat_view::attach_xfer_thumb_by_qpath(
                                         lines,
                                         &qpath,
                                         t.clone(),
@@ -25566,7 +25566,7 @@ impl ApplicationHandler<AppEvent> for App {
         // 강제 종료(kill)는 어쩔 수 없다 — 그 경우 발신자 재-Offer는 0부터.
         // ★ Bye(M2-4b · 11-06) — 채널을 끊기 **전에** 각 세션에 정중한 종료 1프레임. 큐에 남은 명령은 writer가
         //   Disconnected를 보기 전에 마저 보낸다(mpsc 순서) · 아래 액터 join 대기(≤2s)가 그 시간을 준다.
-        let bye = nbeep_core::Bye::shutdown().encode();
+        let bye = landchat_core::Bye::shutdown().encode();
         for c in self.conversations.values() {
             let _ = c.out_tx.send(SessionCmd::Control(vec![bye.clone()]));
         }
@@ -25641,9 +25641,9 @@ impl ApplicationHandler<AppEvent> for App {
             self.open_block_list(el);
         }
         if let Some(purpose) = self.want_block_prompt.take() {
-            let title = nbeep_core::t(match purpose {
-                NamePurpose::BlockIp => nbeep_core::Msg::WinBlockIp,
-                _ => nbeep_core::Msg::WinBlockName,
+            let title = landchat_core::t(match purpose {
+                NamePurpose::BlockIp => landchat_core::Msg::WinBlockIp,
+                _ => landchat_core::Msg::WinBlockName,
             })
             .to_string();
             self.open_name_prompt(el, purpose, &title, "");
@@ -25677,7 +25677,7 @@ impl ApplicationHandler<AppEvent> for App {
                 .collect();
             for peer in stale {
                 self.xfer_pause_since.remove(&peer);
-                self.set_status(nbeep_core::t(nbeep_core::Msg::XferStaleAutoCancel).to_string());
+                self.set_status(landchat_core::t(landchat_core::Msg::XferStaleAutoCancel).to_string());
                 self.cancel_active_xfer(peer);
             }
             // 배너 카운트다운(사용자 확정 08-20 — 배너 우측 텍스트): 정지만 남아
@@ -25773,10 +25773,10 @@ impl ApplicationHandler<AppEvent> for App {
         if std::mem::take(&mut self.pending_reset) {
             self.open_choice(
                 el,
-                nbeep_core::t(nbeep_core::Msg::ResetTitle),
-                nbeep_core::t(nbeep_core::Msg::ResetAsk),
-                nbeep_core::t(nbeep_core::Msg::BtnReset),
-                nbeep_core::t(nbeep_core::Msg::OfferCancel),
+                landchat_core::t(landchat_core::Msg::ResetTitle),
+                landchat_core::t(landchat_core::Msg::ResetAsk),
+                landchat_core::t(landchat_core::Msg::BtnReset),
+                landchat_core::t(landchat_core::Msg::OfferCancel),
                 AlertCtx::SettingsReset,
             );
         }
@@ -25784,10 +25784,10 @@ impl ApplicationHandler<AppEvent> for App {
             // 보안 설정 확인(M3-11) — 모달 1개 규칙(기존 Alert 대체).
             self.open_choice(
                 el,
-                nbeep_core::t(nbeep_core::Msg::ConfirmTitle),
-                nbeep_core::t(msg),
-                nbeep_core::t(nbeep_core::Msg::BtnApplyChange),
-                nbeep_core::t(nbeep_core::Msg::OfferCancel),
+                landchat_core::t(landchat_core::Msg::ConfirmTitle),
+                landchat_core::t(msg),
+                landchat_core::t(landchat_core::Msg::BtnApplyChange),
+                landchat_core::t(landchat_core::Msg::OfferCancel),
                 AlertCtx::SettingConfirm { key, value, prev },
             );
         }
@@ -25812,14 +25812,14 @@ impl ApplicationHandler<AppEvent> for App {
         // 수신 승인 창 생성.
         if let Some(peer) = self.pending_approve_window.take() {
             if let Some(info) = self.front_offer_info(peer) {
-                let mut pv = nbeep_ui::OfferPromptWidget::new(info, self.wait_timeout_sec);
+                let mut pv = landchat_ui::OfferPromptWidget::new(info, self.wait_timeout_sec);
                 pv.start(self.now_ms());
                 self.approve_view.insert(peer, pv);
                 let attrs = self
                     .win_attrs()
                     .with_title(format!(
                         "{APP_TITLE} — {}",
-                        nbeep_core::t(nbeep_core::Msg::WinFileRequest)
+                        landchat_core::t(landchat_core::Msg::WinFileRequest)
                     ))
                     .with_inner_size(winit::dpi::LogicalSize::new(440.0, 432.0))
                     .with_resizable(false)
@@ -25894,7 +25894,7 @@ impl ApplicationHandler<AppEvent> for App {
         // 승인 창 카운트다운 — 시간이 다 되면 스스로 거절하고 닫힌다.
         {
             let now = self.now_ms();
-            let mut choices: Vec<(PeerId, nbeep_ui::OfferChoice)> = Vec::new();
+            let mut choices: Vec<(PeerId, landchat_ui::OfferChoice)> = Vec::new();
             let mut redraw: Vec<PeerId> = Vec::new();
             for (peer, pv) in &mut self.approve_view {
                 if pv.tick(now) {
@@ -25999,7 +25999,7 @@ impl ApplicationHandler<AppEvent> for App {
             // 사진 없이라도 보류분을 내보낸다(텍스트·내장 키는 닿아야 한다 —
             // WireAvatar 실패 가지와 같은 의미론 · 조용한 생략 금지).
             self.push_profile(ProfileScope::Full);
-            self.set_status(nbeep_core::t(nbeep_core::Msg::StPhotoShrinkTimeout));
+            self.set_status(landchat_core::t(landchat_core::Msg::StPhotoShrinkTimeout));
             if let Some(id) = self.main_id {
                 self.request_redraw(id);
             }
@@ -26043,7 +26043,7 @@ impl ApplicationHandler<AppEvent> for App {
         // 그룹 대화 스크롤바 페이드 틱(RL-14ⓑ · 08-18) — 1:1(chats)만 틱을 받아
         // 그룹 방은 자동 숨김이 발화하지 않았다(과다가 아니라 **미실행** 결함).
         {
-            let gids: Vec<nbeep_core::group::GroupId> = self
+            let gids: Vec<landchat_core::group::GroupId> = self
                 .gchats
                 .iter_mut()
                 .filter_map(|(g, c)| c.tick(bar_now).then_some(*g))
@@ -26150,7 +26150,7 @@ impl ApplicationHandler<AppEvent> for App {
             if self
                 .picker_view
                 .as_ref()
-                .is_some_and(nbeep_ui::FilePicker::animating)
+                .is_some_and(landchat_ui::FilePicker::animating)
             {
                 wake_ms = 16; // 애니메이션·목록 적재 중만 ~60Hz(끝나면 유휴 5Hz로 복귀)
             }
@@ -26235,7 +26235,7 @@ impl ApplicationHandler<AppEvent> for App {
                             #[cfg(not(target_os = "linux"))]
                             if let Some(e) = self.windows.get(&id) {
                                 e.window.set_visible(false);
-                                nbeep_plat::dock::set_dock_visible(false);
+                                landchat_plat::dock::set_dock_visible(false);
                             }
                             #[cfg(not(target_os = "linux"))]
                             {
@@ -26254,8 +26254,8 @@ impl ApplicationHandler<AppEvent> for App {
                         + u32::try_from(self.send_batch.len()).unwrap_or(0);
                     if pending > 0 && !self.close_armed {
                         self.close_armed = true;
-                        self.status = nbeep_core::tf(
-                            nbeep_core::Msg::CloseWithPending,
+                        self.status = landchat_core::tf(
+                            landchat_core::Msg::CloseWithPending,
                             &[&pending.to_string()],
                         );
                         if let Some(mid) = self.main_id {
@@ -26291,8 +26291,8 @@ impl ApplicationHandler<AppEvent> for App {
                             if matches!(self.alert_ctx, Some(AlertCtx::RemoteInbound { .. })) {
                                 self.alert_ctx = None;
                                 if self.pending_remote.take().is_some() {
-                                    self.set_status(nbeep_core::t(
-                                        nbeep_core::Msg::StRemoteInboundDropped,
+                                    self.set_status(landchat_core::t(
+                                        landchat_core::Msg::StRemoteInboundDropped,
                                     ));
                                 }
                             }
@@ -26310,7 +26310,7 @@ impl ApplicationHandler<AppEvent> for App {
                             // 창을 닫으면 거절로 본다(응답하지 않은 제안을 남기지 않는다).
                             self.run_offer_choice(
                                 peer,
-                                nbeep_ui::OfferChoice::Cancel { by_timeout: false },
+                                landchat_ui::OfferChoice::Cancel { by_timeout: false },
                             );
                         }
                         Role::Main => {}
@@ -26602,7 +26602,7 @@ impl ApplicationHandler<AppEvent> for App {
             WindowEvent::ModifiersChanged(mods) => {
                 let st = mods.state();
                 // 주 키 판정은 conventions 한 곳(M3-1b — 종전 cfg! 리터럴 산재).
-                self.primary_down = if nbeep_plat::conventions::primary_is_super() {
+                self.primary_down = if landchat_plat::conventions::primary_is_super() {
                     st.super_key()
                 } else {
                     st.control_key()
@@ -26718,14 +26718,14 @@ impl ApplicationHandler<AppEvent> for App {
                     if list_mode {
                         self.hangul_mode = !self.hangul_mode;
                         let keys = if cfg!(target_os = "linux") {
-                            nbeep_core::t(nbeep_core::Msg::HangulKeysLinux)
+                            landchat_core::t(landchat_core::Msg::HangulKeysLinux)
                         } else {
-                            nbeep_core::t(nbeep_core::Msg::HangulKeys)
+                            landchat_core::t(landchat_core::Msg::HangulKeys)
                         };
                         self.set_status(if self.hangul_mode {
-                            nbeep_core::tf(nbeep_core::Msg::InputHangul, &[keys])
+                            landchat_core::tf(landchat_core::Msg::InputHangul, &[keys])
                         } else {
-                            nbeep_core::tf(nbeep_core::Msg::InputEnglish, &[keys])
+                            landchat_core::tf(landchat_core::Msg::InputEnglish, &[keys])
                         });
                         self.request_redraw(id);
                     }
@@ -26763,7 +26763,7 @@ impl ApplicationHandler<AppEvent> for App {
                             });
                         if let Some(t) = eff {
                             // 매핑은 conventions 한 곳(M3-1b) — 여기는 **행동만**.
-                            use nbeep_plat::conventions::{std_accel, StdAccel};
+                            use landchat_plat::conventions::{std_accel, StdAccel};
                             match std_accel(&t) {
                                 Some(StdAccel::Settings) => {
                                     self.open_settings(el);
@@ -26784,22 +26784,22 @@ impl ApplicationHandler<AppEvent> for App {
                                 // 그전엔 대화 입력창만). ui는 OS를 모른다 — plat 어댑터가 잇는다.
                                 Some(StdAccel::Copy) => {
                                     if let Some(t) = self.clipboard_copy_for(id) {
-                                        if nbeep_plat::clipboard::set_text(&t) {
+                                        if landchat_plat::clipboard::set_text(&t) {
                                             self.status =
-                                                nbeep_core::t(nbeep_core::Msg::StCopied).into();
+                                                landchat_core::t(landchat_core::Msg::StCopied).into();
                                         }
                                     }
                                     return;
                                 }
                                 Some(StdAccel::Cut) => {
                                     if let Some(t) = self.clipboard_cut_for(id) {
-                                        nbeep_plat::clipboard::set_text(&t);
+                                        landchat_plat::clipboard::set_text(&t);
                                         self.request_redraw(id);
                                     }
                                     return;
                                 }
                                 Some(StdAccel::Paste) => {
-                                    if let Some(t) = nbeep_plat::clipboard::get_text() {
+                                    if let Some(t) = landchat_plat::clipboard::get_text() {
                                         self.clipboard_paste_for(id, &t);
                                         self.request_redraw(id);
                                     } else {
@@ -26902,7 +26902,7 @@ impl ApplicationHandler<AppEvent> for App {
                         self.route(
                             id,
                             InputEvent::Key {
-                                key: nbeep_ui::Key::Space,
+                                key: landchat_ui::Key::Space,
                                 shift: self.shift_down,
                                 primary: true,
                             },
@@ -26948,7 +26948,7 @@ impl ApplicationHandler<AppEvent> for App {
                                 && self.hangul_mode
                                 && !self.primary_down
                             {
-                                nbeep_ui::hangul::jamo_from_qwerty(c, c.is_ascii_uppercase())
+                                landchat_ui::hangul::jamo_from_qwerty(c, c.is_ascii_uppercase())
                                     .unwrap_or(c)
                             } else {
                                 c
@@ -27015,7 +27015,7 @@ fn remain_text(ms: u64) -> String {
 }
 
 fn ago_text(now_ms: u64, then_ms: u64) -> String {
-    use nbeep_core::{t, tf, Msg};
+    use landchat_core::{t, tf, Msg};
     let d = now_ms.saturating_sub(then_ms) / 1000;
     if d < 60 {
         t(Msg::DevJustNow).to_string()
@@ -27050,15 +27050,15 @@ fn parse_script(raw: Option<&str>) -> Vec<(u64, String)> {
 /// 직접 입력이면 그 이름(무해화 실패 시 기본값 폴백). 어느 경로든 무해화를 거친다.
 fn effective_display_name(
     settings: &SettingsState,
-    peer: &nbeep_core::PeerId,
-) -> nbeep_core::DisplayName {
+    peer: &landchat_core::PeerId,
+) -> landchat_core::DisplayName {
     let v = settings.get("profile.display_name");
     if v != "auto" {
-        if let Ok(n) = nbeep_core::DisplayName::parse(v) {
+        if let Ok(n) = landchat_core::DisplayName::parse(v) {
             return n;
         }
     }
-    nbeep_core::default_display_name(nbeep_plat::host::hostname().as_deref(), peer)
+    landchat_core::default_display_name(landchat_plat::host::hostname().as_deref(), peer)
 }
 
 /// 유효 세션 포트 — 설정 `net.session_port` 관용 파싱(ADR-0011 §4-3 원칙 그대로:
@@ -27129,7 +27129,7 @@ fn session_port_from(settings: &SettingsState) -> u16 {
         .get("net.session_port")
         .parse::<u16>()
         .ok()
-        .unwrap_or(nbeep_net::DEFAULT_SESSION_PORT)
+        .unwrap_or(landchat_net::DEFAULT_SESSION_PORT)
 }
 
 /// 데이터 디렉터리(FR-P-3 · DR-4) — 실행 파일 옆 `data/` 쓰기 가능(포터블)
@@ -27295,23 +27295,23 @@ fn whoami_user_detail(
     }
     let mut k = [0u8; 64];
     k.copy_from_slice(&b[4..]);
-    let id = nbeep_crypto::Identity::from_key_bytes(&k);
+    let id = landchat_crypto::Identity::from_key_bytes(&k);
     let wrap = id.wrap_secret();
     // 페어링 암호 = PII 사이드카(봉인) — 평문은 어디에도 없다.
     let raw = std::fs::read(dir.join("profile.sec")).ok()?;
-    let body = nbeep_store::sealed::open(crate::gate::SEAL_PII, &wrap, &raw)?;
+    let body = landchat_store::sealed::open(crate::gate::SEAL_PII, &wrap, &raw)?;
     let text = String::from_utf8(body).ok()?;
     let pass = text
         .lines()
         .filter_map(|l| l.split_once('\t'))
         .find(|(k, _)| *k == "user.passphrase")
         .map(|(_, v)| v.to_string())?;
-    let m = nbeep_crypto::userkey::KeyMaterial::derive(handle, &pass)?;
+    let m = landchat_crypto::userkey::KeyMaterial::derive(handle, &pass)?;
     let sealed = std::fs::read(dir.join("user.key")).ok()?;
     let (key, created_at) =
         crate::userident::open_key(crate::gate::SEAL_USERKEY, &m.wrap_key(), &sealed)?;
     let my_pub = key.public();
-    let (trust, _) = nbeep_store::FileTrustStore::open(dir.join("trust.seg"), wrap);
+    let (trust, _) = landchat_store::FileTrustStore::open(dir.join("trust.seg"), wrap);
     let mut devices = trust.devices_of_user(&my_pub);
     let me = id.peer_id();
     if !devices.contains(&me) {
@@ -27321,7 +27321,7 @@ fn whoami_user_detail(
     let created = created_at.map_or_else(
         || "?".to_string(),
         |ms| {
-            let lt = nbeep_plat::clock::local_time(ms / 1000);
+            let lt = landchat_plat::clock::local_time(ms / 1000);
             format!("{:04}-{:02}-{:02}", lt.y, lt.mo, lt.d)
         },
     );
@@ -27350,10 +27350,10 @@ pub(crate) fn print_whoami() {
         Ok(b) if b.len() == 68 && &b[..4] == b"NBK1" => {
             let mut k = [0u8; 64];
             k.copy_from_slice(&b[4..]);
-            let id = nbeep_crypto::Identity::from_key_bytes(&k);
+            let id = landchat_crypto::Identity::from_key_bytes(&k);
             (
                 id.peer_id().short(),
-                nbeep_relay::peer_hex(&id.peer_id()),
+                landchat_relay::peer_hex(&id.peer_id()),
                 "로드됨",
             )
         }
@@ -27378,9 +27378,9 @@ pub(crate) fn print_whoami() {
             Ok(b) if b.len() == 68 && &b[..4] == b"NBK1" => {
                 let mut k = [0u8; 64];
                 k.copy_from_slice(&b[4..]);
-                nbeep_crypto::Identity::from_key_bytes(&k).peer_id()
+                landchat_crypto::Identity::from_key_bytes(&k).peer_id()
             }
-            _ => nbeep_core::PeerId::from_bytes([0u8; 32]),
+            _ => landchat_core::PeerId::from_bytes([0u8; 32]),
         };
         let user_line = if settings.get("user.enabled") == "on" {
             let handle = crate::userident::normalize_handle(settings.get("user.handle"));
@@ -27439,9 +27439,9 @@ pub(crate) fn print_whoami() {
 pub(crate) fn run(mode: WindowMode, live: bool, port_flag: Option<u16>) {
     // 컨트롤 내장 문자열 = 앱 i18n 연결(08-14 라이브러리화 — 컨트롤은 t()를 모른다.
     // 공급자가 t()를 부르므로 언어 전환도 자동 반영된다).
-    nbeep_ui::controls::set_ctl_labels(|m| {
-        use nbeep_core::{t, Msg};
-        use nbeep_ui::controls::CtlMsg;
+    landchat_ui::controls::set_ctl_labels(|m| {
+        use landchat_core::{t, Msg};
+        use landchat_ui::controls::CtlMsg;
         t(match m {
             CtlMsg::CtxSelectAll => Msg::CtxSelectAll,
             CtlMsg::CtxCopy => Msg::CtxCopy,
@@ -27454,17 +27454,17 @@ pub(crate) fn run(mode: WindowMode, live: bool, port_flag: Option<u16>) {
     // 인바운드 수락 스레드와 공유하는 PSK(ADR-0015) — App과 acceptor가 같은 셀을 본다.
     let psk_shared: SharedPsk = SharedPsk::default();
     // 0600 보장 이전 판이 남긴 664 비밀 파일을 부팅 1회 죈다(09-05 · idempotent · Win no-op).
-    nbeep_store::privfile::tighten_data_dir(&dir);
+    landchat_store::privfile::tighten_data_dir(&dir);
     // 신원 영속(M2-5a) — 재시작해도 같은 PeerId. 키 파일 손상 시 **덮어쓰지 않고**
     // 임시 신원으로 강등(fail-closed — 조용히 새 키를 만들면 상대 핀에서 남이 된다).
     let (identity, id_note, id_persistent) =
-        match nbeep_crypto::keyfile::load_or_generate(&dir.join("identity.key")) {
-            Ok((id, created)) => (id, created.then_some(nbeep_core::Msg::IdNewKey), true),
+        match landchat_crypto::keyfile::load_or_generate(&dir.join("identity.key")) {
+            Ok((id, created)) => (id, created.then_some(landchat_core::Msg::IdNewKey), true),
             Err(e) => {
                 eprintln!("신원 키 파일 사용 불가({e}) — 이번 실행은 임시 신원");
                 (
-                    nbeep_crypto::Identity::generate(),
-                    Some(nbeep_core::Msg::IdKeyCorrupt),
+                    landchat_crypto::Identity::generate(),
+                    Some(landchat_core::Msg::IdKeyCorrupt),
                     false, // 임시 신원 — 세그먼트 보관 이동 금지(진짜 주인 보호)
                 )
             }
@@ -27477,34 +27477,34 @@ pub(crate) fn run(mode: WindowMode, live: bool, port_flag: Option<u16>) {
     //   tmp 청소로 옛 신원이 사라진 뒤 옛 세그먼트가 영구 잠김). 임시 신원 부팅은
     //   종전대로 보존·메모리 전용(진짜 주인의 세그먼트를 밀어내면 안 된다).
     let (trust, trust_load) = if id_persistent {
-        nbeep_store::FileTrustStore::open_or_archive(dir.join("trust.seg"), identity.wrap_secret())
+        landchat_store::FileTrustStore::open_or_archive(dir.join("trust.seg"), identity.wrap_secret())
     } else {
-        nbeep_store::FileTrustStore::open(dir.join("trust.seg"), identity.wrap_secret())
+        landchat_store::FileTrustStore::open(dir.join("trust.seg"), identity.wrap_secret())
     };
     let (groups, group_load) = if id_persistent {
-        nbeep_store::FileGroupStore::open_or_archive(dir.join("groups.seg"), identity.wrap_secret())
+        landchat_store::FileGroupStore::open_or_archive(dir.join("groups.seg"), identity.wrap_secret())
     } else {
-        nbeep_store::FileGroupStore::open(dir.join("groups.seg"), identity.wrap_secret())
+        landchat_store::FileGroupStore::open(dir.join("groups.seg"), identity.wrap_secret())
     };
     // 수신 제한 목록(docs/38 · BL-1) — 잠김(다른 신원·손상)이면 메모리 전용(trust.seg와 같은 fail-closed).
     let (blocks, _block_load) =
-        nbeep_store::FileBlockList::open(dir.join("blocks.seg"), identity.wrap_secret());
-    use nbeep_net::Transport as _;
+        landchat_store::FileBlockList::open(dir.join("blocks.seg"), identity.wrap_secret());
+    use landchat_net::Transport as _;
 
     // 이벤트 루프·프록시 먼저 — 인바운드 수락 펌프가 프록시를 필요로 한다(M2-7).
     let event_loop = EventLoop::<AppEvent>::with_user_event().build().unwrap();
     startup_mark(0); // PERF-4 — 신원·저장소·트랜스포트까지 연 뒤 루프 준비
     let proxy = event_loop.create_proxy();
-    let shutdown = nbeep_plat::shutdown::install(); // R-16 — SIGINT/SIGTERM 포트
+    let shutdown = landchat_plat::shutdown::install(); // R-16 — SIGINT/SIGTERM 포트
                                                     // 정식 macOS 알림 초기화(M3-8b · 사용자 확정 "정식 알림") — **번들(.app) 실행**이면
                                                     // UNUserNotificationCenter(권한 요청 + 클릭 delegate: 알림 클릭 = 창 복원 —
                                                     // 트레이 Open과 같은 이벤트). 비번들·타 OS는 false = 기존 폴백 그대로.
     {
         let nproxy = proxy.clone();
-        let _ = nbeep_plat::notify::init(move |target| {
+        let _ = landchat_plat::notify::init(move |target| {
             let ev = match target {
-                Some(t) => nbeep_plat::tray::TrayEvent::OpenTarget(t),
-                None => nbeep_plat::tray::TrayEvent::Open,
+                Some(t) => landchat_plat::tray::TrayEvent::OpenTarget(t),
+                None => landchat_plat::tray::TrayEvent::Open,
             };
             let _ = nproxy.send_event(AppEvent::Tray(ev));
         });
@@ -27559,16 +27559,16 @@ pub(crate) fn run(mode: WindowMode, live: bool, port_flag: Option<u16>) {
     let mut listen_port: Option<u16> = None;
     // 발견 수신 강등(M1-13ⓔ) — 포트 점유 시 패닉 대신 발신 전용 + 상태바 고지.
     let mut discovery_degraded = false;
-    let mut ladder_opt: Option<std::sync::Arc<nbeep_relay::LadderTransport>> = None;
-    let (transport, discovery): (std::sync::Arc<dyn nbeep_net::Transport + Send + Sync>, _) =
+    let mut ladder_opt: Option<std::sync::Arc<landchat_relay::LadderTransport>> = None;
+    let (transport, discovery): (std::sync::Arc<dyn landchat_net::Transport + Send + Sync>, _) =
         if live {
             // 실물 — LocalDirect(UDP 발견 + TCP 세션). 실기·컨테이너 상대가 목록에 뜬다.
             // 수신 포트 = 설정(기본 47200 · 점유 시 임의 폴백 — 실제 값은 상태바에 표시).
             let mut instance = [0u8; 16];
             instance
-                .copy_from_slice(&nbeep_crypto::Identity::generate().peer_id().as_bytes()[..16]);
+                .copy_from_slice(&landchat_crypto::Identity::generate().peer_id().as_bytes()[..16]);
             let name = display_name;
-            let local = nbeep_net::LocalDirect::spawn_on(
+            let local = landchat_net::LocalDirect::spawn_on(
                 identity.peer_id(),
                 instance,
                 name,
@@ -27582,7 +27582,7 @@ pub(crate) fn run(mode: WindowMode, live: bool, port_flag: Option<u16>) {
             discovery_degraded = local.discovery_recv_degraded();
             // ★ 사다리 전송(X-2 승격 · 11-06): 발견 경로 → 수동 주소 → 서버 랑데부를 `Transport` 하나로(ADR-0003 §4).
             let ladder =
-                nbeep_relay::LadderTransport::new(std::sync::Arc::new(local), identity.peer_id());
+                landchat_relay::LadderTransport::new(std::sync::Arc::new(local), identity.peer_id());
             let discovery = ladder.discovery();
             // 인바운드 수락 펌프 — LAN·릴레이 인바운드가 **한 펌프**로 합류(핸드셰이크 상한·타임아웃·psk 백오프 공용).
             spawn_inbound_accept(
@@ -27594,13 +27594,13 @@ pub(crate) fn run(mode: WindowMode, live: bool, port_flag: Option<u16>) {
             // L1 링크 구독(M1-2 · FR-D-5) — OS raw 이벤트(폭주)를 디바운스로 접어
             // LinkChanged 1회로. quiet 1000ms는 잠정(D-8b 실측 후 확정 — [08 §8]).
             // 구독 실패(None)는 조용히 폴백 — 주기 광고가 결국 따라잡는다(fail-soft).
-            if let Some(raw) = nbeep_plat::linkwatch::spawn() {
+            if let Some(raw) = landchat_plat::linkwatch::spawn() {
                 let lproxy = proxy.clone();
                 std::thread::spawn(move || {
-                    let mut deb = nbeep_core::linkwatch::Debouncer::new(1000);
+                    let mut deb = landchat_core::linkwatch::Debouncer::new(1000);
                     let t0 = std::time::Instant::now();
                     let mono = |t0: &std::time::Instant| {
-                        nbeep_core::MonoInstant(
+                        landchat_core::MonoInstant(
                             u64::try_from(t0.elapsed().as_nanos()).unwrap_or(u64::MAX),
                         )
                     };
@@ -27621,13 +27621,13 @@ pub(crate) fn run(mode: WindowMode, live: bool, port_flag: Option<u16>) {
             }
             ladder_opt = Some(std::sync::Arc::clone(&ladder));
             (
-                ladder as std::sync::Arc<dyn nbeep_net::Transport + Send + Sync>,
+                ladder as std::sync::Arc<dyn landchat_net::Transport + Send + Sync>,
                 discovery,
             )
         } else {
             // 데모 — InMemory 버스 + 에코 봇. 순환 탐색 테스트용으로 같은 접두사(김*/bob* 등)를
             // 여러 개 둔다(타입어헤드 ↑↓ 순환 확인).
-            let bus = nbeep_net::inmem::InMemoryBus::new();
+            let bus = landchat_net::inmem::InMemoryBus::new();
             for name in [
                 "김철수의 MacBook",
                 "김영희 데스크탑",
@@ -27648,9 +27648,9 @@ pub(crate) fn run(mode: WindowMode, live: bool, port_flag: Option<u16>) {
             {
                 let mut keep = Vec::with_capacity(n.min(10_000));
                 for i in 0..n.min(10_000) {
-                    let fake = nbeep_crypto::Identity::generate();
-                    if let Ok(dn) = nbeep_core::DisplayName::parse(&format!("demo-{i:03}")) {
-                        let t = bus.join(fake.peer_id(), dn, nbeep_net::Caps::default());
+                    let fake = landchat_crypto::Identity::generate();
+                    if let Ok(dn) = landchat_core::DisplayName::parse(&format!("demo-{i:03}")) {
+                        let t = bus.join(fake.peer_id(), dn, landchat_net::Caps::default());
                         // ★ MEM-6(11-06) 하네스 몫 분리: 가짜 노드는 발견 수신기를 아무도 비우지 않아 버스가 보내는
                         //   `Appeared` 힌트가 노드마다 쌓였다(N²/2 · 500명 ≈ 12.5만 건 ≈ 26MB) — 앱 몫(행별 상주)과 섞여
                         //   "피어당 0.15MB"로 보였다. 수신기를 즉시 버리면 send가 Err라 쌓이지 않는다(측정 = 앱 몫만).
@@ -27658,63 +27658,63 @@ pub(crate) fn run(mode: WindowMode, live: bool, port_flag: Option<u16>) {
                         // 인바운드 수신기도 버린다(11-12) — 살려 두면 앱의 자동 다이얼이 "닿았지만 아무도 받지 않는" 링크
                         //   위에서 핸드셰이크 응답을 영영 기다려, 가짜 피어 행·카드가 계속 "연결 중"이었다. 버리면
                         //   connect가 즉시 Unreachable → 실패 경로(끊김 표시·백오프)를 그대로 탄다.
-                        drop(nbeep_net::Transport::incoming(&t));
+                        drop(landchat_net::Transport::incoming(&t));
                         keep.push(t);
                     }
                 }
                 std::mem::forget(keep);
                 eprintln!("[demo] fake peers={n}");
             }
-            let transport = bus.join(identity.peer_id(), display_name, nbeep_net::Caps::default());
+            let transport = bus.join(identity.peer_id(), display_name, landchat_net::Caps::default());
             let discovery = transport.discovery();
             (std::sync::Arc::new(transport), discovery)
         };
 
     // 현재 언어를 설정값으로 초기화(기본 en — i18n).
-    nbeep_core::set_lang(resolve_lang(settings.get("ui.language")));
+    landchat_core::set_lang(resolve_lang(settings.get("ui.language")));
     // 스크롤바 자동 숨김도 부팅 때 한 번 반영한다 — 설정을 바꿔야만 적용되면
     // 첫 실행에서 기본값이 코드 상수와 어긋나도 아무도 모른다.
     if let Ok(ms) = settings.get("ui.scrollbar_hide").parse::<u64>() {
-        nbeep_ui::controls::scroll::set_hide_delay_ms(ms);
+        landchat_ui::controls::scroll::set_hide_delay_ms(ms);
     }
     // 하단 상태바 기동 안내(08-17 i18n).
     let net_hint = if !live {
-        nbeep_core::t(nbeep_core::Msg::HintDemo)
+        landchat_core::t(landchat_core::Msg::HintDemo)
     } else if discovery_degraded {
         // M1-13ⓔ — "왜 아무도 안 보이는지"를 화면이 말해야 한다(조용한 비호환 금지).
-        nbeep_core::t(nbeep_core::Msg::HintDiscoveryDegraded)
+        landchat_core::t(landchat_core::Msg::HintDiscoveryDegraded)
     } else if !discovery_advertise_from(&settings) {
         // R-18 ⓑ — 조용한 노드: "왜 상대 목록에 내가 없는지"를 화면이 말해야 한다.
-        nbeep_core::t(nbeep_core::Msg::HintDiscoveryQuiet)
+        landchat_core::t(landchat_core::Msg::HintDiscoveryQuiet)
     } else {
-        nbeep_core::t(nbeep_core::Msg::HintDiscovery)
+        landchat_core::t(landchat_core::Msg::HintDiscovery)
     };
     let mode_hint = match mode {
-        WindowMode::Single => nbeep_core::t(nbeep_core::Msg::HintOpenChat),
-        WindowMode::Separate => nbeep_core::t(nbeep_core::Msg::HintNewWindow),
+        WindowMode::Single => landchat_core::t(landchat_core::Msg::HintOpenChat),
+        WindowMode::Separate => landchat_core::t(landchat_core::Msg::HintNewWindow),
     };
     // 신뢰 저장 상태 고지(M2-5a) — 잠김은 fail-closed라 반드시 사용자에게 보인다.
     let trust_hint = match trust_load {
-        nbeep_store::TrustLoad::Locked => {
-            format!(" · {}", nbeep_core::t(nbeep_core::Msg::HintTrustLocked))
+        landchat_store::TrustLoad::Locked => {
+            format!(" · {}", landchat_core::t(landchat_core::Msg::HintTrustLocked))
         }
-        nbeep_store::TrustLoad::Archived => {
-            format!(" · {}", nbeep_core::t(nbeep_core::Msg::HintTrustArchived))
+        landchat_store::TrustLoad::Archived => {
+            format!(" · {}", landchat_core::t(landchat_core::Msg::HintTrustArchived))
         }
-        nbeep_store::TrustLoad::Loaded(_) | nbeep_store::TrustLoad::Fresh => String::new(),
+        landchat_store::TrustLoad::Loaded(_) | landchat_store::TrustLoad::Fresh => String::new(),
     };
     // 그룹 저장 상태 고지(M5-1) — 같은 fail-closed 규약.
     let group_hint = match group_load {
-        nbeep_store::GroupLoad::Locked => {
-            format!(" · {}", nbeep_core::t(nbeep_core::Msg::HintGroupLocked))
+        landchat_store::GroupLoad::Locked => {
+            format!(" · {}", landchat_core::t(landchat_core::Msg::HintGroupLocked))
         }
-        nbeep_store::GroupLoad::Archived => {
-            format!(" · {}", nbeep_core::t(nbeep_core::Msg::HintGroupArchived))
+        landchat_store::GroupLoad::Archived => {
+            format!(" · {}", landchat_core::t(landchat_core::Msg::HintGroupArchived))
         }
-        nbeep_store::GroupLoad::Loaded(_) | nbeep_store::GroupLoad::Fresh => String::new(),
+        landchat_store::GroupLoad::Loaded(_) | landchat_store::GroupLoad::Fresh => String::new(),
     };
     let id_hint = id_note
-        .map(|n| format!(" · {}", nbeep_core::t(n)))
+        .map(|n| format!(" · {}", landchat_core::t(n)))
         .unwrap_or_default();
     let settings_sort_value = settings.get("ui.list_sort").to_string();
     let mut app = App {
@@ -27727,7 +27727,7 @@ pub(crate) fn run(mode: WindowMode, live: bool, port_flag: Option<u16>) {
         chats: HashMap::new(),
         single_open: None,
         identity,
-        seq: nbeep_core::Sequencer::new(),
+        seq: landchat_core::Sequencer::new(),
         transport,
         connecting: ConnectLatch::default(),
         relay: None,
@@ -27758,9 +27758,9 @@ pub(crate) fn run(mode: WindowMode, live: bool, port_flag: Option<u16>) {
         relay_hold: false,
         relay_last_err: None,
         relay_test_failed: None,
-        filter_bar: nbeep_ui::FilterBarWidget::new(),
+        filter_bar: landchat_ui::FilterBarWidget::new(),
         discovery,
-        table: nbeep_core::PeerTable::new(60_000),
+        table: landchat_core::PeerTable::new(60_000),
         trust,
         groups,
         group_threads: HashMap::new(),
@@ -27814,12 +27814,12 @@ pub(crate) fn run(mode: WindowMode, live: bool, port_flag: Option<u16>) {
         blur_at: None,
         setting_confirmed: false,
         conversations: HashMap::new(),
-        dedup: nbeep_core::DedupIndex::new(),
+        dedup: landchat_core::DedupIndex::new(),
         started: Instant::now(),
         status: format!(
             "[{net_hint}] {mode_hint} · {} · {}{trust_hint}{group_hint}{id_hint}",
-            nbeep_core::t(nbeep_core::Msg::HintAddAddr),
-            nbeep_core::t(nbeep_core::Msg::HintSettings),
+            landchat_core::t(landchat_core::Msg::HintAddAddr),
+            landchat_core::t(landchat_core::Msg::HintSettings),
         ),
         fonts: App::fonts_from_settings(&settings),
         settings,
@@ -27835,9 +27835,9 @@ pub(crate) fn run(mode: WindowMode, live: bool, port_flag: Option<u16>) {
         quarantine_view: None,
         convbox_view: None,
         xfer_progress: HashMap::new(),
-        ledger: nbeep_core::ExchangeLedger::new(),
-        approval: nbeep_core::ApprovalPolicy::default(),
-        approval_window: nbeep_core::AutoWindow::Hour1,
+        ledger: landchat_core::ExchangeLedger::new(),
+        approval: landchat_core::ApprovalPolicy::default(),
+        approval_window: landchat_core::AutoWindow::Hour1,
         approval_started_unix: None,
         approval_footer_sec: 0,
         wait_timeout_sec: 60,
@@ -27868,7 +27868,7 @@ pub(crate) fn run(mode: WindowMode, live: bool, port_flag: Option<u16>) {
         send_avg: HashMap::new(),
         awaiting_ack: HashMap::new(),
         close_armed: false,
-        system_dark: nbeep_plat::theme::system_prefers_dark(),
+        system_dark: landchat_plat::theme::system_prefers_dark(),
         send_wait: HashMap::new(),
         send_paused: HashMap::new(),
         send_excluded: HashMap::new(),
@@ -27882,58 +27882,58 @@ pub(crate) fn run(mode: WindowMode, live: bool, port_flag: Option<u16>) {
         recv_manifest: HashMap::new(),
         batch_approved: HashMap::new(),
         batch_declined: HashMap::new(),
-        send_rate: nbeep_core::RateLimit::Auto,
-        recv_rate: nbeep_core::RateLimit::Auto,
-        send_meter: nbeep_core::RateMeter::default(),
-        recv_meter: nbeep_core::RateMeter::default(),
+        send_rate: landchat_core::RateLimit::Auto,
+        recv_rate: landchat_core::RateLimit::Auto,
+        send_meter: landchat_core::RateMeter::default(),
+        recv_meter: landchat_core::RateMeter::default(),
         menu: MenuBar::new(build_menus(false)), // 내 상태는 부팅 apply_presence가 다시 그린다
         toolbar: Toolbar::new(vec![
             ToolItem::new(
                 "refresh",
                 ToolIcon::Mask {
-                    w: nbeep_ui::icons::REFRESH_SIZE,
-                    h: nbeep_ui::icons::REFRESH_SIZE,
-                    alpha: nbeep_ui::icons::REFRESH_ALPHA,
+                    w: landchat_ui::icons::REFRESH_SIZE,
+                    h: landchat_ui::icons::REFRESH_SIZE,
+                    alpha: landchat_ui::icons::REFRESH_ALPHA,
                 },
             )
-            .tip(nbeep_core::t(nbeep_core::Msg::RefreshList)),
+            .tip(landchat_core::t(landchat_core::Msg::RefreshList)),
             ToolItem::new(
                 "add",
                 ToolIcon::Mask {
-                    w: nbeep_ui::icons::ADD_SIZE,
-                    h: nbeep_ui::icons::ADD_SIZE,
-                    alpha: nbeep_ui::icons::ADD_ALPHA,
+                    w: landchat_ui::icons::ADD_SIZE,
+                    h: landchat_ui::icons::ADD_SIZE,
+                    alpha: landchat_ui::icons::ADD_ALPHA,
                 },
             )
-            .tip(nbeep_core::t(nbeep_core::Msg::AddrTitle)),
+            .tip(landchat_core::t(landchat_core::Msg::AddrTitle)),
             ToolItem::new(
                 "quarantine",
                 ToolIcon::Mask {
-                    w: nbeep_ui::icons::SHIELD_SIZE,
-                    h: nbeep_ui::icons::SHIELD_SIZE,
-                    alpha: nbeep_ui::icons::SHIELD_ALPHA,
+                    w: landchat_ui::icons::SHIELD_SIZE,
+                    h: landchat_ui::icons::SHIELD_SIZE,
+                    alpha: landchat_ui::icons::SHIELD_ALPHA,
                 },
             )
-            .tip(nbeep_core::t(nbeep_core::Msg::QuarantineTitle)),
+            .tip(landchat_core::t(landchat_core::Msg::QuarantineTitle)),
             // 대화함(M3-23) — 격리함과 동일 레벨(서랍 아이콘 · 사용자 확정 08-17).
             ToolItem::new(
                 "convbox",
                 ToolIcon::Mask {
-                    w: nbeep_ui::icons::DRAWER_SIZE,
-                    h: nbeep_ui::icons::DRAWER_SIZE,
-                    alpha: nbeep_ui::icons::DRAWER_ALPHA,
+                    w: landchat_ui::icons::DRAWER_SIZE,
+                    h: landchat_ui::icons::DRAWER_SIZE,
+                    alpha: landchat_ui::icons::DRAWER_ALPHA,
                 },
             )
-            .tip(nbeep_core::t(nbeep_core::Msg::ConvboxTitle)),
+            .tip(landchat_core::t(landchat_core::Msg::ConvboxTitle)),
             // Managed 서버 접속 표시(08-22 사용자 확정 — 대화 헤더 "서버 경유"
             // 배지와 같은 waypoints · 프로필 왼쪽 · **접속 중일 때만** 보인다).
             ToolItem::new(
                 "server",
                 // 대화 헤더 배지와 같은 크기(16)·색(accent) — 사용자 확정 08-22.
                 ToolIcon::StatusMask {
-                    w: nbeep_ui::icons::path::SIZE,
-                    h: nbeep_ui::icons::path::SIZE,
-                    alpha: nbeep_ui::icons::path::WAYPOINTS_ALPHA,
+                    w: landchat_ui::icons::path::SIZE,
+                    h: landchat_ui::icons::path::SIZE,
+                    alpha: landchat_ui::icons::path::WAYPOINTS_ALPHA,
                     size: 16,
                     dim: false,
                 },
@@ -27942,7 +27942,7 @@ pub(crate) fn run(mode: WindowMode, live: bool, port_flag: Option<u16>) {
             .hidden()
             // 09-07부터 **항상 표시**(LAN만 = 집 아이콘 흐림 · 서버 = 경유점 accent/흐림) —
             // 아이콘·툴팁은 부팅 직후 refresh_toolbar_server가 상태로 채운다.
-            .tip(nbeep_core::t(nbeep_core::Msg::TipServerOn)),
+            .tip(landchat_core::t(landchat_core::Msg::TipServerOn)),
             // 프로필 버튼 = **내 얼굴 미니**(08-14 사용자 요청 — 우측 끝 배치).
             // 실제 아이콘은 부팅 직후 refresh_toolbar_avatar가 설정값으로 채운다.
             ToolItem::new(
@@ -27956,17 +27956,17 @@ pub(crate) fn run(mode: WindowMode, live: bool, port_flag: Option<u16>) {
                 },
             )
             .align_right()
-            .tip(nbeep_core::t(nbeep_core::Msg::ProfileTitle)),
+            .tip(landchat_core::t(landchat_core::Msg::ProfileTitle)),
             // 컨트롤 갤러리는 툴바에서 뺐다(사용자 요청 08-10) — 메뉴(보기 ▸ 컨트롤 갤러리)와
             // ⌘/Ctrl+G로 열 수 있으니, 상시 노출할 임시 검수용 항목은 툴바를 차지할 이유가 없다.
         ]),
-        sort_drop: nbeep_ui::IconDropdown::new(
+        sort_drop: landchat_ui::IconDropdown::new(
             App::sort_drop_items(),
             settings_sort_value.as_str(),
         ),
         closed_peers: std::collections::HashSet::new(),
         clone_warned: false,
-        clone_watch: nbeep_net::CloneWatch::new(CLONE_WINDOW_MS),
+        clone_watch: landchat_net::CloneWatch::new(CLONE_WINDOW_MS),
         clone_hits: HashMap::new(),
         clone_peers: std::collections::HashSet::new(),
         bye_peers: std::collections::HashSet::new(),
@@ -27986,9 +27986,9 @@ pub(crate) fn run(mode: WindowMode, live: bool, port_flag: Option<u16>) {
         last_rows_ms: 0,
         list_refresh_ms: 1500,
         icon: winit::window::Icon::from_rgba(
-            nbeep_ui::brand::ICON_RGBA.to_vec(),
-            nbeep_ui::brand::ICON_SIZE,
-            nbeep_ui::brand::ICON_SIZE,
+            landchat_ui::brand::ICON_RGBA.to_vec(),
+            landchat_ui::brand::ICON_SIZE,
+            landchat_ui::brand::ICON_SIZE,
         )
         .ok(),
         picker_view: None,
@@ -27999,7 +27999,7 @@ pub(crate) fn run(mode: WindowMode, live: bool, port_flag: Option<u16>) {
         resumed_recv: HashMap::new(),
         statuslog: None,
         netmon_log: None,
-        netmon_prev: nbeep_net::netmon::NetSnapshot::default(),
+        netmon_prev: landchat_net::netmon::NetSnapshot::default(),
         netmon_last_sec: 0,
         last_broadcast_ms: 0,
         enter_guard_until_ms: 0,
@@ -28063,7 +28063,7 @@ pub(crate) fn run(mode: WindowMode, live: bool, port_flag: Option<u16>) {
         .and_then(|v| v.parse::<usize>().ok())
     {
         for i in 0..n.min(10_000) {
-            app.qthumb_put(format!("nbeep-demo-thumb-{i}"), Some(demo_thumb(i)));
+            app.qthumb_put(format!("landchat-demo-thumb-{i}"), Some(demo_thumb(i)));
         }
         eprintln!("[demo] thumbs={n} cached={}", app.qthumbs.len());
     }
@@ -28079,8 +28079,8 @@ pub(crate) fn run(mode: WindowMode, live: bool, port_flag: Option<u16>) {
     sweep_clipboard_staging(&app.data_dir.join("clipboard")); // 스테이징 정리(SEAL-2 — 24h)
                                                               // 동기화 폴더 경고(M2-5b · 17 §6) — 부팅 1회 고지(막지 않는다).
     if let Some(provider) = sync_folder_hint(&app.data_dir) {
-        app.set_status(nbeep_core::tf(
-            nbeep_core::Msg::StfSyncFolderWarn,
+        app.set_status(landchat_core::tf(
+            landchat_core::Msg::StfSyncFolderWarn,
             &[provider],
         ));
     }
@@ -28224,11 +28224,11 @@ mod font_fallback_tests {
 /// 전송 진행 합산(접힌 스레드·그룹 배너 공용) — bytes·files `saturating_add` · `sending`은 하나라도 발신이면 발신 ·
 /// 자동 취소 카운트다운(M4-2e ⓓ)은 **가장 임박한 값**. 항목이 없으면 `None`.
 fn sum_xfer<'a>(
-    it: impl Iterator<Item = &'a nbeep_ui::XferProgress>,
-) -> Option<nbeep_ui::XferProgress> {
-    let mut agg: Option<nbeep_ui::XferProgress> = None;
+    it: impl Iterator<Item = &'a landchat_ui::XferProgress>,
+) -> Option<landchat_ui::XferProgress> {
+    let mut agg: Option<landchat_ui::XferProgress> = None;
     for xp in it {
-        let a = agg.get_or_insert(nbeep_ui::XferProgress {
+        let a = agg.get_or_insert(landchat_ui::XferProgress {
             done_bytes: 0,
             total_bytes: 0,
             done_files: 0,
@@ -28256,7 +28256,7 @@ mod tests {
     #[test]
     fn clone_hit_count_resets_outside_window() {
         use super::{clone_hit_count, CLONE_PEER_HITS, CLONE_WINDOW_MS};
-        let at = |ms: u64| nbeep_core::MonoInstant(ms * 1_000_000);
+        let at = |ms: u64| landchat_core::MonoInstant(ms * 1_000_000);
         assert_eq!(clone_hit_count(None, at(0)), 1);
         assert_eq!(clone_hit_count(Some((1, at(0))), at(800)), 2);
         assert_eq!(
@@ -28275,7 +28275,7 @@ mod tests {
     #[test]
     fn script_win_hit_matches_title_fragment_or_role() {
         use super::{script_win_hit, Role};
-        let peer = nbeep_core::PeerId::from_bytes([3u8; 32]);
+        let peer = landchat_core::PeerId::from_bytes([3u8; 32]);
         assert!(script_win_hit("LandChat — 설정", Role::Settings, "설정"));
         assert!(
             !script_win_hit("", Role::Settings, "설정"),
@@ -28296,7 +28296,7 @@ mod tests {
     /// X-13 S3 남김(11-08) — 접힌 스레드 배너는 기기 합산: bytes·files 합 · 카운트다운 최솟값 · 발신 우선.
     #[test]
     fn sum_xfer_adds_devices_and_takes_nearest_countdown() {
-        use nbeep_ui::XferProgress;
+        use landchat_ui::XferProgress;
         assert_eq!(super::sum_xfer(std::iter::empty()), None);
         let a = XferProgress {
             done_bytes: 10,
@@ -28339,7 +28339,7 @@ mod tests {
     /// 10-10 S3 설치본 실기 — 굳은 Debug 라벨 판정 · 안내 문구는 전 언어에서 알아본다.
     #[test]
     fn debug_label_and_local_notice_detection() {
-        use nbeep_core::{tr, Lang, Msg};
+        use landchat_core::{tr, Lang, Msg};
         assert!(super::is_debug_peer_label("PeerId(5016194e…)"));
         assert!(!super::is_debug_peer_label("sybae0057@win"));
         assert!(!super::is_debug_peer_label("landchat-5016194e"));
@@ -28352,7 +28352,7 @@ mod tests {
 
     #[test]
     fn dedup_sync_pulls_skips_same_pull_within_window() {
-        use nbeep_core::{PeerId, SyncPull};
+        use landchat_core::{PeerId, SyncPull};
         use std::collections::HashMap;
         let (sib, th, org) = (
             PeerId::from_bytes([1; 32]),
@@ -28417,7 +28417,7 @@ mod tests {
 
     #[test]
     fn hold_row_name_overwrites_placeholder_only() {
-        use nbeep_core::{default_display_name, DisplayName, PeerId};
+        use landchat_core::{default_display_name, DisplayName, PeerId};
         use std::collections::HashMap;
         let p = PeerId::from_bytes([7; 32]);
         let seen = DisplayName::parse("prx").unwrap();
@@ -28589,7 +28589,7 @@ mod tests {
     }
 
     use super::ConnectLatch;
-    use nbeep_core::PeerId;
+    use landchat_core::PeerId;
 
     fn pid(b: u8) -> PeerId {
         let mut a = [0u8; 32];
@@ -28768,7 +28768,7 @@ mod tests {
                 text: "답장 대기".into(),
                 at_ms: 1_755_600_002_000,
                 importance: 2,
-                reply: Some(nbeep_core::ReplyRef::new(
+                reply: Some(landchat_core::ReplyRef::new(
                     PeerId::from_bytes([3u8; PeerId::LEN]),
                     9,
                     "원본\n둘째 줄",
@@ -28869,15 +28869,15 @@ mod tests {
         let lines = vec![
             ChatLine::text(
                 false,
-                nbeep_core::sanitize_message("안내(열쇠 없음)"),
+                landchat_core::sanitize_message("안내(열쇠 없음)"),
                 500,
                 w,
             ),
-            ChatLine::text(true, nbeep_core::sanitize_message("내 말"), 1000, w)
+            ChatLine::text(true, landchat_core::sanitize_message("내 말"), 1000, w)
                 .with_seq(1_760_000_000_005)
                 .with_origin(me)
                 .with_importance(2),
-            ChatLine::text(false, nbeep_core::sanitize_message("답"), 2000, w)
+            ChatLine::text(false, landchat_core::sanitize_message("답"), 2000, w)
                 .with_from("상대")
                 .with_seq(42)
                 .with_origin(them),
@@ -28903,7 +28903,7 @@ mod tests {
         let sent = (9_000u64, wall_from_ms(9_000));
         let queued_then_sent =
             vec![
-                ChatLine::text(true, nbeep_core::sanitize_message("나중에 간 말"), 3000, w)
+                ChatLine::text(true, landchat_core::sanitize_message("나중에 간 말"), 3000, w)
                     .with_seq(77)
                     .with_origin(me)
                     .with_sent(Some(sent)),
@@ -28918,19 +28918,19 @@ mod tests {
         // 길이 부족(머리 59B 미만) = 거기서 멈춤.
         assert!(decode_history(&enc6[..40]).is_empty());
         // ★ tag 7(11-02) — 답장 줄: 열쇠·전송 시각·발신자 라벨·참조·인용 라벨 전부 왕복 · 구판은 멈춤.
-        let r = nbeep_core::ReplyRef::new(them, 42, "답");
+        let r = landchat_core::ReplyRef::new(them, 42, "답");
         let reply_lines = vec![
-            ChatLine::text(true, nbeep_core::sanitize_message("그래"), 4000, w)
+            ChatLine::text(true, landchat_core::sanitize_message("그래"), 4000, w)
                 .with_seq(78)
                 .with_origin(me)
                 .with_sent(Some(sent))
                 .with_reply(Some(r.clone()), Some("상대".into())),
-            ChatLine::text(false, nbeep_core::sanitize_message("응"), 5000, w)
+            ChatLine::text(false, landchat_core::sanitize_message("응"), 5000, w)
                 .with_from("상대")
                 .with_seq(43)
                 .with_origin(them)
                 .with_reply(
-                    Some(nbeep_core::ReplyRef::new(me, 78, "그래")),
+                    Some(landchat_core::ReplyRef::new(me, 78, "그래")),
                     Some("나".into()),
                 ),
         ];
@@ -29000,7 +29000,7 @@ mod tests {
     #[test]
     fn sibling_over_remote_path_still_toasts() {
         use super::alert_remote;
-        use nbeep_core::{decide_alert, AlertInput, AlertLevel, Importance, PathClass, TrustLevel};
+        use landchat_core::{decide_alert, AlertInput, AlertLevel, Importance, PathClass, TrustLevel};
         let inp = |remote| AlertInput {
             importance: Importance::Normal,
             trust: TrustLevel::FingerprintVerified,
@@ -29090,18 +29090,18 @@ mod tests {
         use super::{decode_history, encode_history, wall_from_ms, ChatLine};
         let w = wall_from_ms(1_700_000_000_000);
         let lines = vec![
-            ChatLine::text(true, nbeep_core::sanitize_message("안녕 hello"), 1000, w),
-            ChatLine::text(false, nbeep_core::sanitize_message("답장 reply"), 2000, w),
+            ChatLine::text(true, landchat_core::sanitize_message("안녕 hello"), 1000, w),
+            ChatLine::text(false, landchat_core::sanitize_message("답장 reply"), 2000, w),
             // 파일 전송 줄 — 직렬화 대상 아님(텍스트만).
-            ChatLine::xfer(true, nbeep_core::sanitize_message("a.bin"), 42, 3000, w),
-            ChatLine::text(true, nbeep_core::sanitize_message("셋째"), 4000, w),
+            ChatLine::xfer(true, landchat_core::sanitize_message("a.bin"), 42, 3000, w),
+            ChatLine::text(true, landchat_core::sanitize_message("셋째"), 4000, w),
         ];
         let back = decode_history(&encode_history(&lines));
         assert_eq!(back.len(), 3, "텍스트 3줄만(Xfer 제외)");
         assert!(back[0].mine && back[0].at_ms == 1000);
         assert!(!back[1].mine && back[1].at_ms == 2000);
         assert_eq!(back[2].at_ms, 4000, "Xfer 건너뛰고 순서 보존");
-        let nbeep_ui::ChatBody::Text(t0) = &back[0].body else {
+        let landchat_ui::ChatBody::Text(t0) = &back[0].body else {
             panic!("텍스트")
         };
         assert_eq!(t0.as_str(), "안녕 hello");
@@ -29114,9 +29114,9 @@ mod tests {
         use super::{decode_history, encode_history, wall_from_ms, ChatLine};
         let w = wall_from_ms(1_700_000_000_000);
         let lines = vec![
-            ChatLine::text(false, nbeep_core::sanitize_message("ㅎ22222"), 1000, w)
+            ChatLine::text(false, landchat_core::sanitize_message("ㅎ22222"), 1000, w)
                 .with_from("호랭이2"),
-            ChatLine::text(true, nbeep_core::sanitize_message("내 말"), 2000, w),
+            ChatLine::text(true, landchat_core::sanitize_message("내 말"), 2000, w),
         ];
         let back = decode_history(&encode_history(&lines));
         assert_eq!(back.len(), 2);
@@ -29125,7 +29125,7 @@ mod tests {
         // 라벨 없는 줄만 있는 인코딩 = 종전과 같은 tag 1 시작(전방 호환 근거).
         let plain = encode_history(&[ChatLine::text(
             true,
-            nbeep_core::sanitize_message("x"),
+            landchat_core::sanitize_message("x"),
             1,
             w,
         )]);
@@ -29136,19 +29136,19 @@ mod tests {
     #[test]
     fn history_persists_terminal_xfers_only() {
         use super::{decode_history, encode_history, wall_from_ms, ChatLine};
-        use nbeep_ui::{ChatBody, XferLineState as St};
+        use landchat_ui::{ChatBody, XferLineState as St};
         let w = wall_from_ms(0);
         let done = {
-            let mut l = ChatLine::xfer(true, nbeep_core::sanitize_message("a.jpg"), 100, 1, w);
+            let mut l = ChatLine::xfer(true, landchat_core::sanitize_message("a.jpg"), 100, 1, w);
             if let ChatBody::Xfer(x) = &mut l.body {
                 x.state = St::Done {
-                    note: nbeep_core::t(nbeep_core::Msg::XferQuarantined).into(),
+                    note: landchat_core::t(landchat_core::Msg::XferQuarantined).into(),
                 };
             }
             l
         };
         let active = {
-            let mut l = ChatLine::xfer(false, nbeep_core::sanitize_message("b.bin"), 200, 2, w);
+            let mut l = ChatLine::xfer(false, landchat_core::sanitize_message("b.bin"), 200, 2, w);
             if let ChatBody::Xfer(x) = &mut l.body {
                 x.state = St::Active { done: 50 };
             }
@@ -29174,21 +29174,21 @@ mod tests {
         let me = PeerId::from_bytes([7u8; PeerId::LEN]);
         let them = PeerId::from_bytes([9u8; PeerId::LEN]);
         let lines = vec![
-            ChatLine::text(true, nbeep_core::sanitize_message("상태 없음"), 100, w)
+            ChatLine::text(true, landchat_core::sanitize_message("상태 없음"), 100, w)
                 .with_seq(1)
                 .with_origin(me),
-            ChatLine::text(true, nbeep_core::sanitize_message("전달됨"), 200, w)
+            ChatLine::text(true, landchat_core::sanitize_message("전달됨"), 200, w)
                 .with_seq(2)
                 .with_origin(me)
                 .with_acks(Some(250), None),
-            ChatLine::text(true, nbeep_core::sanitize_message("읽힘+답장"), 300, w)
+            ChatLine::text(true, landchat_core::sanitize_message("읽힘+답장"), 300, w)
                 .with_seq(3)
                 .with_origin(me)
                 .with_importance(1)
                 .with_sent(Some((310, wall_from_ms(310))))
                 .with_acks(Some(320), Some(330))
                 .with_reply(
-                    Some(nbeep_core::ReplyRef {
+                    Some(landchat_core::ReplyRef {
                         origin: them,
                         seq: 9,
                         quote: "원문".into(),
@@ -29228,7 +29228,7 @@ mod tests {
         let w = wall_from_ms(0);
         let good = encode_history(&[ChatLine::text(
             true,
-            nbeep_core::sanitize_message("ok"),
+            landchat_core::sanitize_message("ok"),
             10,
             w,
         )]);
@@ -29247,7 +29247,7 @@ mod tests {
             .map(|i| {
                 ChatLine::text(
                     true,
-                    nbeep_core::sanitize_message(&format!("m{i}")),
+                    landchat_core::sanitize_message(&format!("m{i}")),
                     i as u64,
                     w,
                 )
@@ -29273,7 +29273,7 @@ mod tests {
         ] {
             assert_eq!(version_at_least(v, REPLY_MIN_VERSION), ok, "{v}");
         }
-        let r = nbeep_core::ReplyRef::new(nbeep_core::PeerId::from_bytes([1u8; 32]), 7, "원본 글");
+        let r = landchat_core::ReplyRef::new(landchat_core::PeerId::from_bytes([1u8; 32]), 7, "원본 글");
         assert_eq!(
             reply_fallback_text(Some("철수"), &r, "답"),
             "┃ 철수: 원본 글\n답"
@@ -29303,7 +29303,7 @@ mod tests {
             !email_claimed_elsewhere(a, "", others(vec![(b, "")])),
             "빈 이메일은 충돌 아님"
         );
-        let tmp = std::env::temp_dir().join(format!("nbeep-mpi-{}", std::process::id()));
+        let tmp = std::env::temp_dir().join(format!("landchat-mpi-{}", std::process::id()));
         let custom = tmp.join("profiles").join("custom");
         std::fs::create_dir_all(&tmp).unwrap();
         let src = tmp.join("My Photo!.png");
@@ -29390,13 +29390,13 @@ mod tests {
         assert_eq!(closed_next_stage(Some(1), u64::MAX), 0);
         let f = &LINK_PROBE_FRAME[..];
         assert!(
-            nbeep_core::ProfileMsg::decode(f).is_none()
-                && nbeep_core::ChatAck::decode(f).is_none()
-                && nbeep_core::xfer::decode_cap_advert(f).is_none()
-                && !nbeep_core::xfer::is_cap_request(f)
-                && nbeep_core::xfer::decode_qpause(f).is_none()
-                && nbeep_core::xfer::decode_group_hint(f).is_none()
-                && !nbeep_core::xfer::is_cancel_all(f),
+            landchat_core::ProfileMsg::decode(f).is_none()
+                && landchat_core::ChatAck::decode(f).is_none()
+                && landchat_core::xfer::decode_cap_advert(f).is_none()
+                && !landchat_core::xfer::is_cap_request(f)
+                && landchat_core::xfer::decode_qpause(f).is_none()
+                && landchat_core::xfer::decode_group_hint(f).is_none()
+                && !landchat_core::xfer::is_cancel_all(f),
             "프로브 프레임은 Control 스트림의 어느 디코더에도 걸리지 않는다(전방 호환 무시)"
         );
     }

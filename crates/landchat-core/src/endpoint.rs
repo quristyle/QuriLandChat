@@ -1,6 +1,6 @@
 //! 수동 엔드포인트 주소 문자열 정규화(M1-14 · DR-19).
 //!
-//! GUI 모달(`nbeep-ui::addr_prompt`)과 CLI(`--connect`/`--chat-connect`)가 **같은
+//! GUI 모달(`landchat-ui::addr_prompt`)과 CLI(`--connect`/`--chat-connect`)가 **같은
 //! 규칙**을 쓴다 — 같은 입력이 경로에 따라 갈리는 건 규약이 아니라 누락이다
 //! (2026-08-13 실기: GUI는 `10.0.0.5`가 되는데 CLI는 `BadAddress`).
 //!
@@ -14,7 +14,7 @@
 /// 포트를 **적었다면** 1~65535 숫자여야 한다(오타 즉시 검출).
 ///
 /// ```
-/// # use nbeep_core::endpoint::normalize_endpoint;
+/// # use landchat_core::endpoint::normalize_endpoint;
 /// assert_eq!(normalize_endpoint("10.0.0.1", 47200).as_deref(), Some("10.0.0.1:47200"));
 /// assert_eq!(normalize_endpoint("10.0.0.1:9000", 47200).as_deref(), Some("10.0.0.1:9000"));
 /// assert_eq!(normalize_endpoint("[fe80::1]", 48000).as_deref(), Some("[fe80::1]:48000"));

@@ -12,7 +12,7 @@ use crate::geom::{Point, Rect};
 use crate::theme::Theme;
 use crate::widget::{Invalidations, Widget};
 
-/// 세션 기본 포트 — 포트를 생략한 입력에 붙인다(`nbeep_net::DEFAULT_SESSION_PORT`와 같은 값).
+/// 세션 기본 포트 — 포트를 생략한 입력에 붙인다(`landchat_net::DEFAULT_SESSION_PORT`와 같은 값).
 ///
 /// ⚠️ UI 크레이트는 `net`에 의존하지 않으므로([docs/01] 단방향 의존) 값을 여기 다시 둔다.
 /// 두 값이 갈리면 안 되므로 테스트가 문서화된 값(47200)을 고정한다.
@@ -22,8 +22,8 @@ pub const DEFAULT_PORT: u16 = 47_200;
 
 // 정규화·검증 규칙의 원천은 코어(M1-14 — CLI `--connect`/`--chat-connect`와 같은
 // 규칙을 쓴다: 같은 입력이 경로에 따라 갈리면 규약이 아니라 누락이다). 여기 재수출은
-// 기존 사용부(`nbeep_ui::addr_prompt::normalize_endpoint`) 무변경을 위해서다.
-pub use nbeep_core::endpoint::{normalize_endpoint, valid_endpoint};
+// 기존 사용부(`landchat_ui::addr_prompt::normalize_endpoint`) 무변경을 위해서다.
+pub use landchat_core::endpoint::{normalize_endpoint, valid_endpoint};
 
 /// 주소 입력 모달 위젯.
 #[derive(Debug)]
@@ -52,7 +52,7 @@ impl AddrPromptWidget {
     /// (호스트가 설정 `net.session_port`를 넘긴다 — 듣는 포트 = 거는 기본 포트).
     #[must_use]
     pub fn new(default_port: u16) -> Self {
-        let mut input = TextBox::new(nbeep_core::t(nbeep_core::Msg::AddrPlaceholder));
+        let mut input = TextBox::new(landchat_core::t(landchat_core::Msg::AddrPlaceholder));
         input.set_focused(true);
         Self {
             bounds: Rect::default(),
@@ -180,10 +180,10 @@ fn is_fingerprint(s: &str) -> bool {
 
 /// 연결/취소 라벨 — i18n 표에 별도 키를 두기보다 대화·공통에 이미 있는 어휘를 쓴다.
 fn t_connect() -> &'static str {
-    nbeep_core::t(nbeep_core::Msg::AddrConnect)
+    landchat_core::t(landchat_core::Msg::AddrConnect)
 }
 fn t_cancel() -> &'static str {
-    nbeep_core::t(nbeep_core::Msg::OfferCancel)
+    landchat_core::t(landchat_core::Msg::OfferCancel)
 }
 
 impl Widget for AddrPromptWidget {
@@ -245,7 +245,7 @@ impl Widget for AddrPromptWidget {
             b.x + self.s(16),
             b.y + self.s(14),
             b,
-            nbeep_core::t(nbeep_core::Msg::AddrTitle),
+            landchat_core::t(landchat_core::Msg::AddrTitle),
             theme.text,
         );
         self.input.paint(ctx, theme);
@@ -255,20 +255,20 @@ impl Widget for AddrPromptWidget {
         let p = self.default_port;
         let (hint, color) = if text.trim().is_empty() {
             (
-                nbeep_core::tf(
-                    nbeep_core::Msg::AddrExample,
+                landchat_core::tf(
+                    landchat_core::Msg::AddrExample,
                     &[&p.to_string(), &p.to_string(), &p.to_string()],
                 ),
                 theme.text_dim,
             )
         } else if is_fingerprint(&text) || valid_endpoint(&text) {
             (
-                nbeep_core::t(nbeep_core::Msg::AddrEnterConnect).to_string(),
+                landchat_core::t(landchat_core::Msg::AddrEnterConnect).to_string(),
                 theme.ok,
             )
         } else {
             (
-                nbeep_core::t(nbeep_core::Msg::AddrFormatHint).to_string(),
+                landchat_core::t(landchat_core::Msg::AddrFormatHint).to_string(),
                 theme.danger,
             )
         };

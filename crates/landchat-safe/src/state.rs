@@ -8,7 +8,7 @@
 //!
 //! 이 모듈은 **순수 도메인**이다 — 파일시스템·OS 표식은 슬라이스 4(어댑터)가 얹는다(DR-21).
 
-use nbeep_core::ScanOutcome;
+use landchat_core::ScanOutcome;
 
 /// 격리물 상태([docs/11 §4] 그림 그대로).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -21,7 +21,7 @@ pub enum QState {
     Inspected(ScanOutcome),
     /// 사용자 명시 승인.
     Approved,
-    /// 실체화 완료(`.beepq`는 보존 기간까지 유지).
+    /// 실체화 완료(`.landchatq`는 보존 기간까지 유지).
     Materialized,
     /// 사용자 거부 — 삭제 대상.
     Rejected,

@@ -1,6 +1,6 @@
 //! 세션 내 형제 증명 프레임(ADR-0015 S1-e) — Control 스트림 태그 [`USER_PROOF_TAG`].
 //!
-//! 와이어: `USER_PROOF_TAG(1) ‖ proof(32)`. 증명값 자체는 `nbeep-crypto`가 만든다
+//! 와이어: `USER_PROOF_TAG(1) ‖ proof(32)`. 증명값 자체는 `landchat-crypto`가 만든다
 //! (`session_proof`) — 여기는 봉투(태그·길이)만 본다. 구버전 수신측은 미지 태그로 버린다.
 
 /// Control 스트림 태그(프로필 1~3 · ack 10 과 겹치지 않게).

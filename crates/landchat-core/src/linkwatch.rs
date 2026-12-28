@@ -1,6 +1,6 @@
 //! L1 링크 상태 — 이벤트 모델 + **디바운서**(M1-2 · FR-D-5).
 //!
-//! 링크 변화(도킹·Wi-Fi 전환·VPN 토글)는 **구독**한다 — 폴링 금지. OS 구독은 `nbeep-plat`
+//! 링크 변화(도킹·Wi-Fi 전환·VPN 토글)는 **구독**한다 — 폴링 금지. OS 구독은 `landchat-plat`
 //! (`PF_ROUTE`/netlink/`NotifyIpInterfaceChange`)이 하고, core는 이벤트 타입과 **디바운스
 //! 판정**(순수 로직 — 시각 주입으로 결정적 테스트)만 갖는다.
 //!

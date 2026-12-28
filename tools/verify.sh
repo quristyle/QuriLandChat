@@ -45,8 +45,8 @@ step() { # 이름 · 로그 · 명령…
   fi
 }
 if [ "$BUILD" = 1 ]; then
-  step "build debug" build-debug.log cargo build -p landchat -p nbeep-imgdec -p landchatd
-  [ "$QUICK" = 1 ] || step "build release" build-release.log cargo build --release -p landchat -p nbeep-imgdec
+  step "build debug" build-debug.log cargo build -p landchat -p landchat-imgdec -p landchatd
+  [ "$QUICK" = 1 ] || step "build release" build-release.log cargo build --release -p landchat -p landchat-imgdec
 fi
 step "headless-smoke" smoke.log bash tools/headless-smoke.sh "$OUT/smoke"
 step "reply-scenario" reply.log bash tools/reply-scenario.sh

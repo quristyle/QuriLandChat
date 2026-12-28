@@ -21,7 +21,7 @@ case "$(uname -s)" in
   Darwin) ASSET="landchat-${TAG#v}-macos-$(uname -m | sed 's/arm64/aarch64/')-portable.tar.gz" ;;
   Linux)  ASSET="landchat-${TAG#v}-linux-x64-portable.tar.gz" ;;
 esac
-[ -x "target/debug/landchat$EXE" ] || { echo "❌ target/debug/landchat 없음 — cargo build -p landchat -p nbeep-imgdec"; exit 1; }
+[ -x "target/debug/landchat$EXE" ] || { echo "❌ target/debug/landchat 없음 — cargo build -p landchat -p landchat-imgdec"; exit 1; }
 OLD="target/oldpeer/$TAG"
 if [ ! -x "$OLD/landchat$EXE" ]; then
   mkdir -p "$OLD"
@@ -33,7 +33,7 @@ if [ ! -x "$OLD/landchat$EXE" ]; then
   esac
   # 포터블 묶음 안의 실행 파일을 폴더 최상위로(묶음 구조가 바뀌어도 한 번 찾으면 된다).
   f=$(find "$OLD" -name "landchat$EXE" -type f | head -1); [ -n "$f" ] && [ "$f" != "$OLD/landchat$EXE" ] && cp -f "$f" "$OLD/"
-  g=$(find "$OLD" -name "nbeep-imgdec$EXE" -type f | head -1); [ -n "$g" ] && [ "$g" != "$OLD/nbeep-imgdec$EXE" ] && cp -f "$g" "$OLD/"
+  g=$(find "$OLD" -name "landchat-imgdec$EXE" -type f | head -1); [ -n "$g" ] && [ "$g" != "$OLD/landchat-imgdec$EXE" ] && cp -f "$g" "$OLD/"
 fi
 [ -x "$OLD/landchat$EXE" ] || { echo "❌ $OLD/landchat 없음"; exit 1; }
 echo "▶ 구버전 = $("$OLD/landchat$EXE" --version 2>/dev/null | head -1) · 신버전 = $(target/debug/landchat$EXE --version 2>/dev/null | head -1)"
@@ -41,7 +41,7 @@ echo "▶ 구버전 = $("$OLD/landchat$EXE" --version 2>/dev/null | head -1) · 
 seed() { # 폴더 · 표시 이름 · 바이너리 폴더
   rm -rf "$M/$1"; mkdir -p "$M/$1/data"
   cp -f "$3/landchat$EXE" "$M/$1/"; "$M/$1/landchat$EXE" --version >/dev/null 2>&1 || true; # 예열(lib/headless.sh nb_warm과 같음 · 11-21)
-  [ -f "$3/nbeep-imgdec$EXE" ] && cp -f "$3/nbeep-imgdec$EXE" "$M/$1/"
+  [ -f "$3/landchat-imgdec$EXE" ] && cp -f "$3/landchat-imgdec$EXE" "$M/$1/"
   printf '_schema=1\nprofile.display_name=%s\nchat.window_mode=single\napp.autostart=off\nui.language=ko\nlog.dev_mode=on\nlog.dev_layers=chat\n' "$2" > "$M/$1/data/settings.cfg"
 }
 run() { # 폴더 · 스크립트 · 로그 · 헤드리스(1/0)

@@ -1,6 +1,6 @@
 //! 대화 화면 위젯 — 말풍선 스레드 + 멀티라인 입력(M3 · 08-10 전면 개편).
 //!
-//! 메시지는 [`nbeep_core::safetext`]를 **통과한 것만** 담긴다(타입이 `SafeText` — 무해화 우회
+//! 메시지는 [`landchat_core::safetext`]를 **통과한 것만** 담긴다(타입이 `SafeText` — 무해화 우회
 //! 불가). 입력은 [`crate::edit::EditState`](캐럿·선택·char 단위) + **IME 프리에딧**(조합 중 밑줄
 //! 표시 — M3-3). 확정 문자는 `Char`로, 조합 중 텍스트는 [`ChatViewWidget::set_preedit`]로 온다.
 //!
@@ -24,7 +24,7 @@ use crate::event::{InputEvent, Key};
 use crate::geom::{Point, Rect};
 use crate::theme::Theme;
 use crate::widget::{Invalidations, Widget};
-use nbeep_core::safetext::{sanitize_message, SafeText};
+use landchat_core::safetext::{sanitize_message, SafeText};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -86,13 +86,13 @@ pub fn fmt_hm(w: WallTime, h24: bool) -> String {
 
 /// 날짜 알약 라벨 — `2026-08-10 (월)`(기본) 또는 `8/10 (월)`(설정 선택).
 fn fmt_date_pill(w: WallTime, short: bool) -> String {
-    fmt_date_pill_in(nbeep_core::current_lang(), w, short)
+    fmt_date_pill_in(landchat_core::current_lang(), w, short)
 }
 
 /// [`fmt_date_pill`]의 언어 지정판 — 요일 약칭은 i18n(`Msg::WeekdaysShort` · 일요일부터
 /// 공백 구분 7개)에서 온다. 시험은 전역 언어 상태와 무관하게 이 함수로 본다.
-fn fmt_date_pill_in(lang: nbeep_core::Lang, w: WallTime, short: bool) -> String {
-    let dow = nbeep_core::tr(lang, nbeep_core::Msg::WeekdaysShort)
+fn fmt_date_pill_in(lang: landchat_core::Lang, w: WallTime, short: bool) -> String {
+    let dow = landchat_core::tr(lang, landchat_core::Msg::WeekdaysShort)
         .split_whitespace()
         .nth(w.weekday() as usize % 7)
         .unwrap_or("");
@@ -163,13 +163,13 @@ pub struct ChatLine {
     /// **원 발신 기기**(ADR-0015 S4 · 10-10) — `(origin, seq)`가 형제 기기 간 따라잡기의
     /// 줄 열쇠다(내 줄 = 나 · 수신 줄 = 상대 기기 · sender copy = 보낸 형제). `None` = 열쇠
     /// 없음(로컬 안내·구본 기록 — 동기 대상 아님).
-    pub origin: Option<nbeep_core::PeerId>,
+    pub origin: Option<landchat_core::PeerId>,
     /// **실제 전송 시각**(10-19 사용자 요청 — 오프라인 대기분은 입력 시각과 전송 시각이 크게 다르다).
     /// `at_ms`/`wall` = 입력(작성) 시각 그대로 · 여기 = 대기 큐가 비워진 순간. 즉시 전송된 줄은 `None`.
     pub sent: Option<(u64, WallTime)>,
     /// ★ 답장 참조(11-02) — 이 줄이 인용하는 원본의 열쇠 `(origin, seq)` + 발췌. 풍선 상단 인용
     /// 블록의 근거 · 클릭 = 원본으로 점프([`ChatViewWidget::jump_to_key`]).
-    pub reply: Option<nbeep_core::ReplyRef>,
+    pub reply: Option<landchat_core::ReplyRef>,
     /// 인용 블록에 보이는 원본 발신자 이름(호스트가 해석 — 뷰는 PeerId→이름을 모른다 · 기록에도 남긴다).
     pub reply_from: Option<String>,
 }
@@ -200,7 +200,7 @@ impl ChatLine {
 
     /// ★ 답장 참조를 붙인다(11-02 · 빌더) — `from` = 인용 블록의 발신자 라벨.
     #[must_use]
-    pub fn with_reply(mut self, reply: Option<nbeep_core::ReplyRef>, from: Option<String>) -> Self {
+    pub fn with_reply(mut self, reply: Option<landchat_core::ReplyRef>, from: Option<String>) -> Self {
         self.reply_from = reply.as_ref().and(from);
         self.reply = reply;
         self
@@ -232,14 +232,14 @@ impl ChatLine {
 
     /// 원 발신 기기를 붙인다(S4 따라잡기 열쇠 · 빌더).
     #[must_use]
-    pub fn with_origin(mut self, origin: nbeep_core::PeerId) -> Self {
+    pub fn with_origin(mut self, origin: landchat_core::PeerId) -> Self {
         self.origin = Some(origin);
         self
     }
 
     /// 따라잡기 열쇠 `(origin, seq)` — 텍스트 줄이고 둘 다 있을 때만.
     #[must_use]
-    pub fn sync_key(&self) -> Option<(nbeep_core::PeerId, u64)> {
+    pub fn sync_key(&self) -> Option<(landchat_core::PeerId, u64)> {
         match (&self.body, self.origin, self.seq) {
             (ChatBody::Text(_), Some(o), s) if s != 0 => Some((o, s)),
             _ => None,
@@ -249,7 +249,7 @@ impl ChatLine {
     /// ★ 답장 열쇠(11-02) — 텍스트 줄이고 origin이 있으면 `(origin, seq)`. seq 0(대기 중 · 열쇠 없이 저장된 옛 줄)도
     /// 답장 대상이다: 상대는 발췌로 인용을 그리고, 점프는 발췌 대조로 찾는다([`ChatViewWidget::jump_to_ref`]).
     #[must_use]
-    pub fn reply_key(&self) -> Option<(nbeep_core::PeerId, u64)> {
+    pub fn reply_key(&self) -> Option<(landchat_core::PeerId, u64)> {
         match (&self.body, self.origin) {
             (ChatBody::Text(_), Some(o)) => Some((o, self.seq)),
             _ => None,
@@ -747,7 +747,7 @@ pub struct ChatViewWidget {
     header_click: bool,
     /// ★ 답장 초안(11-02) — 우클릭 ▸ 답장으로 잡힌 원본(참조 · 인용 발신자 라벨). 입력창 위 띠로
     /// 보이고 Esc·× = 취소 · 전송 시 호스트가 [`Self::take_reply`]로 가져간다.
-    reply_to: Option<(nbeep_core::ReplyRef, String)>,
+    reply_to: Option<(landchat_core::ReplyRef, String)>,
     /// 답장 띠의 × 히트(페인트 갱신).
     reply_cancel_hit: Cell<Option<Rect>>,
     /// 인용 블록 히트(페인트 갱신 · (영역, 답장 줄 인덱스)) — 클릭 = 원본 점프.
@@ -896,7 +896,7 @@ impl ChatViewWidget {
     /// ★ 이름도 같이 준다(11-04): 내 말풍선의 인용 라벨은 **답장을 잡은 그 줄에 보이던 이름**(`start_reply`가 고른
     ///   `from`·"나"·창 제목)이어야 한다. 종전엔 호스트가 `origin`으로 다시 판정해 형제 세션이 떠 있으면 상대 글을
     ///   "You:"로 붙였다(11-04 mac 캡처 — 같은 상대의 09:27 글은 이름, 00:27 글은 You). 수신측은 자기 기준으로 판정.
-    pub fn take_reply(&mut self) -> Option<(nbeep_core::ReplyRef, String)> {
+    pub fn take_reply(&mut self) -> Option<(landchat_core::ReplyRef, String)> {
         self.reply_to.take()
     }
 
@@ -923,12 +923,12 @@ impl ChatViewWidget {
         };
         let name = l.from.clone().unwrap_or_else(|| {
             if l.mine {
-                nbeep_core::t(nbeep_core::Msg::ReplyYou).to_string()
+                landchat_core::t(landchat_core::Msg::ReplyYou).to_string()
             } else {
                 self.title.clone()
             }
         });
-        self.reply_to = Some((nbeep_core::ReplyRef::new(origin, seq, t.as_str()), name));
+        self.reply_to = Some((landchat_core::ReplyRef::new(origin, seq, t.as_str()), name));
         inv.push(self.bounds);
         true
     }
@@ -937,12 +937,12 @@ impl ChatViewWidget {
     /// 없으면 `false`(+ 1회성 `jump_missing` — 호스트가 상태바 안내).
     pub fn jump_to_key(
         &mut self,
-        origin: nbeep_core::PeerId,
+        origin: landchat_core::PeerId,
         seq: u64,
         inv: &mut Invalidations,
     ) -> bool {
         self.jump_to_ref(
-            &nbeep_core::ReplyRef {
+            &landchat_core::ReplyRef {
                 origin,
                 seq,
                 quote: String::new(),
@@ -953,7 +953,7 @@ impl ChatViewWidget {
 
     /// 참조로 점프 — seq ≥1 = 열쇠 정확 일치 · seq 0(열쇠 없이 저장된 옛 줄·대기 중 줄) = 같은 origin의 줄 중 **발췌가 같은**
     /// 마지막 줄. 없으면 `false` + `jump_missing`.
-    pub fn jump_to_ref(&mut self, r: &nbeep_core::ReplyRef, inv: &mut Invalidations) -> bool {
+    pub fn jump_to_ref(&mut self, r: &landchat_core::ReplyRef, inv: &mut Invalidations) -> bool {
         let found = if r.seq != 0 {
             self.lines
                 .iter()
@@ -961,7 +961,7 @@ impl ChatViewWidget {
         } else {
             self.lines.iter().rposition(|l| {
                 l.origin == Some(r.origin)
-                    && matches!(&l.body, ChatBody::Text(t) if nbeep_core::ReplyRef::excerpt(t.as_str()) == r.quote)
+                    && matches!(&l.body, ChatBody::Text(t) if landchat_core::ReplyRef::excerpt(t.as_str()) == r.quote)
             })
         };
         match found {
@@ -1457,7 +1457,7 @@ impl ChatViewWidget {
     /// 둘 다 아니면 열지 않는다(빈 곳 우클릭에 메뉴가 뜨면 무엇에 대한 메뉴인지 모른다).
     fn open_ctx_menu(&mut self, x: i32, y: i32, inv: &mut Invalidations) {
         use crate::controls::{CtxItem, EditMenuCaps};
-        use nbeep_core::i18n::{t, Msg};
+        use landchat_core::i18n::{t, Msg};
 
         let p = Point { x, y };
         self.ctx_bubble = None;
@@ -1940,7 +1940,7 @@ impl ChatViewWidget {
             ChatBody::Text(t) => t.as_str().to_string(),
             ChatBody::Xfer(x) => {
                 // 라벨 전수 i18n(08-18 — 스레드에 영구히 남는 문구라 우선 대상).
-                use nbeep_core::{t, Msg};
+                use landchat_core::{t, Msg};
                 let dir = if l.mine {
                     t(Msg::XferDirSend)
                 } else {
@@ -3178,11 +3178,11 @@ impl Widget for ChatViewWidget {
         if self.path_badge != PathBadge::None {
             let (label, color) = if self.path_badge == PathBadge::Server {
                 (
-                    nbeep_core::t(nbeep_core::Msg::PathServerLabel),
+                    landchat_core::t(landchat_core::Msg::PathServerLabel),
                     theme.accent,
                 )
             } else {
-                (nbeep_core::t(nbeep_core::Msg::PathRemoteLabel), theme.warn)
+                (landchat_core::t(landchat_core::Msg::PathRemoteLabel), theme.warn)
             };
             let tw = ctx.text_width(&self.title);
             let gd = self.s(16);
@@ -3219,9 +3219,9 @@ impl Widget for ChatViewWidget {
             let label = format!(
                 "{} {pct}% · {} / {} ({}/{})",
                 if xp.sending {
-                    nbeep_core::t(nbeep_core::Msg::XferDirSend)
+                    landchat_core::t(landchat_core::Msg::XferDirSend)
                 } else {
-                    nbeep_core::t(nbeep_core::Msg::XferDirRecv)
+                    landchat_core::t(landchat_core::Msg::XferDirRecv)
                 },
                 human_bytes(xp.done_bytes),
                 human_bytes(xp.total_bytes),
@@ -3239,7 +3239,7 @@ impl Widget for ChatViewWidget {
             // 수락 순간 취소 경로가 사라졌다). 히트 영역은 페인트가 기록한다.
             // 모양은 Button 컨트롤 문법 그대로(field_bg+border · 눌림 = sel_bg) +
             // **위험색 라벨**(실기 08-16: 배경과 같은 회색이라 버튼인 줄 몰랐다).
-            let cancel_lbl = nbeep_core::t(nbeep_core::Msg::XferCancelAll); // 전체취소
+            let cancel_lbl = landchat_core::t(landchat_core::Msg::XferCancelAll); // 전체취소
             let cw = ctx.text_width(cancel_lbl) + self.s(20);
             let cx = row.right() - cw - self.s(10);
             // 버튼은 행 확장(22→26)을 따라 키우지 않는다 — 행만 커지고 버튼이
@@ -3267,7 +3267,7 @@ impl Widget for ChatViewWidget {
             if let Some(ms) = xp.auto_cancel_ms {
                 let secs = ms / 1000;
                 let clock = format!("{}:{:02}", secs / 60, secs % 60);
-                let label = nbeep_core::t(nbeep_core::Msg::XferAutoCancelIn).replace("{}", &clock);
+                let label = landchat_core::t(landchat_core::Msg::XferAutoCancelIn).replace("{}", &clock);
                 let tw = ctx.text_width(&label);
                 let tx = cx + cw - tw;
                 let ty = head.y + (head.h - sh) / 2;
@@ -3357,7 +3357,7 @@ impl Widget for ChatViewWidget {
                 tx,
                 ly + (iline_h - ith) / 2,
                 input,
-                nbeep_core::i18n::t(nbeep_core::i18n::Msg::ChatInputPlaceholder),
+                landchat_core::i18n::t(landchat_core::i18n::Msg::ChatInputPlaceholder),
                 theme.text_dim,
             );
             // 빈 입력창에도 **Beam 커서** — 높이는 글자 실측(캐럿 과대 표시 수정 08-10).
@@ -3484,9 +3484,9 @@ impl Widget for ChatViewWidget {
         {
             // 라벨 = i18n(08-21 승격 — 한글 하드코딩이던 것 · 언어 전환 즉시 반영).
             let (label, col) = match self.grade_sel {
-                2 => (nbeep_core::t(nbeep_core::Msg::GradeUrgent), theme.danger),
-                1 => (nbeep_core::t(nbeep_core::Msg::GradeNotice), theme.accent),
-                _ => (nbeep_core::t(nbeep_core::Msg::GradeNormal), theme.text_dim),
+                2 => (landchat_core::t(landchat_core::Msg::GradeUrgent), theme.danger),
+                1 => (landchat_core::t(landchat_core::Msg::GradeNotice), theme.accent),
+                _ => (landchat_core::t(landchat_core::Msg::GradeNormal), theme.text_dim),
             };
             // 폭 실측 갱신 — 다음 rect·히트 판정부터 반영(언어 전환 1프레임 지연 무해).
             ctx.select_font(FontSlot::Status, false);
@@ -3538,7 +3538,7 @@ mod tests {
         };
         let mut lines = vec![ChatLine::xfer(
             true,
-            nbeep_core::sanitize_message("발표.pdf"),
+            landchat_core::sanitize_message("발표.pdf"),
             100,
             1,
             WallTime::default(),
@@ -3589,7 +3589,7 @@ mod tests {
     fn resolve_queued_lifts_flag_and_assigns_seq() {
         let mut w = ChatViewWidget::new("상대".into());
         let mut inv = Invalidations::default();
-        let t = nbeep_core::sanitize_message("대기줄");
+        let t = landchat_core::sanitize_message("대기줄");
         w.push_line(
             ChatLine::text(true, t, 1000, WallTime::default()).with_queued(true),
             &mut inv,
@@ -3622,7 +3622,7 @@ mod tests {
     }
     fn tline(mine: bool, s: &str, i: u64) -> ChatLine {
         let (ms, w) = at(i);
-        ChatLine::text(mine, nbeep_core::sanitize_message(s), ms, w)
+        ChatLine::text(mine, landchat_core::sanitize_message(s), ms, w)
     }
 
     fn widget() -> (ChatViewWidget, Invalidations) {
@@ -3766,8 +3766,8 @@ mod tests {
 
     // ── ★ 답장(11-02) ──
 
-    fn pidn(b: u8) -> nbeep_core::PeerId {
-        nbeep_core::PeerId::from_bytes([b; nbeep_core::PeerId::LEN])
+    fn pidn(b: u8) -> landchat_core::PeerId {
+        landchat_core::PeerId::from_bytes([b; landchat_core::PeerId::LEN])
     }
     /// 열쇠 있는 줄(답장·점프의 전제).
     fn kline(mine: bool, s: &str, i: u64, seq: u64) -> ChatLine {
@@ -3812,7 +3812,7 @@ mod tests {
         paint_once(&w);
         assert!(w.jump_to_ref(&r, &mut inv), "seq 0 = 발췌 대조로 점프");
         assert_eq!(w.highlighted(), Some(0));
-        let miss = nbeep_core::ReplyRef::new(pidn(1), 0, "없는 글");
+        let miss = landchat_core::ReplyRef::new(pidn(1), 0, "없는 글");
         assert!(!w.jump_to_ref(&miss, &mut inv));
         assert!(w.take_jump_missing());
     }
@@ -4247,7 +4247,7 @@ mod tests {
 
     fn xline(mine: bool, name: &str, size: u64, i: u64) -> ChatLine {
         let (ms, w) = at(i);
-        ChatLine::xfer(mine, nbeep_core::sanitize_message(name), size, ms, w)
+        ChatLine::xfer(mine, landchat_core::sanitize_message(name), size, ms, w)
     }
     fn xfer_state(line: &ChatLine) -> &XferLineState {
         match &line.body {
@@ -4420,7 +4420,7 @@ mod tests {
             h: 0,
             m: 0,
         };
-        use nbeep_core::Lang;
+        use landchat_core::Lang;
         assert_eq!(fmt_date_pill_in(Lang::Ko, w, false), "2026-08-10 (월)");
         assert_eq!(fmt_date_pill_in(Lang::Ko, w, true), "8/10 (월)");
         assert_eq!(fmt_date_pill_in(Lang::En, w, false), "2026-08-10 (Mon)");
@@ -4454,7 +4454,7 @@ mod tests {
         let (ms, mut wall) = at(2);
         wall.d = 11;
         w.push_line(
-            ChatLine::text(false, nbeep_core::sanitize_message("b"), ms, wall),
+            ChatLine::text(false, landchat_core::sanitize_message("b"), ms, wall),
             &mut inv,
         );
         let two_days = w.content_h_estimate();
@@ -4559,7 +4559,7 @@ mod tests {
     fn thumbs_release_keeps_qpath_and_reattach_by_qpath_targets_exact_line() {
         let img = std::rc::Rc::new(crate::theme::IconImage::from_rgba(1, 1, vec![0, 0, 0, 255]));
         let mut lines = vec![xline(false, "a.png", 10, 1), xline(false, "b.png", 10, 2)];
-        for (l, q) in lines.iter_mut().zip(["q/a.beepq", "q/b.beepq"]) {
+        for (l, q) in lines.iter_mut().zip(["q/a.landchatq", "q/b.landchatq"]) {
             if let ChatBody::Xfer(x) = &mut l.body {
                 x.state = XferLineState::Done {
                     note: String::new(),
@@ -4575,7 +4575,7 @@ mod tests {
         }
         assert!(attach_xfer_thumb_by_qpath(
             &mut lines,
-            "q/a.beepq",
+            "q/a.landchatq",
             img.clone()
         ));
         let ChatBody::Xfer(a) = &lines[0].body else {
@@ -4585,6 +4585,6 @@ mod tests {
             panic!()
         };
         assert!(a.thumb.is_some() && b.thumb.is_none(), "첫 줄에만");
-        assert!(!attach_xfer_thumb_by_qpath(&mut lines, "q/none.beepq", img));
+        assert!(!attach_xfer_thumb_by_qpath(&mut lines, "q/none.landchatq", img));
     }
 }

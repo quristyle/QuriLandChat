@@ -1153,14 +1153,14 @@ dependencies = [
  "font",
  "getrandom 0.2.17",
  "gfx",
- "nbeep-core",
- "nbeep-crypto",
- "nbeep-net",
- "nbeep-plat",
- "nbeep-relay",
- "nbeep-safe",
- "nbeep-store",
- "nbeep-ui",
+ "landchat-core",
+ "landchat-crypto",
+ "landchat-net",
+ "landchat-plat",
+ "landchat-relay",
+ "landchat-safe",
+ "landchat-store",
+ "landchat-ui",
  "softbuffer",
  "sys",
  "winit",
@@ -1168,14 +1168,108 @@ dependencies = [
 ]
 
 [[package]]
+name = "landchat-core"
+version = "0.10.4"
+
+[[package]]
+name = "landchat-crypto"
+version = "0.10.4"
+dependencies = [
+ "ed25519-dalek",
+ "getrandom 0.2.17",
+ "landchat-core",
+ "sha2",
+ "snow",
+]
+
+[[package]]
+name = "landchat-imgdec"
+version = "0.10.4"
+dependencies = [
+ "jpeg-decoder",
+ "libc",
+ "png",
+]
+
+[[package]]
+name = "landchat-net"
+version = "0.10.4"
+dependencies = [
+ "landchat-core",
+ "libc",
+ "socket2",
+]
+
+[[package]]
+name = "landchat-plat"
+version = "0.10.4"
+dependencies = [
+ "block2",
+ "font",
+ "landchat-core",
+ "libc",
+ "objc2 0.5.2",
+ "objc2-app-kit",
+ "objc2-foundation 0.2.2",
+ "objc2-user-notifications",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols",
+ "x11rb",
+ "zbus",
+]
+
+[[package]]
+name = "landchat-relay"
+version = "0.10.4"
+dependencies = [
+ "landchat-core",
+ "landchat-crypto",
+ "landchat-net",
+ "landchat-relay-proto",
+ "sha2",
+]
+
+[[package]]
+name = "landchat-relay-proto"
+version = "0.10.4"
+
+[[package]]
+name = "landchat-safe"
+version = "0.10.4"
+dependencies = [
+ "landchat-core",
+]
+
+[[package]]
+name = "landchat-store"
+version = "0.10.4"
+dependencies = [
+ "chacha20poly1305",
+ "getrandom 0.2.17",
+ "landchat-core",
+ "sha2",
+]
+
+[[package]]
+name = "landchat-ui"
+version = "0.10.4"
+dependencies = [
+ "ctl",
+ "dlg",
+ "gfx",
+ "landchat-core",
+]
+
+[[package]]
 name = "landchatd"
 version = "1.1.0"
 dependencies = [
- "nbeep-core",
- "nbeep-crypto",
- "nbeep-net",
- "nbeep-relay",
- "nbeep-relay-proto",
+ "landchat-core",
+ "landchat-crypto",
+ "landchat-net",
+ "landchat-relay",
+ "landchat-relay-proto",
 ]
 
 [[package]]
@@ -1268,107 +1362,6 @@ checksum = "1fa76a2c86f704bdb222d66965fb3d63269ce38518b83cb0575fca855ebb6316"
 dependencies = [
  "adler2",
  "simd-adler32",
-]
-
-[[package]]
-name = "mkavatars"
-version = "0.10.4"
-dependencies = [
- "png",
-]
-
-[[package]]
-name = "nbeep-core"
-version = "0.10.4"
-
-[[package]]
-name = "nbeep-crypto"
-version = "0.10.4"
-dependencies = [
- "ed25519-dalek",
- "getrandom 0.2.17",
- "nbeep-core",
- "sha2",
- "snow",
-]
-
-[[package]]
-name = "nbeep-imgdec"
-version = "0.10.4"
-dependencies = [
- "jpeg-decoder",
- "libc",
- "png",
-]
-
-[[package]]
-name = "nbeep-net"
-version = "0.10.4"
-dependencies = [
- "libc",
- "nbeep-core",
- "socket2",
-]
-
-[[package]]
-name = "nbeep-plat"
-version = "0.10.4"
-dependencies = [
- "block2",
- "font",
- "libc",
- "nbeep-core",
- "objc2 0.5.2",
- "objc2-app-kit",
- "objc2-foundation 0.2.2",
- "objc2-user-notifications",
- "wayland-backend",
- "wayland-client",
- "wayland-protocols",
- "x11rb",
- "zbus",
-]
-
-[[package]]
-name = "nbeep-relay"
-version = "0.10.4"
-dependencies = [
- "nbeep-core",
- "nbeep-crypto",
- "nbeep-net",
- "nbeep-relay-proto",
- "sha2",
-]
-
-[[package]]
-name = "nbeep-relay-proto"
-version = "0.10.4"
-
-[[package]]
-name = "nbeep-safe"
-version = "0.10.4"
-dependencies = [
- "nbeep-core",
-]
-
-[[package]]
-name = "nbeep-store"
-version = "0.10.4"
-dependencies = [
- "chacha20poly1305",
- "getrandom 0.2.17",
- "nbeep-core",
- "sha2",
-]
-
-[[package]]
-name = "nbeep-ui"
-version = "0.10.4"
-dependencies = [
- "ctl",
- "dlg",
- "gfx",
- "nbeep-core",
 ]
 
 [[package]]

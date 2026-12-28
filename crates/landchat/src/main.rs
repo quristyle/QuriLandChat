@@ -9,7 +9,7 @@
 //! **상대별 별도 OS 창**(동시 대화). 대화 상태(`Conversation`)는 어느 모드든 뷰와 분리되어
 //! 유지된다. ⚠️ 모드 선택의 설정 화면 연동(`chat.window_mode`)은 M3-11 — 그 전까지 실행 인자.
 //!
-//! 실물 네트워크 배선은 M1-4, 창 코드의 `nbeep-plat` 이관은 M3-2.
+//! 실물 네트워크 배선은 M1-4, 창 코드의 `landchat-plat` 이관은 M3-2.
 //! **기본 실행(무인자) = 창 모드 + 실물 발견**(사용자 확정 08-13 — DR-1 "실행 = 참여").
 //! 사용법 안내는 `--help`(무인자 스캐폴드 출력은 08-13 폐지 — GUI가 기본이 됐다).
 //! ⚠️ 헤드리스(컨테이너·CI)에서 무인자로 부르면 창을 시도한다 — 검증 도구는 항상 명시 인자.
@@ -50,7 +50,7 @@ fn main() {
                           // 어떤 출력보다 먼저 — 터미널에서 불렸으면 부모 콘솔에 붙어 CLI 출력을 보전한다
                           // (windows 서브시스템 전환의 짝 · 리다이렉트 핸들은 함수가 되살린다). GUI 실행
                           // (더블클릭·자동 실행 M3-25)은 부모 콘솔이 없어 no-op = 콘솔 창 0.
-    nbeep_plat::launch::attach_parent_console();
+    landchat_plat::launch::attach_parent_console();
     spawn_netmon_env();
     let args: Vec<String> = std::env::args().collect();
     // 도움말·버전 — 어느 모드보다 먼저(배포 검증 절차 26 §7-2가 `--version`을 쓴다.
@@ -70,7 +70,7 @@ fn main() {
     // 테스트 종료 정리(10-19) — 이 실행 파일의 자동 실행 슬롯만 지운다(설치본 등 남의
     // 슬롯 무관 · 신원·data/ 미생성). 종료 코드 0 = 지움/원래 없음 · 1 = OS 오류.
     if args.iter().any(|a| a == "--autostart-clear") {
-        match nbeep_plat::autostart::clear_current() {
+        match landchat_plat::autostart::clear_current() {
             Ok(was) => println!("autostart = {}", if was { "removed" } else { "none" }),
             Err(e) => {
                 eprintln!("autostart clear failed: {e}");
@@ -117,7 +117,7 @@ fn main() {
             return;
         };
         let Some(addr) =
-            nbeep_core::endpoint::normalize_endpoint(raw, nbeep_net::DEFAULT_SESSION_PORT)
+            landchat_core::endpoint::normalize_endpoint(raw, landchat_net::DEFAULT_SESSION_PORT)
         else {
             eprintln!("--connect 주소 형식 오류: {raw} (예: 10.0.0.5 · [fe80::1]:47200)");
             return;
@@ -140,7 +140,7 @@ fn main() {
         };
         // GUI 모달과 같은 정규화(M1-14) — `10.0.0.5`만 넣어도 붙는다.
         let Some(addr) =
-            nbeep_core::endpoint::normalize_endpoint(raw, nbeep_net::DEFAULT_SESSION_PORT)
+            landchat_core::endpoint::normalize_endpoint(raw, landchat_net::DEFAULT_SESSION_PORT)
         else {
             eprintln!("--chat-connect 주소 형식 오류: {raw} (예: 10.0.0.5 · [fe80::1]:47200)");
             return;
@@ -234,7 +234,7 @@ fn main() {
     //   못 여는 자리에서 열면 프로세스가 그냥 죽는다(컨테이너 실기: `Exited (134)` +
     //   "시스템 UI 폰트 없음"). SSH·원격 PowerShell·서비스 세션도 같은 자리다.
     //   무인자가 창이 된 뒤로는 **원격 셸에서 무심코 친 `landchat`이 이 경로**라 더 중요하다.
-    if let Err(why) = nbeep_plat::gui::probe() {
+    if let Err(why) = landchat_plat::gui::probe() {
         eprintln!("{}", why.message());
         std::process::exit(3);
     }
@@ -265,16 +265,16 @@ fn spawn_netmon_env() {
         .map_or(5, |v: u64| v.clamp(1, 3600));
     std::thread::spawn(move || {
         use std::io::Write as _;
-        let mut prev = nbeep_net::netmon::snapshot();
+        let mut prev = landchat_net::netmon::snapshot();
         loop {
             std::thread::sleep(std::time::Duration::from_secs(sec));
-            let cur = nbeep_net::netmon::snapshot();
+            let cur = landchat_net::netmon::snapshot();
             // CLI 진단 스위치(NETMON)는 설정을 안 읽는다 — 기본 임계(NETMON-1 ⓒ · 0 = 끔은 GUI 설정 몫).
-            let (line, _) = nbeep_net::netmon::report_line(
+            let (line, _) = landchat_net::netmon::report_line(
                 &prev,
                 &cur,
                 sec * 1000,
-                &nbeep_net::netmon::Thresholds::default(),
+                &landchat_net::netmon::Thresholds::default(),
             );
             prev = cur;
             let ts = std::time::SystemTime::now()
@@ -333,7 +333,7 @@ LandChat {v} — 제로 컨피그 로컬 네트워크 메신저 (\"실행 = 참�
   --serve [port] · --connect <host[:port]>   수동 엔드포인트 왕복 실증(DR-19 · 포트 생략 = 47200)
   --discover-probe [초]                    발견 브로드캐스트 관찰(기본 8초)
   --live-echo [초]                         발견 + 에코 응답 노드(기본 15초)
-  --quarantine-demo <파일>                 수신 무해화 게이트 종단 실측(.beepq)
+  --quarantine-demo <파일>                 수신 무해화 게이트 종단 실측(.landchatq)
 
 기타:
   --autostart-clear     이 실행 파일의 로그인 자동 실행 등록만 제거(테스트 종료 정리 ·
@@ -375,6 +375,6 @@ fn install_crash_log(path: std::path::PathBuf) {
                 use std::io::Write as _;
                 f.write_all(line.as_bytes())
             });
-        nbeep_store::privfile::tighten(&path);
+        landchat_store::privfile::tighten(&path);
     }));
 }

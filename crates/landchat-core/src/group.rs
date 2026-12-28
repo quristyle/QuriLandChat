@@ -6,7 +6,7 @@
 //!
 //! 발신은 [`Group::recipients`]가 [`Recipients`](PeerId 집합)를 내주고, 그걸 기존
 //! [`fanout`](crate::chat::fanout)에 넘긴다 — **1:1·그룹·다중 기기가 같은 발신 함수**(FR-G-6).
-//! 여기엔 전송 코드가 없다(로컬 개념 · I/O 없음). 영속은 `nbeep-store`(M2-5) 소관.
+//! 여기엔 전송 코드가 없다(로컬 개념 · I/O 없음). 영속은 `landchat-store`(M2-5) 소관.
 
 use crate::identity::{PeerId, Recipients};
 use crate::name::DisplayName;
@@ -56,7 +56,7 @@ impl Group {
     }
 }
 
-/// 그룹 저장(로컬) — 생성·개명·편입·제외·삭제(FR-G-1). 영속은 `nbeep-store`가 이걸 감싼다.
+/// 그룹 저장(로컬) — 생성·개명·편입·제외·삭제(FR-G-1). 영속은 `landchat-store`가 이걸 감싼다.
 #[derive(Debug, Default)]
 pub struct GroupStore {
     next: u32,
@@ -154,7 +154,7 @@ impl GroupStore {
 
     // ── 영속 통로(M5-1 · FR-G-1 "재시작 후 유지") — 도메인 변경 없이 추가 API만 ──
 
-    /// 영속 스냅샷 — `(다음 발급 번호, [(id, 이름, 구성원)])`. `nbeep-store`가 봉인한다.
+    /// 영속 스냅샷 — `(다음 발급 번호, [(id, 이름, 구성원)])`. `landchat-store`가 봉인한다.
     #[must_use]
     pub fn export(&self) -> (u32, Vec<(GroupId, DisplayName, Vec<PeerId>)>) {
         (

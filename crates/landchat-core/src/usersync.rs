@@ -10,7 +10,7 @@ use crate::identity::PeerId;
 
 /// 후계 증명서 태그.
 pub const SUCCESSION_TAG: u8 = 8;
-const SUCC_DOM: &[u8] = b"nbeep-user-succ-v1";
+const SUCC_DOM: &[u8] = b"landchat-user-succ-v1";
 const SUCC_MAX: usize = 16;
 
 /// 후계 증명서.
@@ -147,7 +147,7 @@ pub const USER_KEY_BLOB_MAX: usize = 512;
 /// 사용자 키 봉인본.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UserKeyBlob {
-    /// `nbeep_store::sealed` 봉투 바이트(수신측이 자기 K_wrap_user로 연다).
+    /// `landchat_store::sealed` 봉투 바이트(수신측이 자기 K_wrap_user로 연다).
     pub sealed: Vec<u8>,
 }
 

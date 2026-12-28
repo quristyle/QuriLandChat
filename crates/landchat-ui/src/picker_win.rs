@@ -6,7 +6,7 @@
 //! `Widget`이라 호스트(app.rs `Role::Picker`)가 다른 위젯처럼 `set_bounds`/`on_event`/`paint`를 부르고, 결과는
 //! [`FilePicker::take_action`] 1회성으로 받는다. 매 프레임 `tick(now_ms)` · 애니메이션 중이면 빠른 깨우기(`animating`).
 
-use nbeep_core::{t, Msg};
+use landchat_core::{t, Msg};
 pub use dlg::{FileFilter, FilePicker, PickerAction, PickerLabels, PickerMode};
 
 /// 앱 문자열 → 선택기 라벨(i18n — 리터럴은 여기 없다 · P3 블록).
@@ -131,8 +131,8 @@ mod tests {
 
     #[test]
     fn labels_are_all_filled_in_every_language() {
-        for lang in nbeep_core::Lang::ALL {
-            nbeep_core::set_lang(lang);
+        for lang in landchat_core::Lang::ALL {
+            landchat_core::set_lang(lang);
             let l = picker_labels();
             for (name, v) in [
                 ("file_name", &l.file_name),
@@ -154,7 +154,7 @@ mod tests {
                 "{lang:?} 수·크기 자리"
             );
         }
-        nbeep_core::set_lang(nbeep_core::Lang::En);
+        landchat_core::set_lang(landchat_core::Lang::En);
     }
 
     #[test]

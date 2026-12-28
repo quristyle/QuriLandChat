@@ -6,8 +6,8 @@
 //! [`TcpLink::set_poll_mode`]로 짧은 타임아웃을 걸어 **수신 펌프**(송신 채널 폴링과 교대)가
 //! 가능해진다 — 타임아웃은 [`LinkError::TimedOut`]("지금은 없음")으로 전파된다.
 
-use nbeep_core::link::{Link, LinkError};
-use nbeep_core::PeerId;
+use landchat_core::link::{Link, LinkError};
+use landchat_core::PeerId;
 use std::io::{Read as _, Write as _};
 use std::net::TcpStream;
 use std::time::Duration;

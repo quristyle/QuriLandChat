@@ -17,9 +17,9 @@ M=${LANDCHAT_MULTI:-$HOME/.landchat-multi}
 export NO_AUTOSTART=1 HEADLESS=1 PAINT_TRACE=1
 trap 'LANDCHAT_MULTI="$M" ./tools/autostart-clean.sh -q' EXIT
 EXE=""; case "${OSTYPE:-}" in msys* | cygwin*) EXE=".exe" ;; esac
-[ -x "$BINDIR/landchat$EXE" ] || { echo "❌ $BINDIR/landchat 없음 — cargo build -p landchat -p nbeep-imgdec"; exit 1; }
+[ -x "$BINDIR/landchat$EXE" ] || { echo "❌ $BINDIR/landchat 없음 — cargo build -p landchat -p landchat-imgdec"; exit 1; }
 
-seed() { rm -rf "$M/$1"; mkdir -p "$M/$1/data"; cp -f "$BINDIR/landchat$EXE" "$BINDIR/nbeep-imgdec$EXE" "$M/$1/"
+seed() { rm -rf "$M/$1"; mkdir -p "$M/$1/data"; cp -f "$BINDIR/landchat$EXE" "$BINDIR/landchat-imgdec$EXE" "$M/$1/"
   printf '_schema=1\nprofile.display_name=%s\nchat.window_mode=single\napp.autostart=off\n' "$2" > "$M/$1/data/settings.cfg"; }
 run() { ( cd "$M/$1" && SCRIPT="$2" "./landchat$EXE" --window --live 2> "$3" >/dev/null ) & }
 # 휠 20회(80ms · 위 10 → 아래 10 · 120 = 한 노치) — 먼저 커서를 창 가운데(대화 본문)로 옮긴다(헤드리스 = OS 포커스 없음 →

@@ -1,8 +1,8 @@
 //! **격리 스풀 싱크**(M4-12 ①④ · 11-07 · 사용자 결정 11-06 "`.part` = 격리 도메인 통일").
 //!
-//! 수신 청크를 **NBSE v2 스트림**([`nbeep_store::sealed_stream`] · 도메인 `quarantine-v2`)으로 곧장 디스크에 쓴다 —
-//! 메모리 = 청크 1개(256KiB) + 해시 상태. 스트림 평문의 첫 8B는 NXBQ v2 머리([`nbeep_safe::head_v2`])라 **스풀 파일이
-//! 그대로 격리물의 앞부분**이다: 완료 = 꼬리(sha·size·메타)를 이어 쓰고 `.beepq`로 rename · 중단 = 스트림을 닫아
+//! 수신 청크를 **NBSE v2 스트림**([`landchat_store::sealed_stream`] · 도메인 `quarantine-v2`)으로 곧장 디스크에 쓴다 —
+//! 메모리 = 청크 1개(256KiB) + 해시 상태. 스트림 평문의 첫 8B는 NXBQ v2 머리([`landchat_safe::head_v2`])라 **스풀 파일이
+//! 그대로 격리물의 앞부분**이다: 완료 = 꼬리(sha·size·메타)를 이어 쓰고 `.landchatq`로 rename · 중단 = 스트림을 닫아
 //! `.part`로 두고(재개 = [`StreamWriter::reopen`]) · 폐기 = 파일 삭제. docs/04 §4 "평문 스풀 금지"가 그대로 성립한다
 //! (수신 중에도 디스크엔 봉인본뿐).
 //!
@@ -13,12 +13,12 @@ use std::fs::File;
 use std::io;
 use std::path::PathBuf;
 
-use nbeep_core::xfer::{SinkSpec, XferError, XferSink};
-use nbeep_core::PeerId;
-use nbeep_safe::{head_v2, TailV2, FLAG_SEALED, HEAD_V2};
-use nbeep_store::sealed_stream::{StreamReader, StreamWriter};
+use landchat_core::xfer::{SinkSpec, XferError, XferSink};
+use landchat_core::PeerId;
+use landchat_safe::{head_v2, TailV2, FLAG_SEALED, HEAD_V2};
+use landchat_store::sealed_stream::{StreamReader, StreamWriter};
 
-/// 격리 스풀/격리물 v2 봉투 도메인(`.part`와 `.beepq`가 **같은** 도메인 — 완료가 rename 한 번).
+/// 격리 스풀/격리물 v2 봉투 도메인(`.part`와 `.landchatq`가 **같은** 도메인 — 완료가 rename 한 번).
 pub(crate) const SEAL_QUARANTINE_V2: &[u8] = b"quarantine-v2";
 
 /// 스풀 싱크 — [`XferSink`] 구현.
@@ -28,7 +28,7 @@ pub(crate) struct SpoolSink {
     /// `.part` 경로.
     path: PathBuf,
     /// 본문(NXBQ 머리 제외) 증분 해시(M4-12 ③).
-    hasher: nbeep_crypto::Sha256Stream,
+    hasher: landchat_crypto::Sha256Stream,
     /// 본문 길이(= 스트림 평문 − 머리 8B).
     body_len: u64,
     secret: [u8; 32],
@@ -68,7 +68,7 @@ impl SpoolSink {
         Ok(Self {
             w: Some(w),
             path,
-            hasher: nbeep_crypto::Sha256Stream::new(),
+            hasher: landchat_crypto::Sha256Stream::new(),
             body_len: 0,
             secret: *secret,
             key,
@@ -93,7 +93,7 @@ impl SpoolSink {
         let mut me = Self {
             w: Some(w),
             path,
-            hasher: nbeep_crypto::Sha256Stream::new(),
+            hasher: landchat_crypto::Sha256Stream::new(),
             body_len,
             secret: *secret,
             key: *key,
@@ -154,7 +154,7 @@ impl SpoolSink {
         self.hasher.clone().finalize()
     }
 
-    /// 완료 — 꼬리를 이어 쓰고 스트림을 닫는다. 반환 = `.part` 경로(게이트가 `.beepq`로 rename).
+    /// 완료 — 꼬리를 이어 쓰고 스트림을 닫는다. 반환 = `.part` 경로(게이트가 `.landchatq`로 rename).
     pub(crate) fn finalize(mut self, tail: &TailV2) -> io::Result<PathBuf> {
         let mut w = self.w.take().ok_or_else(|| io::Error::other("닫힌 스풀"))?;
         w.write(&tail.encode())?;
@@ -236,7 +236,7 @@ impl std::fmt::Debug for Resume {
 mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
-    use nbeep_safe::Meta;
+    use landchat_safe::Meta;
 
     fn spec<'a>(name: &'a [u8], size: u64) -> SinkSpec<'a> {
         SinkSpec {
@@ -253,11 +253,11 @@ mod tests {
             declared_ext: "bin".into(),
             declared_mime: String::new(),
             detected_kind: "unknown".into(),
-            risk: nbeep_core::RiskLevel::Data,
+            risk: landchat_core::RiskLevel::Data,
             sender: PeerId::from_bytes([5u8; 32]),
             received_at: 1,
             expires_at: 2,
-            scan: nbeep_core::ScanOutcome::Unavailable,
+            scan: landchat_core::ScanOutcome::Unavailable,
             xfer: String::new(),
         }
     }
@@ -285,7 +285,7 @@ mod tests {
         );
         assert!(s.matches_at(0, &data[..cut]).unwrap());
         assert!(!s.matches_at(0, &[0xFF; 16]).unwrap());
-        assert_eq!(s.body_digest(), nbeep_crypto::sha256(&data[..cut]));
+        assert_eq!(s.body_digest(), landchat_crypto::sha256(&data[..cut]));
         s.park().unwrap();
         assert_eq!(
             crate::part::partial_len(ch, &secret, &key, total as u64),
@@ -294,12 +294,12 @@ mod tests {
         );
         let r = crate::part::open_resume(ch, &secret, &key, total as u64).unwrap();
         assert_eq!(r.prefix_len, cut as u64);
-        assert_eq!(r.prefix_sha, nbeep_crypto::sha256(&data[..cut]));
+        assert_eq!(r.prefix_sha, landchat_crypto::sha256(&data[..cut]));
         let mut s = r.sink;
         s.write(&data[cut..]).unwrap();
-        assert_eq!(s.body_digest(), nbeep_crypto::sha256(&data));
+        assert_eq!(s.body_digest(), landchat_crypto::sha256(&data));
         let tail = TailV2 {
-            content_sha256: nbeep_crypto::sha256(&data),
+            content_sha256: landchat_crypto::sha256(&data),
             original_size: total as u64,
             meta: meta(name),
         };

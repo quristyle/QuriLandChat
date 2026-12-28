@@ -21,11 +21,11 @@ BINDIR=${2:-target/debug}
 export NO_AUTOSTART=1
 trap 'LANDCHAT_MULTI="$M" ./tools/autostart-clean.sh -q' EXIT
 EXE=""; case "${OSTYPE:-}" in msys* | cygwin*) EXE=".exe" ;; esac
-[ -x "$BINDIR/landchat$EXE" ] || { echo "❌ $BINDIR/landchat 없음 — cargo build -p landchat -p nbeep-imgdec"; exit 1; }
+[ -x "$BINDIR/landchat$EXE" ] || { echo "❌ $BINDIR/landchat 없음 — cargo build -p landchat -p landchat-imgdec"; exit 1; }
 
 seed() { # 폴더 · 표시 이름 · [추가 설정 줄]
   rm -rf "$M/$1"; mkdir -p "$M/$1/data"
-  cp -f "$BINDIR/landchat$EXE" "$BINDIR/nbeep-imgdec$EXE" "$M/$1/"; nb_warm "$M/$1/landchat$EXE" "$M/$1/nbeep-imgdec$EXE"
+  cp -f "$BINDIR/landchat$EXE" "$BINDIR/landchat-imgdec$EXE" "$M/$1/"; nb_warm "$M/$1/landchat$EXE" "$M/$1/landchat-imgdec$EXE"
   printf '_schema=1\nprofile.display_name=%s\nchat.window_mode=single\napp.autostart=off\nui.language=ko\n%s' "$2" "${3:-}" > "$M/$1/data/settings.cfg"
 }
 run() { # 폴더 · 스크립트 · 로그

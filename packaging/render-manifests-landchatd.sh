@@ -26,19 +26,19 @@ sha() {
 }
 
 V="$VERSION"
-SHA_BEEPD_LINUX_X64=$(sha   "landchatd-$V-linux-x64.tar.gz")
-SHA_BEEPD_LINUX_ARM64=$(sha "landchatd-$V-linux-arm64.tar.gz")
-SHA_BEEPD_MAC_ARM64=$(sha   "landchatd-$V-macos-arm64.tar.gz")
-SHA_BEEPD_WIN_X64=$(sha     "landchatd-$V-windows-x64.zip")
+SHA_LANDCHATD_LINUX_X64=$(sha   "landchatd-$V-linux-x64.tar.gz")
+SHA_LANDCHATD_LINUX_ARM64=$(sha "landchatd-$V-linux-arm64.tar.gz")
+SHA_LANDCHATD_MAC_ARM64=$(sha   "landchatd-$V-macos-arm64.tar.gz")
+SHA_LANDCHATD_WIN_X64=$(sha     "landchatd-$V-windows-x64.zip")
 DATE=$(date -u +%Y-%m-%d)
 
 fill() {
   sed -e "s/@VERSION@/$V/g" \
       -e "s/@DATE@/$DATE/g" \
-      -e "s/@SHA_BEEPD_LINUX_X64@/$SHA_BEEPD_LINUX_X64/g" \
-      -e "s/@SHA_BEEPD_LINUX_ARM64@/$SHA_BEEPD_LINUX_ARM64/g" \
-      -e "s/@SHA_BEEPD_MAC_ARM64@/$SHA_BEEPD_MAC_ARM64/g" \
-      -e "s/@SHA_BEEPD_WIN_X64@/$SHA_BEEPD_WIN_X64/g" \
+      -e "s/@SHA_LANDCHATD_LINUX_X64@/$SHA_LANDCHATD_LINUX_X64/g" \
+      -e "s/@SHA_LANDCHATD_LINUX_ARM64@/$SHA_LANDCHATD_LINUX_ARM64/g" \
+      -e "s/@SHA_LANDCHATD_MAC_ARM64@/$SHA_LANDCHATD_MAC_ARM64/g" \
+      -e "s/@SHA_LANDCHATD_WIN_X64@/$SHA_LANDCHATD_WIN_X64/g" \
       "$1" > "$2"
 }
 

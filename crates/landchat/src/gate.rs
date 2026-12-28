@@ -4,10 +4,10 @@
 //! 판정·봉인·저장은 한 곳이어야 한다 — 두 벌이면 한쪽만 강화되는 순간 게이트가 뚫린다.
 //!
 //! 순서([docs/11] ADR-0004 · FR-X-6 → FR-S-5): **SHA-256 재검증**(불일치 = 즉시 폐기) →
-//! 위험 등급 판정 → `.beepq` 봉인 → 격리 디렉터리 저장. **실체화는 하지 않는다** —
+//! 위험 등급 판정 → `.landchatq` 봉인 → 격리 디렉터리 저장. **실체화는 하지 않는다** —
 //! 사용자 승인 후 별도 경로다(FR-S-9 · 자동 승인 경로 없음).
 
-use nbeep_core::{PeerId, Received, RiskLevel};
+use landchat_core::{PeerId, Received, RiskLevel};
 use std::path::PathBuf;
 
 /// GUI 노드의 격리 채널 — DR-18(PC 1대 = 노드 1개)의 그 노드.
@@ -73,10 +73,10 @@ pub(crate) struct Quarantined {
     pub risk: RiskLevel,
     /// 확장자 주장과 매직 실체의 불일치(승인 화면 경고).
     pub mismatch: bool,
-    /// `.beepq` 경로.
+    /// `.landchatq` 경로.
     pub path: PathBuf,
     /// 검사 결과(FR-S-15 · 08-21 — 수신 직후 상태 고지·기록의 근거).
-    pub scan: nbeep_core::ScanOutcome,
+    pub scan: landchat_core::ScanOutcome,
     /// 아카이브 정책 위반·판정 불가 사유(M4-4 · 08-21 — zip 한정 · None = 통과
     /// 또는 아카이브 아님). **해제는 애초에 없다** — 표시·마찰의 근거일 뿐.
     pub archive_viol: Option<String>,
@@ -94,9 +94,9 @@ pub(crate) enum GateError {
 impl core::fmt::Display for GateError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::HashMismatch => f.write_str(nbeep_core::t(nbeep_core::Msg::XferHashMismatch)),
-            Self::Store(e) => f.write_str(&nbeep_core::tf(
-                nbeep_core::Msg::XferQuarantineStoreFail,
+            Self::HashMismatch => f.write_str(landchat_core::t(landchat_core::Msg::XferHashMismatch)),
+            Self::Store(e) => f.write_str(&landchat_core::tf(
+                landchat_core::Msg::XferQuarantineStoreFail,
                 &[&e.to_string()],
             )),
         }
@@ -115,7 +115,7 @@ pub(crate) const ARCHIVE_INSPECT_MAX: u64 = 64 * 1024 * 1024;
 
 /// ★ 스풀 수신물 격리 승격(M4-12 ④⑤ · 11-07) — [`quarantine_received`]와 같은 판정 순서를 **스풀에서 범위 읽기**로:
 /// 해시(증분 · 싱크) → 등급(머리 4KiB) → zip 점검(≤64MiB면 본문 전체 1회 · 초과 = 점검 못 함) → 검사(≤32MiB면 본문
-/// 전체 1회 · 초과 = `TooLarge` · 검사기 없으면 `Unavailable`) → 꼬리 쓰기 → `.beepq` rename → 사이드카.
+/// 전체 1회 · 초과 = `TooLarge` · 검사기 없으면 `Unavailable`) → 꼬리 쓰기 → `.landchatq` rename → 사이드카.
 /// 어느 단계도 S 버퍼를 만들지 않는다(최대 = 점검/검사 상한만큼 1회).
 pub(crate) fn quarantine_spool(
     mut sink: crate::spool::SpoolSink,
@@ -125,7 +125,7 @@ pub(crate) fn quarantine_spool(
     channel: &str,
     seal_secret: &[u8; 32],
 ) -> Result<Quarantined, GateError> {
-    use nbeep_safe::{classify, Meta, QuarantineDir, TailV2};
+    use landchat_safe::{classify, Meta, QuarantineDir, TailV2};
     let size = sink.body_len();
     // ① 재검증 — 선언과 실측(증분)이 다르면 즉시 폐기.
     let actual = sink.body_digest();
@@ -140,9 +140,9 @@ pub(crate) fn quarantine_spool(
         .ok_or_else(|| GateError::Store(std::io::Error::other("spool read")))?;
     let v = classify(&name, &head);
     // ②-b 아카이브 점검·③ 검사 — 상한 안에서만 본문 전체를 **1회** 읽는다(둘이 공유 · 상한 밖은 버퍼를 만들지 않는다).
-    let is_zip = v.risk == RiskLevel::Archive && nbeep_safe::looks_like_zip(&head);
+    let is_zip = v.risk == RiskLevel::Archive && landchat_safe::looks_like_zip(&head);
     let want_zip = is_zip && size <= ARCHIVE_INSPECT_MAX;
-    let want_scan = size <= nbeep_plat::scan::SCAN_MAX_BYTES as u64;
+    let want_scan = size <= landchat_plat::scan::SCAN_MAX_BYTES as u64;
     let whole: Option<Vec<u8>> = if want_zip || want_scan {
         let n =
             usize::try_from(size).map_err(|_| GateError::Store(std::io::Error::other("size")))?;
@@ -156,10 +156,10 @@ pub(crate) fn quarantine_spool(
     let archive_viol = if is_zip {
         match whole.as_deref().filter(|_| want_zip) {
             Some(bytes) => {
-                match nbeep_safe::inspect_zip(bytes, &nbeep_safe::ArchivePolicy::default()) {
-                    nbeep_safe::ZipInspect::Ok(_) => None,
-                    nbeep_safe::ZipInspect::Reject(why) => Some(why),
-                    nbeep_safe::ZipInspect::Malformed(why) => Some(why.to_string()),
+                match landchat_safe::inspect_zip(bytes, &landchat_safe::ArchivePolicy::default()) {
+                    landchat_safe::ZipInspect::Ok(_) => None,
+                    landchat_safe::ZipInspect::Reject(why) => Some(why),
+                    landchat_safe::ZipInspect::Malformed(why) => Some(why.to_string()),
                 }
             }
             None => Some(format!(
@@ -171,9 +171,9 @@ pub(crate) fn quarantine_spool(
         None
     };
     let scan = match whole.as_deref().filter(|_| want_scan) {
-        Some(bytes) => nbeep_plat::scan::scan(&name, bytes),
-        None if nbeep_plat::scan::scanner_available() => nbeep_core::ScanOutcome::TooLarge,
-        None => nbeep_core::ScanOutcome::Unavailable,
+        Some(bytes) => landchat_plat::scan::scan(&name, bytes),
+        None if landchat_plat::scan::scanner_available() => landchat_core::ScanOutcome::TooLarge,
+        None => landchat_core::ScanOutcome::Unavailable,
     };
     drop(whole);
     let now = std::time::SystemTime::now()
@@ -181,7 +181,7 @@ pub(crate) fn quarantine_spool(
         .map_or(0, |d| d.as_secs());
     let meta = Meta {
         orig_name: name_bytes,
-        declared_ext: nbeep_safe::risk::extension_of(&name),
+        declared_ext: landchat_safe::risk::extension_of(&name),
         declared_mime: String::new(),
         detected_kind: v.detected.name().into(),
         risk: v.risk,
@@ -191,7 +191,7 @@ pub(crate) fn quarantine_spool(
         scan,
         xfer: String::new(),
     };
-    // ④ 꼬리 + 닫기 → `.beepq`로 승격(같은 도메인이라 재봉인 없음 · rename 1회).
+    // ④ 꼬리 + 닫기 → `.landchatq`로 승격(같은 도메인이라 재봉인 없음 · rename 1회).
     let part = sink
         .finalize(&TailV2 {
             content_sha256: actual,
@@ -201,7 +201,7 @@ pub(crate) fn quarantine_spool(
         .map_err(GateError::Store)?;
     let qdir = QuarantineDir::open(quarantine_root(channel)).map_err(GateError::Store)?;
     let hex: String = actual[..8].iter().map(|b| format!("{b:02x}")).collect();
-    let path = qdir.root().join(format!("{hex}.beepq"));
+    let path = qdir.root().join(format!("{hex}.landchatq"));
     if path.exists() {
         let _ = std::fs::remove_file(&part); // 같은 내용이 이미 격리됨(sha 동일) — 중복 보관 안 함
     } else {
@@ -246,7 +246,7 @@ pub(crate) fn quarantine_any(
     } = got;
     match sink.into_any().downcast::<crate::spool::SpoolSink>() {
         Ok(spool) => quarantine_spool(*spool, declared_sha256, name, sender, channel, seal_secret),
-        Err(any) => match any.downcast::<nbeep_core::MemSink>() {
+        Err(any) => match any.downcast::<landchat_core::MemSink>() {
             Ok(mem) => quarantine_received(
                 Received {
                     id,
@@ -267,11 +267,11 @@ pub(crate) fn quarantine_any(
 /// 검증·실체화를 하고, v1(전체 AEAD)은 구본 관용으로 통째로 연다(쓰기는 더 이상 v1을 만들지 않는다).
 pub(crate) enum QFile {
     /// 구본(v1 · 평문 구본 포함) — 통째로.
-    V1(nbeep_safe::Beepq),
+    V1(landchat_safe::Landchatq),
     /// v2 — 스트림 + 꼬리.
     V2 {
-        r: nbeep_store::sealed_stream::StreamReader<std::fs::File>,
-        tail: nbeep_safe::TailV2,
+        r: landchat_store::sealed_stream::StreamReader<std::fs::File>,
+        tail: landchat_safe::TailV2,
         body_len: u64,
     },
 }
@@ -282,34 +282,34 @@ impl QFile {
         use std::io::Read as _;
         let mut f = std::fs::File::open(path).ok()?;
         let len = f.metadata().ok()?.len();
-        let mut head = [0u8; nbeep_store::sealed_stream::HEAD];
+        let mut head = [0u8; landchat_store::sealed_stream::HEAD];
         let n = f.read(&mut head).ok()?;
-        if nbeep_store::sealed_stream::is_stream(&head[..n]) {
-            let mut r = nbeep_store::sealed_stream::StreamReader::open(
+        if landchat_store::sealed_stream::is_stream(&head[..n]) {
+            let mut r = landchat_store::sealed_stream::StreamReader::open(
                 crate::spool::SEAL_QUARANTINE_V2,
                 secret,
                 f,
                 len,
             )?;
             let plain = r.plain_len();
-            let h = r.read_range(0, nbeep_safe::HEAD_V2)?;
-            nbeep_safe::parse_head_v2(&h).ok()?;
+            let h = r.read_range(0, landchat_safe::HEAD_V2)?;
+            landchat_safe::parse_head_v2(&h).ok()?;
             let trailer = r.read_range(plain.checked_sub(4)?, 4)?;
-            let tail_len = nbeep_safe::TailV2::tail_len(&trailer)?;
+            let tail_len = landchat_safe::TailV2::tail_len(&trailer)?;
             let tail_start = plain.checked_sub(4 + tail_len as u64)?;
-            let tail = nbeep_safe::TailV2::decode(&r.read_range(tail_start, tail_len)?).ok()?;
-            let body_len = tail_start.checked_sub(nbeep_safe::HEAD_V2 as u64)?;
+            let tail = landchat_safe::TailV2::decode(&r.read_range(tail_start, tail_len)?).ok()?;
+            let body_len = tail_start.checked_sub(landchat_safe::HEAD_V2 as u64)?;
             if body_len != tail.original_size {
                 return None;
             }
             return Some(Self::V2 { r, tail, body_len });
         }
         drop(f);
-        let bytes = read_beepq_bytes(path, secret)?;
-        nbeep_safe::Beepq::open_owned(bytes).ok().map(Self::V1)
+        let bytes = read_landchatq_bytes(path, secret)?;
+        landchat_safe::Landchatq::open_owned(bytes).ok().map(Self::V1)
     }
 
-    pub(crate) fn meta(&self) -> &nbeep_safe::Meta {
+    pub(crate) fn meta(&self) -> &landchat_safe::Meta {
         match self {
             Self::V1(b) => &b.meta,
             Self::V2 { tail, .. } => &tail.meta,
@@ -356,7 +356,7 @@ impl QFile {
                     return Some(Vec::new());
                 }
                 r.read_range(
-                    off + nbeep_safe::HEAD_V2 as u64,
+                    off + landchat_safe::HEAD_V2 as u64,
                     usize::try_from(end - off).ok()?,
                 )
             }
@@ -383,7 +383,7 @@ impl QFile {
                 f(&b.body)
             }
             Self::V2 { r, body_len, .. } => {
-                let body_end = nbeep_safe::HEAD_V2 as u64 + *body_len;
+                let body_end = landchat_safe::HEAD_V2 as u64 + *body_len;
                 let cs = r.chunk_size() as u64;
                 let mut pos = 0u64; // 평문 오프셋(머리 포함)
                 for i in 0..r.chunks() {
@@ -393,7 +393,7 @@ impl QFile {
                     let c_start = pos;
                     let c_end = pos + c.len() as u64;
                     pos = c_end;
-                    let s = (nbeep_safe::HEAD_V2 as u64).max(c_start);
+                    let s = (landchat_safe::HEAD_V2 as u64).max(c_start);
                     let e = body_end.min(c_end);
                     if s < e {
                         f(&c[(s - c_start) as usize..(e - c_start) as usize])?;
@@ -410,7 +410,7 @@ impl QFile {
 
     /// 무결성 검증(스트리밍 해시 = 기록된 sha).
     pub(crate) fn verify(&mut self) -> bool {
-        let mut h = nbeep_crypto::Sha256Stream::new();
+        let mut h = landchat_crypto::Sha256Stream::new();
         if self
             .for_each_body_chunk(|c| {
                 h.update(c);
@@ -427,17 +427,17 @@ impl QFile {
     pub(crate) fn materialize(
         self,
         dest: &std::path::Path,
-        hash: &dyn nbeep_safe::HashPort,
-        mark: &dyn nbeep_safe::MarkPort,
-    ) -> Result<nbeep_safe::Materialized, nbeep_safe::MaterializeError> {
+        hash: &dyn landchat_safe::HashPort,
+        mark: &dyn landchat_safe::MarkPort,
+    ) -> Result<landchat_safe::Materialized, landchat_safe::MaterializeError> {
         match self {
-            Self::V1(b) => nbeep_safe::QuarantineDir::materialize_owned(b, dest, hash, mark),
+            Self::V1(b) => landchat_safe::QuarantineDir::materialize_owned(b, dest, hash, mark),
             Self::V2 { r, tail, body_len } => {
                 let name = tail.meta.orig_name.clone();
                 let sha = tail.content_sha256;
                 let mut me = Self::V2 { r, tail, body_len };
-                nbeep_safe::QuarantineDir::materialize_streamed(sha, &name, dest, mark, &mut |w| {
-                    let mut h = nbeep_crypto::Sha256Stream::new();
+                landchat_safe::QuarantineDir::materialize_streamed(sha, &name, dest, mark, &mut |w| {
+                    let mut h = landchat_crypto::Sha256Stream::new();
                     me.for_each_body_chunk(|c| {
                         h.update(c);
                         w.write_all(c)
@@ -450,12 +450,12 @@ impl QFile {
 }
 
 /// 격리물 파일 읽기 **관문**(08-17 — 평문 3면 조치 ①) — 봉인본은 개봉하고,
-/// 구본(봉인 도입 전 평문 `.beepq`)은 그대로 돌려준다(관용 — 이관은 목록
+/// 구본(봉인 도입 전 평문 `.landchatq`)은 그대로 돌려준다(관용 — 이관은 목록
 /// 로드가 lazy 재봉인). 개봉 실패(다른 신원·손상·바꿔치기) = None(fail-closed).
-pub(crate) fn read_beepq_bytes(path: &std::path::Path, secret: &[u8; 32]) -> Option<Vec<u8>> {
+pub(crate) fn read_landchatq_bytes(path: &std::path::Path, secret: &[u8; 32]) -> Option<Vec<u8>> {
     let bytes = std::fs::read(path).ok()?;
-    if nbeep_store::sealed::is_sealed(&bytes) {
-        return nbeep_store::sealed::open_owned(SEAL_QUARANTINE, secret, bytes); // M4-12 0단계 — 제자리 복호(피크 2S → 1S)
+    if landchat_store::sealed::is_sealed(&bytes) {
+        return landchat_store::sealed::open_owned(SEAL_QUARANTINE, secret, bytes); // M4-12 0단계 — 제자리 복호(피크 2S → 1S)
     }
     Some(bytes) // 구본 관용 — 매직 우연 충돌은 위 open 실패로 드러난다
 }
@@ -476,7 +476,7 @@ pub(crate) struct QMeta {
     pub received_at: u64,
     /// 검사 결과(FR-S-15 · 08-21) — 목록이 사실 3종(검사됨/탐지/안 됨)을 표시할
     /// 근거. 와이어는 **꼬리 1바이트**(구 사이드카 = 꼬리 없음 → `Unavailable`).
-    pub scan: nbeep_core::ScanOutcome,
+    pub scan: landchat_core::ScanOutcome,
     /// 아카이브 정책 위반(M4-4 · 08-21) — 꼬리 둘째 바이트 bit0(구 파일 = false).
     pub archive_viol: bool,
 }
@@ -498,20 +498,20 @@ fn risk_from_u8(u: u8) -> RiskLevel {
     }
 }
 
-fn scan_to_u8(s: nbeep_core::ScanOutcome) -> u8 {
+fn scan_to_u8(s: landchat_core::ScanOutcome) -> u8 {
     match s {
-        nbeep_core::ScanOutcome::Unavailable => 0,
-        nbeep_core::ScanOutcome::Clean => 1,
-        nbeep_core::ScanOutcome::Detected => 2,
-        nbeep_core::ScanOutcome::TooLarge => 3,
+        landchat_core::ScanOutcome::Unavailable => 0,
+        landchat_core::ScanOutcome::Clean => 1,
+        landchat_core::ScanOutcome::Detected => 2,
+        landchat_core::ScanOutcome::TooLarge => 3,
     }
 }
-fn scan_from_u8(u: u8) -> nbeep_core::ScanOutcome {
+fn scan_from_u8(u: u8) -> landchat_core::ScanOutcome {
     match u {
-        1 => nbeep_core::ScanOutcome::Clean,
-        2 => nbeep_core::ScanOutcome::Detected,
-        3 => nbeep_core::ScanOutcome::TooLarge,
-        _ => nbeep_core::ScanOutcome::Unavailable, // 미지 값 = "검사 안 됨"(정직)
+        1 => landchat_core::ScanOutcome::Clean,
+        2 => landchat_core::ScanOutcome::Detected,
+        3 => landchat_core::ScanOutcome::TooLarge,
+        _ => landchat_core::ScanOutcome::Unavailable, // 미지 값 = "검사 안 됨"(정직)
     }
 }
 
@@ -564,31 +564,31 @@ impl QMeta {
     }
 }
 
-/// 사이드카 경로 = 페이로드 경로 + `.meta`(`{hex}.beepq` → `{hex}.beepq.meta`).
-/// 확장자가 `beepq`가 아니라 `QuarantineDir::list()`가 항목으로 세지 않는다.
-pub(crate) fn qmeta_path(beepq: &std::path::Path) -> PathBuf {
-    let mut s = beepq.as_os_str().to_os_string();
+/// 사이드카 경로 = 페이로드 경로 + `.meta`(`{hex}.landchatq` → `{hex}.landchatq.meta`).
+/// 확장자가 `landchatq`가 아니라 `QuarantineDir::list()`가 항목으로 세지 않는다.
+pub(crate) fn qmeta_path(landchatq: &std::path::Path) -> PathBuf {
+    let mut s = landchatq.as_os_str().to_os_string();
     s.push(".meta");
     PathBuf::from(s)
 }
 
 /// 사이드카 쓰기(봉인) — 실패는 조용히(목록은 full-open 폴백으로 뜬다).
-pub(crate) fn write_qmeta(beepq: &std::path::Path, m: &QMeta, secret: &[u8; 32]) {
-    if let Ok(sealed) = nbeep_store::sealed::seal(SEAL_QMETA, secret, &m.encode()) {
-        let _ = std::fs::write(qmeta_path(beepq), sealed);
+pub(crate) fn write_qmeta(landchatq: &std::path::Path, m: &QMeta, secret: &[u8; 32]) {
+    if let Ok(sealed) = landchat_store::sealed::seal(SEAL_QMETA, secret, &m.encode()) {
+        let _ = std::fs::write(qmeta_path(landchatq), sealed);
     }
 }
 
 /// 사이드카 읽기(개봉·디코드) — 없거나 손상이면 `None`(스캔이 full-open 폴백).
-pub(crate) fn read_qmeta(beepq: &std::path::Path, secret: &[u8; 32]) -> Option<QMeta> {
-    let raw = std::fs::read(qmeta_path(beepq)).ok()?;
-    let bytes = nbeep_store::sealed::open(SEAL_QMETA, secret, &raw)?;
+pub(crate) fn read_qmeta(landchatq: &std::path::Path, secret: &[u8; 32]) -> Option<QMeta> {
+    let raw = std::fs::read(qmeta_path(landchatq)).ok()?;
+    let bytes = landchat_store::sealed::open(SEAL_QMETA, secret, &raw)?;
     QMeta::decode(&bytes)
 }
 
 /// 사이드카 삭제(거절 시 페이로드와 함께 · 반쪽 잔존 방지).
-pub(crate) fn remove_qmeta(beepq: &std::path::Path) {
-    let _ = std::fs::remove_file(qmeta_path(beepq));
+pub(crate) fn remove_qmeta(landchatq: &std::path::Path) {
+    let _ = std::fs::remove_file(qmeta_path(landchatq));
 }
 
 pub(crate) fn quarantine_received(
@@ -597,7 +597,7 @@ pub(crate) fn quarantine_received(
     channel: &str,
     seal_secret: &[u8; 32],
 ) -> Result<Quarantined, GateError> {
-    use nbeep_safe::{classify, Beepq, Meta, QuarantineDir};
+    use landchat_safe::{classify, Landchatq, Meta, QuarantineDir};
 
     // M4-12 ①: 메모리 싱크 경로(스풀 싱크는 다음 단계의 스트리밍 경로가 받는다).
     let Some(bytes) = got.sink.take_mem() else {
@@ -606,7 +606,7 @@ pub(crate) fn quarantine_received(
         )));
     };
     // ① 재검증 — 선언과 실측이 다르면 즉시 폐기(부분·위조물 잔존 금지).
-    let actual = nbeep_crypto::sha256(&bytes);
+    let actual = landchat_crypto::sha256(&bytes);
     if actual != got.declared_sha256 {
         return Err(GateError::HashMismatch);
     }
@@ -618,11 +618,11 @@ pub(crate) fn quarantine_received(
     // ②-b 아카이브 점검(M4-4 · 08-21 — zip 한정): **해제 없이** 중앙 디렉터리만
     // 읽어 Zip Slip·폭탄·링크를 판정. 위반·판정 불가 = 사유를 남겨 표시·마찰
     // (격리 자체는 그대로 — 자동 해제가 애초에 없어 위험은 실체화 이후 문제다).
-    let archive_viol = if v.risk == RiskLevel::Archive && nbeep_safe::looks_like_zip(&bytes) {
-        match nbeep_safe::inspect_zip(&bytes, &nbeep_safe::ArchivePolicy::default()) {
-            nbeep_safe::ZipInspect::Ok(_) => None,
-            nbeep_safe::ZipInspect::Reject(why) => Some(why),
-            nbeep_safe::ZipInspect::Malformed(why) => Some(why.to_string()),
+    let archive_viol = if v.risk == RiskLevel::Archive && landchat_safe::looks_like_zip(&bytes) {
+        match landchat_safe::inspect_zip(&bytes, &landchat_safe::ArchivePolicy::default()) {
+            landchat_safe::ZipInspect::Ok(_) => None,
+            landchat_safe::ZipInspect::Reject(why) => Some(why),
+            landchat_safe::ZipInspect::Malformed(why) => Some(why.to_string()),
         }
     } else {
         None
@@ -634,7 +634,7 @@ pub(crate) fn quarantine_received(
         .map_or(0, |d| d.as_secs());
     let meta = Meta {
         orig_name: got.name,
-        declared_ext: nbeep_safe::risk::extension_of(&name),
+        declared_ext: landchat_safe::risk::extension_of(&name),
         declared_mime: String::new(),
         detected_kind: v.detected.name().into(),
         risk: v.risk,
@@ -644,17 +644,17 @@ pub(crate) fn quarantine_received(
         // 검사(§6 · ADR-0004) — 디스크 기록 전 버퍼 단계. 포트 뒤라(DR-21)
         // 08-21 Windows AMSI 실물이 들어왔지만 이 줄은 안 바뀌었다(이음새 증명).
         // mac/Linux는 Unavailable 고정(정직한 "검사 안 됨").
-        scan: nbeep_plat::scan::scan(&name, &bytes),
+        scan: landchat_plat::scan::scan(&name, &bytes),
         xfer: String::new(),
     };
     // ★ M4-12 0단계(11-06): 수신 버퍼를 소유권째 봉인 → 제자리 AEAD — Done 순간 피크 ≈ 4S → ≈ 1S(여분 버퍼 없음).
     let size = bytes.len() as u64;
-    let sealed = Beepq::seal_owned(bytes, actual, &meta);
-    // ★ 디스크 봉인(08-17 — 종전 .beepq는 무결성 봉인뿐 **평문**이었다):
+    let sealed = Landchatq::seal_owned(bytes, actual, &meta);
+    // ★ 디스크 봉인(08-17 — 종전 .landchatq는 무결성 봉인뿐 **평문**이었다):
     //   신원 파생 키(D-18 §3 계층)로 AEAD — 이 신원의 이 앱만 연다(같은 PC
     //   다른 계정·다른 신원·백업 유출 전부 fail-closed). 봉인 실패 = 저장 포기
     //   (평문으로 쓰는 폴백은 없다 — 원칙이 무너진다).
-    let sealed = nbeep_store::sealed::seal_owned(SEAL_QUARANTINE, seal_secret, sealed)
+    let sealed = landchat_store::sealed::seal_owned(SEAL_QUARANTINE, seal_secret, sealed)
         .map_err(GateError::Store)?;
     let path = QuarantineDir::open(quarantine_root(channel))
         .and_then(|q| q.save(&actual, &sealed))
@@ -716,7 +716,7 @@ mod tests {
             mismatch: true,
             sender: PeerId::from_bytes([7u8; 32]),
             received_at: 1_723_000_000,
-            scan: nbeep_core::ScanOutcome::Detected, // 꼬리 왕복도 회귀에 태운다
+            scan: landchat_core::ScanOutcome::Detected, // 꼬리 왕복도 회귀에 태운다
             archive_viol: true,
         }
     }
@@ -729,7 +729,7 @@ mod tests {
         old.pop(); // 꼬리 ②(플래그) 제거
         old.pop(); // 꼬리 ①(검사) 제거 = 구버전 바이트
         let d = QMeta::decode(&old).unwrap();
-        assert_eq!(d.scan, nbeep_core::ScanOutcome::Unavailable);
+        assert_eq!(d.scan, landchat_core::ScanOutcome::Unavailable);
         assert!(!d.archive_viol);
         assert_eq!(d.name, m.name, "본체 필드는 그대로");
     }
@@ -750,22 +750,22 @@ mod tests {
     fn sidecar_seal_open_round_trips_and_fails_closed() {
         let m = sample();
         let secret = [9u8; 32];
-        let dir = std::env::temp_dir().join(format!("nbeep-qmeta-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("landchat-qmeta-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let beepq = dir.join("abcd1234.beepq");
-        std::fs::write(&beepq, b"dummy-payload").unwrap();
+        let landchatq = dir.join("abcd1234.landchatq");
+        std::fs::write(&landchatq, b"dummy-payload").unwrap();
 
-        write_qmeta(&beepq, &m, &secret);
-        assert!(qmeta_path(&beepq).exists(), "사이드카가 생겼다");
-        assert_eq!(read_qmeta(&beepq, &secret).unwrap(), m, "왕복 보존");
+        write_qmeta(&landchatq, &m, &secret);
+        assert!(qmeta_path(&landchatq).exists(), "사이드카가 생겼다");
+        assert_eq!(read_qmeta(&landchatq, &secret).unwrap(), m, "왕복 보존");
         assert!(
-            read_qmeta(&beepq, &[1u8; 32]).is_none(),
+            read_qmeta(&landchatq, &[1u8; 32]).is_none(),
             "다른 신원 = 개봉 실패(fail-closed)"
         );
 
-        remove_qmeta(&beepq);
-        assert!(!qmeta_path(&beepq).exists(), "삭제됨");
-        assert!(read_qmeta(&beepq, &secret).is_none(), "없으면 None");
+        remove_qmeta(&landchatq);
+        assert!(!qmeta_path(&landchatq).exists(), "삭제됨");
+        assert!(read_qmeta(&landchatq, &secret).is_none(), "없으면 None");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

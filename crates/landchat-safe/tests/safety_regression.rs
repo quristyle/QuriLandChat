@@ -13,9 +13,9 @@
 //! 단위 테스트가 각 모듈 안에도 있지만, 여기서는 **조립된 경로**(봉인→저장→실체화)로
 //! 확인한다 — 모듈이 각자 옳아도 이어 붙인 순서가 틀리면 게이트는 뚫린다.
 
-use nbeep_core::{PeerId, RiskLevel, ScanOutcome};
-use nbeep_safe::{
-    check_archive, classify, sanitize_filename, ArchivePolicy, Beepq, EntryDesc, HashPort,
+use landchat_core::{PeerId, RiskLevel, ScanOutcome};
+use landchat_safe::{
+    check_archive, classify, sanitize_filename, ArchivePolicy, Landchatq, EntryDesc, HashPort,
     MarkOutcome, MarkPort, Meta, QuarantineDir,
 };
 use std::path::{Path, PathBuf};
@@ -72,7 +72,7 @@ fn meta(name: &[u8], risk: RiskLevel) -> Meta {
 }
 
 fn tmpdir(tag: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("nbeep-safety-{tag}-{}", std::process::id()));
+    let d = std::env::temp_dir().join(format!("landchat-safety-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).expect("임시 폴더");
     d
@@ -86,7 +86,7 @@ fn materialized_file_is_not_executable_and_mark_runs_after_rename() {
     // 실행형 내용(셔뱅)에 실행형 이름 — 가장 위험한 조합.
     let original = b"#!/bin/sh\nrm -rf /\n".to_vec();
     let sha = TestHash.sha256(&original);
-    let bq = Beepq::open(&Beepq::seal(
+    let bq = Landchatq::open(&Landchatq::seal(
         &original,
         sha,
         &meta(b"payload.sh", RiskLevel::Executable),
@@ -122,7 +122,7 @@ fn materialized_file_is_not_executable_and_mark_runs_after_rename() {
     let leftovers: Vec<_> = std::fs::read_dir(&dest)
         .expect("dest")
         .filter_map(Result::ok)
-        .filter(|e| e.path().extension().is_some_and(|x| x == "nbeep-part"))
+        .filter(|e| e.path().extension().is_some_and(|x| x == "landchat-part"))
         .collect();
     assert!(leftovers.is_empty(), "부분 파일 잔존: {leftovers:?}");
 
@@ -138,7 +138,7 @@ fn rlo_spoofed_name_is_neutralized_on_materialize() {
     let sha = TestHash.sha256(&original);
     // 보이기엔 "…txt", 실제로는 exe — RLO가 확장자를 뒤집어 보여 준다.
     let spoof = "invoice_\u{202E}txt.exe".as_bytes();
-    let bq = Beepq::open(&Beepq::seal(
+    let bq = Landchatq::open(&Landchatq::seal(
         &original,
         sha,
         &meta(spoof, RiskLevel::Executable),
@@ -146,7 +146,7 @@ fn rlo_spoofed_name_is_neutralized_on_materialize() {
     .expect("봉인 왕복");
 
     let out =
-        QuarantineDir::materialize(&bq, &dest, &TestHash, &nbeep_safe::NoopMark).expect("실체화");
+        QuarantineDir::materialize(&bq, &dest, &TestHash, &landchat_safe::NoopMark).expect("실체화");
     let name = out
         .path
         .file_name()
@@ -211,7 +211,7 @@ fn zip_slip_inputs_are_rejected() {
             depth: 1,
         };
         assert!(
-            nbeep_safe::check_entry(&e, &policy).is_err(),
+            landchat_safe::check_entry(&e, &policy).is_err(),
             "통과하면 안 된다: {bad}"
         );
     }
@@ -230,7 +230,7 @@ fn compression_bombs_are_rejected() {
         is_link: false,
         depth: 1,
     };
-    assert!(nbeep_safe::check_entry(&bomb, &policy).is_err(), "압축률");
+    assert!(landchat_safe::check_entry(&bomb, &policy).is_err(), "압축률");
 
     // 총량 — 상한을 넘기는 조합.
     let chunk = EntryDesc {
@@ -255,7 +255,7 @@ fn compression_bombs_are_rejected() {
         is_link: false,
         depth: policy.max_depth + 1,
     };
-    assert!(nbeep_safe::check_entry(&deep, &policy).is_err(), "깊이");
+    assert!(landchat_safe::check_entry(&deep, &policy).is_err(), "깊이");
 }
 
 /// 위험 판정이 **이름 속임수에 넘어가지 않는가** — 게이트 입구의 마지막 방어.
@@ -277,7 +277,7 @@ fn tampered_content_never_reaches_disk() {
     let d = tmpdir("tamper");
     let dest = d.join("dl");
     let original = b"clean".to_vec();
-    let mut bq = Beepq::open(&Beepq::seal(
+    let mut bq = Landchatq::open(&Landchatq::seal(
         &original,
         TestHash.sha256(&original),
         &meta(b"x.bin", RiskLevel::Data),
@@ -287,7 +287,7 @@ fn tampered_content_never_reaches_disk() {
     bq.original_size += 1;
 
     assert!(
-        QuarantineDir::materialize(&bq, &dest, &TestHash, &nbeep_safe::NoopMark).is_err(),
+        QuarantineDir::materialize(&bq, &dest, &TestHash, &landchat_safe::NoopMark).is_err(),
         "변조물이 실체화됐다"
     );
     let wrote_anything = std::fs::read_dir(&dest)

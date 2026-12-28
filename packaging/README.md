@@ -161,7 +161,7 @@ BIN_DIR=target/release packaging/linux/build-deb.sh --skip-build   # 이미 빌�
 
 | 자리 | 내용 |
 | --- | --- |
-| `/usr/bin/` | `landchat` · `nbeep-imgdec` |
+| `/usr/bin/` | `landchat` · `landchat-imgdec` |
 | `/usr/share/applications/landchat.desktop` | 런처(`Exec=landchat` 무인자 = 실물 · 영/한 Comment) |
 | `/usr/share/icons/hicolor/<N>x<N>/apps/` | `branding/png/landchat-<N>.png`(16·24·32·48·64·128·256·512) + `scalable/` SVG |
 | `DEBIAN/postinst`·`postrm` / `%post`·`%postun` | 아이콘·데스크톱 캐시 갱신(도구 없으면 무시) |
@@ -195,5 +195,5 @@ Windows 설치본은 **사용자 단위**(`%LOCALAPPDATA%\Programs\LandChat` · 
   **설치 방식만** 다르다.
 - **Linux는 x86_64만** — DR-3이 요구하는 것은 Linux이고 아키텍처는 명시가 없다.
   arm64는 크로스 링크(X11/Wayland) 부담이 있어 수요 확인 후 붙인다.
-- ~~`nbeep-imgdec`는 넣지 않는다~~ → **동봉한다**(M4-5 ✅ 08-13 — 본체가 이미지 디코드를
+- ~~`landchat-imgdec`는 넣지 않는다~~ → **동봉한다**(M4-5 ✅ 08-13 — 본체가 이미지 디코드를
   이 형제 프로세스에 위임한다 · 없으면 아바타·미리보기가 이니셜 폴백). 3-OS 전부 본체 옆.

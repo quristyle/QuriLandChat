@@ -5,7 +5,7 @@
 #   10-10 mac 실측은 세션 scratchpad에 있었다 — Windows·Linux(PERF-1)에서 같은 절차를 쓰려고 도구로 올린다.
 #
 # 사용:  tools/perf-scenario.sh [출력 폴더]      # 기본 = ./target/perf-<일시>
-# 전제:  릴리스 산출물(target/release/landchat + nbeep-imgdec) · 3신원 폴더 $HOME/.landchat-multi/{A,B}(relaunch.sh가 만든다)
+# 전제:  릴리스 산출물(target/release/landchat + landchat-imgdec) · 3신원 폴더 $HOME/.landchat-multi/{A,B}(relaunch.sh가 만든다)
 #        실행 중인 landchat은 미리 종료한다(발견·포트가 겹치면 수치가 흐려진다).
 # ⚠ 스크립트 단계는 **이벤트 루프 틱(≈200ms)으로 묶여** 실행된다(10-10 Win 실측 — 80ms 간격 휠 20회가 9프레임).
 #   그래서 "휠 N회 → 프레임 수"는 입력 밀림의 근거가 아니다. 근거는 paint·present ms 자체(docs/51 §3).
@@ -20,8 +20,8 @@ M=${LANDCHAT_MULTI:-$HOME/.landchat-multi}
 export NO_AUTOSTART=1
 trap 'LANDCHAT_MULTI="$M" ./tools/autostart-clean.sh -q' EXIT
 EXE=""; case "${OSTYPE:-}" in msys* | cygwin*) EXE=".exe" ;; esac
-[ -x "target/release/landchat$EXE" ] || { echo "릴리스 산출물이 없다 — cargo build --release -p landchat -p nbeep-imgdec"; exit 1; }
-for d in A B; do mkdir -p "$M/$d"; cp -f "target/release/landchat$EXE" "target/release/nbeep-imgdec$EXE" "$M/$d/"; done
+[ -x "target/release/landchat$EXE" ] || { echo "릴리스 산출물이 없다 — cargo build --release -p landchat -p landchat-imgdec"; exit 1; }
+for d in A B; do mkdir -p "$M/$d"; cp -f "target/release/landchat$EXE" "target/release/landchat-imgdec$EXE" "$M/$d/"; done
 # ★ 신원은 첫 기동 때 생긴다(11-08 Linux 실측 — 새 폴더의 --whoami = landchat-00000000 → activate 실패 = 첫 실행 무효).
 bname() { "$M/B/landchat$EXE" --whoami 2>/dev/null | awk -F'= ' '/^name/{print $2; exit}'; }
 BNAME=$(bname)

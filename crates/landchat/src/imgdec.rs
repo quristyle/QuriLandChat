@@ -1,5 +1,5 @@
 //! 이미지 격리 디코드 **어댑터**(M4-5 · FR-S-12 · R-5) — 본체는 이미지 파서를 링크하지
-//! 않는다. `nbeep-imgdec` 자식 프로세스에 바이트를 보내고, 상한 걸린 RGBA만 받는다.
+//! 않는다. `landchat-imgdec` 자식 프로세스에 바이트를 보내고, 상한 걸린 RGBA만 받는다.
 //!
 //! - 자식이 크래시·오염돼도 본체는 `None`을 받을 뿐이다.
 //! - **시간 상한은 부모가 강제**(3초 — 초과 시 kill · 압축 폭탄류의 CPU 소진 차단).
@@ -35,9 +35,9 @@ pub(crate) fn decode_isolated(bytes: &[u8], max_side: u32) -> Option<(u32, u32, 
     let exe = std::env::current_exe().ok()?;
     let dir = exe.parent()?;
     let child_path = dir.join(if cfg!(windows) {
-        "nbeep-imgdec.exe"
+        "landchat-imgdec.exe"
     } else {
-        "nbeep-imgdec"
+        "landchat-imgdec"
     });
     if !child_path.exists() {
         return None; // 동봉 안 됨(포장 잔여) — 조용히 이니셜 폴백
@@ -89,9 +89,9 @@ pub(crate) fn encode_raw_isolated(w: u32, h: u32, rgba: &[u8]) -> Option<Vec<u8>
     let exe = std::env::current_exe().ok()?;
     let dir = exe.parent()?;
     let child_path = dir.join(if cfg!(windows) {
-        "nbeep-imgdec.exe"
+        "landchat-imgdec.exe"
     } else {
-        "nbeep-imgdec"
+        "landchat-imgdec"
     });
     if !child_path.exists() {
         return None;
@@ -138,9 +138,9 @@ pub(crate) fn wire_png_from_bytes(bytes: &[u8], max_side: u32) -> Option<Vec<u8>
     let exe = std::env::current_exe().ok()?;
     let dir = exe.parent()?;
     let child_path = dir.join(if cfg!(windows) {
-        "nbeep-imgdec.exe"
+        "landchat-imgdec.exe"
     } else {
-        "nbeep-imgdec"
+        "landchat-imgdec"
     });
     if !child_path.exists() {
         return None;
@@ -172,7 +172,7 @@ pub(crate) fn wire_png_from_bytes(bytes: &[u8], max_side: u32) -> Option<Vec<u8>
     // PNG 서명 + 와이어 상한 재확인 — 축소했는데도 초과면 만들 이유가 없던 것.
     (status.success()
         && out.starts_with(&[0x89, b'P', b'N', b'G'])
-        && out.len() <= nbeep_core::PROFILE_IMAGE_MAX)
+        && out.len() <= landchat_core::PROFILE_IMAGE_MAX)
         .then_some(out)
 }
 
@@ -208,13 +208,13 @@ pub(crate) fn avatar_raw_from_bytes(bytes: &[u8], max_side: u32) -> Option<(u32,
     Some((w, h, rgba))
 }
 
-/// `.beepq` 격리물 → 사각 썸네일 **원시 픽셀**(M4-5ⓑ — 격리함·대화 스레드 미리보기).
+/// `.landchatq` 격리물 → 사각 썸네일 **원시 픽셀**(M4-5ⓑ — 격리함·대화 스레드 미리보기).
 ///
-/// 원본을 **본체에서 해석하지 않는다** — `.beepq` 컨테이너에서 바이트를 꺼내
+/// 원본을 **본체에서 해석하지 않는다** — `.landchatq` 컨테이너에서 바이트를 꺼내
 /// (선두 봉인 프리픽스 ‖ 본문 재조립) imgdec에 그대로 넘길 뿐, 픽셀은 격리
 /// 프로세스가 만든다. 이미지가 아니거나 16MiB 초과·손상이면 None(미리보기 없음).
 /// [`avatar_raw_from_bytes`]와 같은 이유로 워커에서 돌고 원시 픽셀로 돌아온다.
-pub(crate) fn thumb_raw_from_beepq(
+pub(crate) fn thumb_raw_from_landchatq(
     path: &std::path::Path,
     max_side: u32,
     seal_secret: &[u8; 32],

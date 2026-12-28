@@ -13,7 +13,7 @@
 //!   비트의 절반이 실효 보안이다: 12자리(40비트)면 2²⁰(노트북 수 분)에 뚫리지만 60자리는 ≈2⁹⁹다.
 //! - **세션이 아니라 키에서 파생** → 재접속해도 값이 같다. `verify()`가 영속되는 것과 짝이 맞는다.
 
-use nbeep_core::PeerId;
+use landchat_core::PeerId;
 use snow::params::HashChoice;
 use snow::resolvers::{CryptoResolver, DefaultResolver};
 
@@ -29,7 +29,7 @@ const CHUNK: usize = 5;
 /// 두 신원 사이의 **안전번호** — 5자리 12묶음, 4묶음씩 3행(예: `"12345 67890 …"`).
 ///
 /// 양쪽에서 같은 값이 나온다(인자 순서 무관). 두 사람이 대역 외로 읽어 일치하면
-/// `TrustStore::verify`로 [`nbeep_core::TrustLevel::FingerprintVerified`] 승격.
+/// `TrustStore::verify`로 [`landchat_core::TrustLevel::FingerprintVerified`] 승격.
 ///
 /// # Panics
 /// BLAKE2s 리졸브에 실패하면(사실상 불가) 패닉.

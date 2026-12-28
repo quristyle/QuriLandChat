@@ -121,12 +121,12 @@ if [ "$GATE" = "1" ]; then
   cargo doc --workspace --no-deps -q 2>&1 | grep -E "^(error|warning)" && { echo "   ❌ rustdoc"; exit 1; }
   echo "   게이트 통과 ✅"
 elif [ "$BUILD" = "1" ]; then
-  say "② 릴리스 빌드 (landchat + nbeep-imgdec$([ "$DAEMON" = 1 ] && echo ' + landchatd'))"
+  say "② 릴리스 빌드 (landchat + landchat-imgdec$([ "$DAEMON" = 1 ] && echo ' + landchatd'))"
   # ★ rc를 직접 검사한다(T-relaunch · 08-16) — 종전 `… | tail -1`은 실패를
   #   삼켰고(set -e 부재) ⑤의 산출물 검사는 **구 바이너리**로 통과해, 빌드가
   #   깨졌는데 "성공"을 두 번 오보했다(08-13 os error 5 · 08-16 E0432).
   BUILD_LOG=$(mktemp)
-  PKGS="-p landchat -p nbeep-imgdec"
+  PKGS="-p landchat -p landchat-imgdec"
   [ "$DAEMON" = 1 ] && PKGS="$PKGS -p landchatd"
   # shellcheck disable=SC2086
   if ! cargo build --release $PKGS > "$BUILD_LOG" 2>&1; then
@@ -155,7 +155,7 @@ if [ "$FRESH" != "1" ] && [ "$MULTI" != "$LEGACY_MULTI" ] && [ -d "$LEGACY_MULTI
 fi
 for d in A B; do
   mkdir -p "$MULTI/$d"
-  cp -f "target/release/landchat$EXE" "target/release/nbeep-imgdec$EXE" "$MULTI/$d/" # imgdec 동거 필수
+  cp -f "target/release/landchat$EXE" "target/release/landchat-imgdec$EXE" "$MULTI/$d/" # imgdec 동거 필수
 done
 echo "   기본 = $ROOT/target/release  ·  A·B = $MULTI/{A,B}"
 

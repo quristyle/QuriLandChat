@@ -159,7 +159,7 @@ pub fn neutral_from_host(raw: &str) -> Option<String> {
 
 /// 기본 표시 이름(M1-10) — 정제된 호스트명, 실패 시 **지문 기반 중립 라벨**
 /// (`landchat-{지문4}`)로 폴백. 어느 쪽도 실명을 싣지 않는다(R-19 해소).
-/// 호스트명 취득은 플랫폼 경계(nbeep-plat) 몫이라 **인자로 받는다**.
+/// 호스트명 취득은 플랫폼 경계(landchat-plat) 몫이라 **인자로 받는다**.
 #[must_use]
 pub fn default_display_name(raw_host: Option<&str>, peer: &crate::PeerId) -> DisplayName {
     if let Some(host) = raw_host {

@@ -165,7 +165,7 @@ mod win {
         /// 그대로 닿는다. 소멸(`WM_NCDESTROY`) 뒤에도 패닉 없이 끝난다. 사용자 화면에 창을 띄우지 않는다(헤드리스 규칙).
         #[test]
         fn taskbar_created_is_swallowed_and_other_messages_pass_through() {
-            let class = wide("nbeep-taskbar-guard-test");
+            let class = wide("landchat-taskbar-guard-test");
             let empty = wide("");
             // SAFETY: 이 시험 전용 클래스 · 메시지 전용 창 · 같은 스레드에서 만들고 지운다.
             unsafe {

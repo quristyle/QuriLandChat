@@ -11,7 +11,7 @@
 #   신원 3개(ws-x 표시 이름+소개글 공유 on · ws-y · ws-z 기본 이름)를 새로 만들어 X→Y 메시지 1건을 보낸다(Y dump로 도착 확인 = 세션 트래픽 존재).
 #
 # 사용:  tools/wire-scan.sh [출력 폴더] [바이너리 폴더]   # 기본 = $LANDCHAT_MULTI/wire-out · target/debug   ≈ 35s
-# 전제:  빌드 산출물(landchat + nbeep-imgdec) · python3 · 실행 중인 landchat은 미리 종료(발견·포트가 겹친다).
+# 전제:  빌드 산출물(landchat + landchat-imgdec) · python3 · 실행 중인 landchat은 미리 종료(발견·포트가 겹친다).
 # 결과:  disc.bin(길이 접두 원본 패킷) · disc.txt(판정·hex) · wire.pcap(있을 때) · {x,y,z}.log · 마지막 줄 PASS/FAIL · 종료 코드.
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -23,7 +23,7 @@ BINDIR=${2:-target/debug}
 export NO_AUTOSTART=1
 trap 'LANDCHAT_MULTI="$M" ./tools/autostart-clean.sh -q' EXIT
 EXE=""; case "${OSTYPE:-}" in msys* | cygwin*) EXE=".exe" ;; esac
-[ -x "$BINDIR/landchat$EXE" ] || { echo "❌ $BINDIR/landchat 없음 — cargo build -p landchat -p nbeep-imgdec"; exit 1; }
+[ -x "$BINDIR/landchat$EXE" ] || { echo "❌ $BINDIR/landchat 없음 — cargo build -p landchat -p landchat-imgdec"; exit 1; }
 PY=python3; command -v python3 >/dev/null 2>&1 || PY=python
 command -v "$PY" >/dev/null 2>&1 || { echo "❌ python3 없음(발견 패킷 수신기)"; exit 1; }
 export PYTHONUTF8=1 PYTHONIOENCODING=utf-8 # Windows 콘솔 cp949에서 ✗·… 출력이 UnicodeEncodeError로 죽는다(11-05 첫 실행)
@@ -36,7 +36,7 @@ DUR=26
 
 seed() { # 폴더 · 표시 이름(빈 값 = 기본 이름 · W-5) · 소개글
   rm -rf "$M/$1"; mkdir -p "$M/$1/data"
-  cp -f "$BINDIR/landchat$EXE" "$BINDIR/nbeep-imgdec$EXE" "$M/$1/"
+  cp -f "$BINDIR/landchat$EXE" "$BINDIR/landchat-imgdec$EXE" "$M/$1/"
   { printf '_schema=1\nchat.window_mode=single\napp.autostart=off\n'
     [ -n "$2" ] && printf 'profile.display_name=%s\n' "$2"
     [ -n "$3" ] && printf 'profile.bio=%s\nprofile.share.basic=on\n' "$3"; } > "$M/$1/data/settings.cfg"

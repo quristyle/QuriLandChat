@@ -4,7 +4,7 @@
 #   판정 · Y 재기동 dump = 기록 tag 7 복원 · X 재기동 dump = 받은 답장 복원.
 #
 # 사용:  tools/reply-scenario.sh [출력 폴더] [바이너리 폴더]   # 기본 = $LANDCHAT_MULTI/reply-out · target/debug
-# 전제:  빌드 산출물(landchat + nbeep-imgdec) · 실행 중인 landchat은 미리 종료(발견·포트가 겹친다).
+# 전제:  빌드 산출물(landchat + landchat-imgdec) · 실행 중인 landchat은 미리 종료(발견·포트가 겹친다).
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 export TEST_HEADLESS=${TEST_HEADLESS:-1} # 사용자 화면에 창을 띄우지 않는다(TEST_HEADLESS=0 = 실제 화면)
@@ -15,11 +15,11 @@ BINDIR=${2:-target/debug}
 export NO_AUTOSTART=1
 trap 'LANDCHAT_MULTI="$M" ./tools/autostart-clean.sh -q' EXIT
 EXE=""; case "${OSTYPE:-}" in msys* | cygwin*) EXE=".exe" ;; esac
-[ -x "$BINDIR/landchat$EXE" ] || { echo "❌ $BINDIR/landchat 없음 — cargo build -p landchat -p nbeep-imgdec"; exit 1; }
+[ -x "$BINDIR/landchat$EXE" ] || { echo "❌ $BINDIR/landchat 없음 — cargo build -p landchat -p landchat-imgdec"; exit 1; }
 
 seed() { # 폴더 · 표시 이름
   rm -rf "$M/$1"; mkdir -p "$M/$1/data"
-  cp -f "$BINDIR/landchat$EXE" "$BINDIR/nbeep-imgdec$EXE" "$M/$1/"; nb_warm "$M/$1/landchat$EXE" "$M/$1/nbeep-imgdec$EXE"
+  cp -f "$BINDIR/landchat$EXE" "$BINDIR/landchat-imgdec$EXE" "$M/$1/"; nb_warm "$M/$1/landchat$EXE" "$M/$1/landchat-imgdec$EXE"
   printf '_schema=1\nprofile.display_name=%s\nchat.window_mode=single\napp.autostart=off\nui.language=ko\n' "$2" > "$M/$1/data/settings.cfg"
 }
 run() { # 폴더 · 스크립트 · 로그

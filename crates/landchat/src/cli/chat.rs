@@ -2,9 +2,9 @@
 //!
 //! 대화(`StreamId::Chat`)와 파일(`StreamId::File`)을 한 세션에서 다중화한다.
 //! 수신 파일은 [`receive_into_quarantine`]에서 **무해화 게이트로 합류**한다 —
-//! 해시 대조 → 위험 판정 → `.beepq` 봉인 → 격리 저장([docs/11]).
+//! 해시 대조 → 위험 판정 → `.landchatq` 봉인 → 격리 저장([docs/11]).
 
-use nbeep_core::PeerId;
+use landchat_core::PeerId;
 
 /// 대화 중 쓸 수 있는 명령 안내 — **한 곳에서만 적는다**(안내와 구현이 갈리면 거짓말이 된다).
 const HELP_COMMANDS: &str =
@@ -55,11 +55,11 @@ pub(crate) enum ChatRole {
 pub(crate) fn chat_interactive(role: ChatRole) {
     // 대화형 = 콘솔 입력을 독점해야 한다(08-20 windows 서브시스템 전환 — cmd/pwsh는
     // GUI 앱을 안 기다려 셸과 입력 경합). 필요 시 자기 콘솔 창으로 옮긴다.
-    let _ = nbeep_plat::launch::own_console_for_interactive();
-    let identity = nbeep_crypto::Identity::generate();
+    let _ = landchat_plat::launch::own_console_for_interactive();
+    let identity = landchat_crypto::Identity::generate();
 
     // 역할별로 Link 하나를 얻는다(서버=accept, 클라=connect). 이후 경로는 100% 같다.
-    let link: Box<dyn nbeep_core::Link> = match &role {
+    let link: Box<dyn landchat_core::Link> = match &role {
         ChatRole::Serve(port) => {
             let listener = std::net::TcpListener::bind(("0.0.0.0", *port)).expect("포트 바인딩");
             // 논블로킹 — 기다리는 동안 stdin(`/quit`)과 종료 신호도 함께 본다.
@@ -76,15 +76,15 @@ pub(crate) fn chat_interactive(role: ChatRole) {
             // 대화 루프는 블로킹 소켓을 전제한다(수신 타임아웃은 세션이 건다).
             stream.set_nonblocking(false).expect("블로킹 복귀");
             println!("[연결] {from} 에서 연결됨");
-            Box::new(nbeep_net::TcpLink::new(stream).expect("링크"))
+            Box::new(landchat_net::TcpLink::new(stream).expect("링크"))
         }
         ChatRole::Connect(addr) => {
             let mut instance = [0u8; 16];
             instance
-                .copy_from_slice(&nbeep_crypto::Identity::generate().peer_id().as_bytes()[..16]);
-            let name = nbeep_core::DisplayName::parse("chat").expect("라벨");
+                .copy_from_slice(&landchat_crypto::Identity::generate().peer_id().as_bytes()[..16]);
+            let name = landchat_core::DisplayName::parse("chat").expect("라벨");
             // 수신 포트 0(임의) — 발신 전용 경로. 같은 PC GUI의 기본 포트를 뺏지 않는다.
-            let transport = nbeep_net::LocalDirect::spawn_on(
+            let transport = landchat_net::LocalDirect::spawn_on(
                 identity.peer_id(),
                 instance,
                 name,
@@ -94,7 +94,7 @@ pub(crate) fn chat_interactive(role: ChatRole) {
                 true,
             )
             .expect("전송");
-            use nbeep_net::Transport as _;
+            use landchat_net::Transport as _;
             match transport.add_endpoint(addr) {
                 Ok(l) => {
                     println!(
@@ -114,11 +114,11 @@ pub(crate) fn chat_interactive(role: ChatRole) {
     // 경로 등급(M5-3b) — 핸드셰이크 전 실소켓 주소로 판정(GUI와 같은 규칙).
     let path = link
         .remote_ip()
-        .map_or(nbeep_core::PathClass::Local, nbeep_core::class_of_ip);
+        .map_or(landchat_core::PathClass::Local, landchat_core::class_of_ip);
     // 핸드셰이크(서버=accept·클라=initiate) → 신원 확정.
     let session = match &role {
-        ChatRole::Serve(_) => nbeep_crypto::NoiseSession::accept(link, &identity),
-        ChatRole::Connect(_) => nbeep_crypto::NoiseSession::initiate(link, &identity),
+        ChatRole::Serve(_) => landchat_crypto::NoiseSession::accept(link, &identity),
+        ChatRole::Connect(_) => landchat_crypto::NoiseSession::initiate(link, &identity),
     };
     let session = match session {
         Ok(s) => s,
@@ -157,12 +157,12 @@ fn wait_with_quit_or<T>(
     mut poll: impl FnMut() -> Option<T>,
     mut on_line: impl FnMut(&str) -> Option<T>,
 ) -> Option<T> {
-    use nbeep_plat::term::{parse_key, TermKey};
+    use landchat_plat::term::{parse_key, TermKey};
     use std::io::Read as _;
 
-    let shutdown = nbeep_plat::shutdown::install();
+    let shutdown = landchat_plat::shutdown::install();
     // 폴링 모드 — 키가 없으면 0.1초 뒤 돌아온다(그 틈에 연결·종료 신호를 본다).
-    let raw = nbeep_plat::term::RawTerm::enter_polling();
+    let raw = landchat_plat::term::RawTerm::enter_polling();
     println!("{HELP_WAITING}");
     // 대화형인가 — 채널 닫힘(EOF)의 해석이 갈린다: 사람 터미널이면 "종료 의사",
     // 파이프·컨테이너(stdin 없음)면 "명령 경로가 없을 뿐"이라 연결 대기는 계속한다.
@@ -264,13 +264,13 @@ fn wait_with_quit_or<T>(
 /// 수립된 세션 위 **인터랙티브 대화 루프** — stdin 라인 = 전송, 수신은 실시간 출력, Ctrl+D 종료.
 /// serve/connect/live가 공용(세션 출처만 다르고 대화는 같다).
 /// 반환 = **내가 끝냈는가**(/quit·EOF·Ctrl+C — 종료 사유가 필요한 호출자용 · 08-20).
-fn run_interactive<L: nbeep_core::Link + 'static>(
-    mut session: nbeep_crypto::NoiseSession<L>,
+fn run_interactive<L: landchat_core::Link + 'static>(
+    mut session: landchat_crypto::NoiseSession<L>,
     me: PeerId,
-    path: nbeep_core::PathClass,
+    path: landchat_core::PathClass,
 ) -> bool {
-    use nbeep_core::mux::{MuxSession, StreamId};
-    use nbeep_core::{
+    use landchat_core::mux::{MuxSession, StreamId};
+    use landchat_core::{
         chunks_of, ChatMessage, MessageBody, Sequencer, Session as _, XferInbox, XferMsg,
     };
 
@@ -284,7 +284,7 @@ fn run_interactive<L: nbeep_core::Link + 'static>(
         /// 보낸다. 단일 파일도 요청 1개다(GUI 발신과 같은 모양).
         /// 항목 = (id, 이름, 선언 해시, 원본).
         OfferBatch {
-            files: Vec<(nbeep_core::XferId, String, [u8; 32], Vec<u8>)>,
+            files: Vec<(landchat_core::XferId, String, [u8; 32], Vec<u8>)>,
         },
         Accept,
         Reject,
@@ -296,7 +296,7 @@ fn run_interactive<L: nbeep_core::Link + 'static>(
     // Pinned: 원격이면 파일 **발신**만 차단(옵트인 설정은 GUI 전용이라 CLI는 항상
     // fail-closed). 수신은 개정대로 차단하지 않는다 — 경로를 표시하고 판정에 맡긴다.
     let remote_files_blocked =
-        !nbeep_core::file_allowed(path, nbeep_core::TrustLevel::Pinned, false);
+        !landchat_core::file_allowed(path, landchat_core::TrustLevel::Pinned, false);
     if remote_files_blocked {
         println!("[경로] 인터넷 경유 — 파일 발신은 차단됩니다(수신은 요청마다 승인으로 결정)");
     }
@@ -330,7 +330,7 @@ fn run_interactive<L: nbeep_core::Link + 'static>(
             .position(|a| a == "--xfer-limit-mib")
             .and_then(|i| args.get(i + 1))
             .and_then(|v| v.parse::<u64>().ok())
-            .map_or(nbeep_core::MAX_FILE, |mib| mib * 1024 * 1024);
+            .map_or(landchat_core::MAX_FILE, |mib| mib * 1024 * 1024);
         // 수신 속도 상한(--xfer-rate-kb · 0/미지정 = 무제한). Accept로 상대에게 공지되어
         // **쌍방 중 낮은 쪽**이 적용된다.
         let recv_cap: u64 = args
@@ -347,8 +347,8 @@ fn run_interactive<L: nbeep_core::Link + 'static>(
         }
         let mut inbox = XferInbox::with_max_file(limit);
         // 파일 수신 정책 — GUI와 **같은 도메인 함수**를 쓴다(정책이 두 벌이면 뚫린다).
-        let mut ledger = nbeep_core::ExchangeLedger::new();
-        let approval = nbeep_core::ApprovalPolicy::default(); // CLI 기본 = 수동
+        let mut ledger = landchat_core::ExchangeLedger::new();
+        let approval = landchat_core::ApprovalPolicy::default(); // CLI 기본 = 수동
                                                               // 진행률 집계: (보낸 파일수, 총 파일수, 누적 바이트, 총 바이트).
         let mut batch = (0u32, 0u32, 0u64, 0u64);
         println!(
@@ -357,9 +357,9 @@ fn run_interactive<L: nbeep_core::Link + 'static>(
         );
         // 발신 대기(수락을 기다리는 원본) · 수신 대기(수락/거절을 기다리는 오퍼들 —
         // 요청 단위 발신은 오퍼가 한꺼번에 오므로 단일 슬롯이 아니라 목록이다).
-        let mut outgoing: std::collections::HashMap<nbeep_core::XferId, Vec<u8>> =
+        let mut outgoing: std::collections::HashMap<landchat_core::XferId, Vec<u8>> =
             std::collections::HashMap::new();
-        let mut pending_ins: Vec<(nbeep_core::XferId, String, u64)> = Vec::new();
+        let mut pending_ins: Vec<(landchat_core::XferId, String, u64)> = Vec::new();
         // ── 요청 단위 승인(08-20 · GUI M4-2e 미러 — 와이어 = manifest 태그 13) ──
         // req_files = 남은 전송 예정 목록(이름·크기 — 제외분은 애초에 안 담는다 ·
         // 오퍼는 **이름+크기 대조** 후에만 자동 처리 = fail-closed). 승인/거절은
@@ -381,7 +381,7 @@ fn run_interactive<L: nbeep_core::Link + 'static>(
             .filter(|s| !s.starts_with("--"))
             .cloned()
             .unwrap_or_else(|| "테스트단말".into());
-        let _ = mux.send(StreamId::Control, &nbeep_core::ProfileMsg::Request.encode());
+        let _ = mux.send(StreamId::Control, &landchat_core::ProfileMsg::Request.encode());
         println!("[프로필] 상대 프로필 요청 발신(자동 프리페치와 동일 경로)");
         let mut img_got = 0usize; // 상대 이미지 수신 누계(도구 — 바이트는 버린다)
         loop {
@@ -396,12 +396,12 @@ fn run_interactive<L: nbeep_core::Link + 'static>(
                     }
                     Ok(Cmd::Bye) => {
                         // 정중한 종료 — 실패해도 어차피 닫는 중.
-                        let _ = mux.send(StreamId::Control, &nbeep_core::Bye::shutdown().encode());
+                        let _ = mux.send(StreamId::Control, &landchat_core::Bye::shutdown().encode());
                     }
                     Ok(Cmd::OfferBatch { files }) => {
                         // 발신 자격 사전 점검 — 상대가 어차피 거절할 것을 미리 알린다.
-                        if let Err(r) = nbeep_core::check_send_eligibility(
-                            nbeep_core::TrustLevel::Pinned,
+                        if let Err(r) = landchat_core::check_send_eligibility(
+                            landchat_core::TrustLevel::Pinned,
                             ledger.get(peer),
                         ) {
                             println!("[파일] 보낼 수 없음 — {}", r.message());
@@ -418,7 +418,7 @@ fn run_interactive<L: nbeep_core::Link + 'static>(
                         if mux
                             .send(
                                 StreamId::Control,
-                                &nbeep_core::xfer::encode_batch_manifest(&entries),
+                                &landchat_core::xfer::encode_batch_manifest(&entries),
                             )
                             .is_err()
                         {
@@ -499,7 +499,7 @@ fn run_interactive<L: nbeep_core::Link + 'static>(
                                     StreamId::File,
                                     &XferMsg::Reject {
                                         id,
-                                        why: nbeep_core::RejectWhy::Declined,
+                                        why: landchat_core::RejectWhy::Declined,
                                         limit: 0,
                                     }
                                     .encode(),
@@ -521,7 +521,7 @@ fn run_interactive<L: nbeep_core::Link + 'static>(
             // 파일 전송 2MiB 지점에서 Backpressure로 끊겼다. 근거 = `MuxSession::recv_any`).
             let (stream, bytes) = match mux.recv_any() {
                 Ok(v) => v,
-                Err(nbeep_core::SessionError::TimedOut) => continue,
+                Err(landchat_core::SessionError::TimedOut) => continue,
                 Err(_) => {
                     println!("[종료] 세션 끊김");
                     return;
@@ -537,10 +537,10 @@ fn run_interactive<L: nbeep_core::Link + 'static>(
                                                 // 출력 즉시가 곧 "봄"이라 함께 되쏜다(창 가시성에 해당하는 구분
                                                 // 시점이 없다 — 08-20 검토 확정). 검증 도구라 프라이버시 게이트
                                                 // 없이 항상 발신(제품 규칙의 게이트는 수신자 설정 축 — GUI 몫).
-                        for kind in [nbeep_core::AckKind::Delivered, nbeep_core::AckKind::Read] {
+                        for kind in [landchat_core::AckKind::Delivered, landchat_core::AckKind::Read] {
                             let _ = mux.send(
                                 StreamId::Control,
-                                &nbeep_core::ChatAck {
+                                &landchat_core::ChatAck {
                                     target_seq: m.seq,
                                     kind,
                                 }
@@ -548,7 +548,7 @@ fn run_interactive<L: nbeep_core::Link + 'static>(
                             );
                         }
                         if let Some(t) = m.body.text() {
-                            let safe = nbeep_core::sanitize_message(t);
+                            let safe = landchat_core::sanitize_message(t);
                             let tag = if m.broadcast { "[공지] " } else { "" };
                             // ★ 답장(11-02 · kind 2) — 인용 발췌를 앞에 보인다(원본 열쇠는 short로).
                             let quote = m.body.reply().map_or(String::new(), |r| {
@@ -560,8 +560,8 @@ fn run_interactive<L: nbeep_core::Link + 'static>(
                 }
                 // 프로필 스트림(Control — M3-17 검증).
                 // 공유 그룹(M5-1g) — 테스트 단말은 관찰만(초대·본문을 로그로 · 수락 UI 없음).
-                StreamId::Group => match nbeep_core::SGroupMsg::decode(&bytes) {
-                    Some(nbeep_core::SGroupMsg::Invite { roster }) => {
+                StreamId::Group => match landchat_core::SGroupMsg::decode(&bytes) {
+                    Some(landchat_core::SGroupMsg::Invite { roster }) => {
                         println!(
                             "[그룹] 초대 수신 — '{}' (구성원 {}명 · 소유자 {}) · 이 단말은 수락 UI가 없다(관찰용)",
                             roster.name.as_str(),
@@ -569,34 +569,34 @@ fn run_interactive<L: nbeep_core::Link + 'static>(
                             roster.owner.short()
                         );
                     }
-                    Some(nbeep_core::SGroupMsg::Msg { uid, text, .. }) => {
-                        let safe = nbeep_core::sanitize_message(&text);
+                    Some(landchat_core::SGroupMsg::Msg { uid, text, .. }) => {
+                        let safe = landchat_core::sanitize_message(&text);
                         println!("[그룹 {}] {}> {}", uid.short(), peer.short(), safe.as_str());
                     }
                     Some(other) => println!("[그룹] 제어 수신 — {other:?}"),
                     None => {}
                 },
                 // 정중한 종료(Bye · 태그 23 · 11-06) — 상대가 곧 끊는다는 뜻. 이어지는 끊김은 재연결 사유가 아니다.
-                StreamId::Control if nbeep_core::Bye::decode(&bytes).is_some() => {
+                StreamId::Control if landchat_core::Bye::decode(&bytes).is_some() => {
                     println!("[종료] 상대가 정중히 종료합니다(Bye) — 자동 재연결 없음");
                 }
                 // 수신확인 도착(N-2 · 태그 10) — 상대(GUI)가 내 메시지를 받았다/봤다.
                 // 그전엔 ProfileMsg 디코드 실패로 **조용히 버려져** CLI에선 안 보였다.
-                StreamId::Control if nbeep_core::ChatAck::decode(&bytes).is_some() => {
-                    if let Some(a) = nbeep_core::ChatAck::decode(&bytes) {
+                StreamId::Control if landchat_core::ChatAck::decode(&bytes).is_some() => {
+                    if let Some(a) = landchat_core::ChatAck::decode(&bytes) {
                         println!(
                             "[확인] {} — 내 메시지 seq={}",
                             match a.kind {
-                                nbeep_core::AckKind::Delivered => "전달됨",
-                                nbeep_core::AckKind::Read => "읽음",
+                                landchat_core::AckKind::Delivered => "전달됨",
+                                landchat_core::AckKind::Read => "읽음",
                             },
                             a.target_seq
                         );
                     }
                 }
                 // 배치 목록(M4-2e · 태그 13) — 요청 단위 승인의 원료(GUI 미러 · 08-20).
-                StreamId::Control if nbeep_core::xfer::decode_batch_manifest(&bytes).is_some() => {
-                    if let Some(entries) = nbeep_core::xfer::decode_batch_manifest(&bytes) {
+                StreamId::Control if landchat_core::xfer::decode_batch_manifest(&bytes).is_some() => {
+                    if let Some(entries) = landchat_core::xfer::decode_batch_manifest(&bytes) {
                         let send: Vec<(String, u64)> = entries
                             .iter()
                             .filter(|e| !e.2)
@@ -633,11 +633,11 @@ fn run_interactive<L: nbeep_core::Link + 'static>(
                         req_declined = false;
                     }
                 }
-                StreamId::Control => match nbeep_core::ProfileMsg::decode(&bytes) {
-                    Some(nbeep_core::ProfileMsg::Request) => {
+                StreamId::Control => match landchat_core::ProfileMsg::decode(&bytes) {
+                    Some(landchat_core::ProfileMsg::Request) => {
                         println!("[프로필] 상대가 요청 — 테스트 프로필 응답(★{my_name})");
                         let img: Vec<u8> = (0..70_000u32).map(|i| (i % 251) as u8).collect();
-                        let mut frames = vec![nbeep_core::ProfileMsg::Info {
+                        let mut frames = vec![landchat_core::ProfileMsg::Info {
                             name: Some(format!("★{my_name}")),
                             email: Some(format!("{my_name}@test.local")),
                             phone: Some("010-0000-0000".into()),
@@ -651,9 +651,9 @@ fn run_interactive<L: nbeep_core::Link + 'static>(
                         .encode()];
                         let mut off = 0usize;
                         while off < img.len() {
-                            let end = (off + nbeep_core::PROFILE_IMAGE_CHUNK).min(img.len());
+                            let end = (off + landchat_core::PROFILE_IMAGE_CHUNK).min(img.len());
                             frames.push(
-                                nbeep_core::ProfileMsg::ImageChunk {
+                                landchat_core::ProfileMsg::ImageChunk {
                                     offset: u32::try_from(off).unwrap_or(u32::MAX),
                                     last: end == img.len(),
                                     bytes: img[off..end].to_vec(),
@@ -669,7 +669,7 @@ fn run_interactive<L: nbeep_core::Link + 'static>(
                             }
                         }
                     }
-                    Some(nbeep_core::ProfileMsg::Info {
+                    Some(landchat_core::ProfileMsg::Info {
                         name,
                         email,
                         phone,
@@ -684,7 +684,7 @@ fn run_interactive<L: nbeep_core::Link + 'static>(
                         );
                         img_got = 0;
                     }
-                    Some(nbeep_core::ProfileMsg::ImageChunk { bytes, last, .. }) => {
+                    Some(landchat_core::ProfileMsg::ImageChunk { bytes, last, .. }) => {
                         img_got += bytes.len();
                         if last {
                             println!("[프로필] 이미지 수신 완료 — {img_got}B(도구라 버림)");
@@ -707,16 +707,16 @@ fn run_interactive<L: nbeep_core::Link + 'static>(
                         let now = std::time::SystemTime::now()
                             .duration_since(std::time::UNIX_EPOCH)
                             .map_or(0, |d| d.as_millis() as u64);
-                        let verdict = nbeep_core::judge_offer(
-                            nbeep_core::TrustLevel::Pinned,
+                        let verdict = landchat_core::judge_offer(
+                            landchat_core::TrustLevel::Pinned,
                             ledger.get(peer),
                             approval,
                             now,
                         );
-                        if let nbeep_core::OfferVerdict::Deny(reason) = verdict {
+                        if let landchat_core::OfferVerdict::Deny(reason) = verdict {
                             let why = match reason {
-                                nbeep_core::DenyReason::Blocked => nbeep_core::RejectWhy::Blocked,
-                                _ => nbeep_core::RejectWhy::Unverified,
+                                landchat_core::DenyReason::Blocked => landchat_core::RejectWhy::Blocked,
+                                _ => landchat_core::RejectWhy::Unverified,
                             };
                             let _ = mux.send(
                                 StreamId::File,
@@ -739,14 +739,14 @@ fn run_interactive<L: nbeep_core::Link + 'static>(
                                         StreamId::File,
                                         &XferMsg::Reject {
                                             id,
-                                            why: nbeep_core::RejectWhy::Declined,
+                                            why: landchat_core::RejectWhy::Declined,
                                             limit: 0,
                                         }
                                         .encode(),
                                     );
                                     println!("[파일] 자동 거절(요청 거절분) — {nm}");
                                 } else if (req_approved && in_req.is_some())
-                                    || matches!(verdict, nbeep_core::OfferVerdict::Accept)
+                                    || matches!(verdict, landchat_core::OfferVerdict::Accept)
                                 {
                                     // 요청 승인분(목록 대조 통과) 또는 정책 자동 수락.
                                     if let Some(i) = in_req {
@@ -788,7 +788,7 @@ fn run_interactive<L: nbeep_core::Link + 'static>(
                                     StreamId::File,
                                     &XferMsg::Reject {
                                         id,
-                                        why: nbeep_core::RejectWhy::TooLarge,
+                                        why: landchat_core::RejectWhy::TooLarge,
                                         limit: inbox.max_file(), // 수신측 상한 공지
                                     }
                                     .encode(),
@@ -803,7 +803,7 @@ fn run_interactive<L: nbeep_core::Link + 'static>(
                             let total = bytes.len() as u64;
                             let mut sent_bytes = 0u64;
                             // 쌍방 협상 — 상대가 공지한 상한을 그대로 쓴다(CLI 자체 상한 없음).
-                            let mut pacer = nbeep_core::Pacer::new(rate_cap);
+                            let mut pacer = landchat_core::Pacer::new(rate_cap);
                             if rate_cap > 0 {
                                 println!(
                                     "[파일] 속도 협상 = {} KB/s (창 {}B)",
@@ -861,7 +861,7 @@ fn run_interactive<L: nbeep_core::Link + 'static>(
                     }
                     Ok(XferMsg::Reject { id, why, limit }) => {
                         outgoing.remove(&id); // 발신 대기물 폐기
-                        if limit > 0 && matches!(why, nbeep_core::RejectWhy::TooLarge) {
+                        if limit > 0 && matches!(why, landchat_core::RejectWhy::TooLarge) {
                             println!(
                                 "[파일] 상대가 거절: {why:?} — 상대 수신 상한 {}MiB",
                                 limit / (1024 * 1024)
@@ -985,11 +985,11 @@ fn run_interactive<L: nbeep_core::Link + 'static>(
             for p in &paths {
                 match std::fs::read(p) {
                     Ok(bytes) => {
-                        let sha = nbeep_crypto::sha256(&bytes);
+                        let sha = landchat_crypto::sha256(&bytes);
                         // 전송 id — 새 키의 앞 16B(프로세스 내 유일 · 간이 난수).
                         let mut id = [0u8; 16];
                         id.copy_from_slice(
-                            &nbeep_crypto::Identity::generate().peer_id().as_bytes()[..16],
+                            &landchat_crypto::Identity::generate().peer_id().as_bytes()[..16],
                         );
                         let name = std::path::Path::new(p).file_name().map_or_else(
                             || "file".to_string(),
@@ -1030,7 +1030,7 @@ fn run_interactive<L: nbeep_core::Link + 'static>(
             sender_device: me,
             seq: seq.issue(),
             body: MessageBody::Text(line),
-            importance: nbeep_core::Importance::Normal,
+            importance: landchat_core::Importance::Normal,
             broadcast: false,
         };
         out_tx.send(Cmd::Chat(msg.encode())).is_ok()
@@ -1045,14 +1045,14 @@ fn run_interactive<L: nbeep_core::Link + 'static>(
     // `Drop` 생략 = **터미널이 kitty 모드로 남았다**(그 pane의 Ctrl+C가 `9;5u`로 찍힘).
     // wait_with_quit과 같은 패턴으로 — 신호는 플래그로 받고, 나가는 길은 언제나
     // 정리(Drop → 복원)를 지난다.
-    let shutdown = nbeep_plat::shutdown::install();
-    let raw = nbeep_plat::term::RawTerm::enter_polling();
+    let shutdown = landchat_plat::shutdown::install();
+    let raw = landchat_plat::term::RawTerm::enter_polling();
     // 종료 사유(08-20) — **내가 끝냈는가**(/quit·EOF·Ctrl+C) vs 상대/세션이 끝났는가.
     // chat-live의 재연결 차단은 "내가 끝낸 상대"에게만 건다(상대가 끝낸 경우까지
     // 차단하면 상대의 정상 재연결·명시 연결도 거부된다).
     let mut local_quit = false;
     if raw.is_raw() {
-        use nbeep_plat::term::{parse_key, TermKey};
+        use landchat_plat::term::{parse_key, TermKey};
         use std::io::{Read as _, Write as _};
         println!("[입력] Enter = 전송 · Shift+Enter = 줄바꿈(터미널이 지원할 때) · \\ 끝 = 줄바꿈");
         let mut stdin = std::io::stdin();
@@ -1173,11 +1173,11 @@ fn human(b: u64) -> String {
 
 /// 수신 완료물 → **무해화 게이트 합류**(공용 [`crate::gate`]) 후 결과를 stdout에 보고.
 /// 수신물을 격리하고 **성공 여부**를 돌려준다(M4-9 — 발신자에게 종단 확인 ack를 보내기 위해).
-fn receive_into_quarantine(got: nbeep_core::Received, sender: PeerId) -> bool {
+fn receive_into_quarantine(got: landchat_core::Received, sender: PeerId) -> bool {
     // 봉인 키 = **영속 신원**(identity.key — CLI 대화의 임시 신원으로 봉인하면
     // 그 실행이 끝나는 순간 아무도 못 연다 · GUI·CLI 격리함이 같은 봉투를 연다).
     let Ok((id, _)) =
-        nbeep_crypto::keyfile::load_or_generate(&crate::app::data_dir().join("identity.key"))
+        landchat_crypto::keyfile::load_or_generate(&crate::app::data_dir().join("identity.key"))
     else {
         println!("[파일] 격리 실패: 신원 키를 열 수 없음(봉인 불가 — 평문 저장 안 함)");
         return false;
@@ -1194,10 +1194,10 @@ fn receive_into_quarantine(got: nbeep_core::Received, sender: PeerId) -> bool {
                     ""
                 },
                 match q.scan {
-                    nbeep_core::ScanOutcome::Clean => "탐지 없음",
-                    nbeep_core::ScanOutcome::Detected => "★탐지★(승인 금지)",
-                    nbeep_core::ScanOutcome::Unavailable => "안 됨",
-                    nbeep_core::ScanOutcome::TooLarge => "불가(크기)",
+                    landchat_core::ScanOutcome::Clean => "탐지 없음",
+                    landchat_core::ScanOutcome::Detected => "★탐지★(승인 금지)",
+                    landchat_core::ScanOutcome::Unavailable => "안 됨",
+                    landchat_core::ScanOutcome::TooLarge => "불가(크기)",
                 },
                 q.path.display()
             );
@@ -1217,9 +1217,9 @@ fn receive_into_quarantine(got: nbeep_core::Received, sender: PeerId) -> bool {
 /// 성립 경로 — LAN 링크(핸드셰이크 전) 또는 서버 랑데부 사다리(핸드셰이크 완료).
 enum LiveConn {
     /// LAN 발견·수동 주소 — 링크만 성립, 핸드셰이크는 호출자 몫(기존 경로).
-    Lan(Box<dyn nbeep_core::Link>),
+    Lan(Box<dyn landchat_core::Link>),
     /// 서버 랑데부([32 §13] — 펀치→릴레이 사다리) — 인증된 세션까지 성립.
-    Via(Box<nbeep_relay::ViaSession>),
+    Via(Box<landchat_relay::ViaSession>),
 }
 
 /// **발견 가능한 인터랙티브 클라이언트**(`--chat-live [이름]`) — LocalDirect로 **발견 광고**(GUI
@@ -1232,9 +1232,9 @@ enum LiveConn {
 /// 묶인다 — 매 실행 새 키면 상대가 나를 영영 못 찾는다).
 pub(crate) fn chat_live(name: &str, port: u16, server: Option<&str>, identity_path: Option<&str>) {
     // 대화형 — chat_interactive와 같은 콘솔 독점 규약(08-20).
-    let _ = nbeep_plat::launch::own_console_for_interactive();
-    use nbeep_core::Session as _; // session.peer() — 수신 전용 채널·활성 대화 판정
-    use nbeep_net::Transport as _;
+    let _ = landchat_plat::launch::own_console_for_interactive();
+    use landchat_core::Session as _; // session.peer() — 수신 전용 채널·활성 대화 판정
+    use landchat_net::Transport as _;
     // 신원: 서버 사용·명시 지정 = 영속(keyfile — 기본 data/identity.key = GUI와 같은 노드
     // DR-18) · 그 외 = 임시(기존 동작 불변 — 3-신원 실기의 격리 유지).
     let identity = if server.is_some() || identity_path.is_some() {
@@ -1242,13 +1242,13 @@ pub(crate) fn chat_live(name: &str, port: u16, server: Option<&str>, identity_pa
             || crate::app::data_dir().join("identity.key"),
             std::path::PathBuf::from,
         );
-        match nbeep_crypto::keyfile::load_or_generate(&path) {
+        match landchat_crypto::keyfile::load_or_generate(&path) {
             Ok((id, created)) => {
                 println!(
                     "[신원] {}{} — 내 지문(상대의 `--chat-connect-via` 값):\n[신원] {}",
                     path.display(),
                     if created { " (새로 생성)" } else { "" },
-                    nbeep_relay::peer_hex(&id.peer_id())
+                    landchat_relay::peer_hex(&id.peer_id())
                 );
                 if identity_path.is_none() {
                     println!("[신원] ⚠ GUI와 같은 신원 — 동시 실행 시 복제 경고가 뜰 수 있다(--identity 로 분리 가능)");
@@ -1261,16 +1261,16 @@ pub(crate) fn chat_live(name: &str, port: u16, server: Option<&str>, identity_pa
             }
         }
     } else {
-        std::sync::Arc::new(nbeep_crypto::Identity::generate())
+        std::sync::Arc::new(landchat_crypto::Identity::generate())
     };
     let mut instance = [0u8; 16];
-    instance.copy_from_slice(&nbeep_crypto::Identity::generate().peer_id().as_bytes()[..16]);
-    let display = nbeep_core::DisplayName::parse(name)
-        .unwrap_or_else(|_| nbeep_core::DisplayName::parse("chat-live").expect("라벨"));
+    instance.copy_from_slice(&landchat_crypto::Identity::generate().peer_id().as_bytes()[..16]);
+    let display = landchat_core::DisplayName::parse(name)
+        .unwrap_or_else(|_| landchat_core::DisplayName::parse("chat-live").expect("라벨"));
     // 수신 포트 — 기본은 0(임의)이고, `--port`로 고정할 수 있다(08-13).
     // 같은 서브넷이면 **발견 광고가 실제 포트를 알리므로** 값이 무엇이든 상관없다.
     // 고정이 필요한 경우는 **발견이 닿지 않는 곳**(다른 서브넷·컨테이너 경계)뿐이다.
-    let transport = match nbeep_net::LocalDirect::spawn_on(
+    let transport = match landchat_net::LocalDirect::spawn_on(
         identity.peer_id(),
         instance,
         display,
@@ -1312,7 +1312,7 @@ pub(crate) fn chat_live(name: &str, port: u16, server: Option<&str>, identity_pa
         let my_name = name.to_string();
         std::thread::spawn(move || {
             while let Ok(link) = incoming.recv() {
-                match nbeep_crypto::NoiseSession::accept(link, &identity) {
+                match landchat_crypto::NoiseSession::accept(link, &identity) {
                     Ok(session) => spawn_passive(session, &passives, &my_name),
                     // 떠돌이 연결(스캐너·nc)은 그 연결만 버린다(08-13 규약 유지).
                     Err(e) => eprintln!("\r[무시] 핸드셰이크 실패: {e}"),
@@ -1321,7 +1321,7 @@ pub(crate) fn chat_live(name: &str, port: u16, server: Option<&str>, identity_pa
         });
     }
     // ── 릴레이 서버 접속(X-2c P1) — 실패해도 LAN은 그대로 돈다(S-2 fail-open to LAN).
-    let relay_client: Option<std::sync::Arc<nbeep_relay::RelayClient>> =
+    let relay_client: Option<std::sync::Arc<landchat_relay::RelayClient>> =
         server.and_then(|raw| attach_server(raw, &identity).map(std::sync::Arc::new));
     if let Some(client) = &relay_client {
         // 서버 인바운드 랑데부 = LAN 인바운드와 같은 **수신 전용 채널**로 합류
@@ -1334,7 +1334,7 @@ pub(crate) fn chat_live(name: &str, port: u16, server: Option<&str>, identity_pa
             let Some(inc) = client.accept_incoming(std::time::Duration::from_secs(1)) else {
                 continue;
             };
-            match nbeep_relay::accept_via(
+            match landchat_relay::accept_via(
                 &client,
                 inc,
                 &identity,
@@ -1354,7 +1354,7 @@ pub(crate) fn chat_live(name: &str, port: u16, server: Option<&str>, identity_pa
         });
     }
     let discovery = transport.discovery();
-    let peers = std::cell::RefCell::new(Vec::<(nbeep_core::PeerId, String)>::new());
+    let peers = std::cell::RefCell::new(Vec::<(landchat_core::PeerId, String)>::new());
     const HELP_LIVE: &str = "[대기] /peers = 발견 목록 · /connect <번호|host[:port]|64hex지문> = 대화 상대 지정(1:1 · 지문 = 서버 랑데부) · /quit = 종료 — 그 외 상대의 메시지는 수신 전용으로 표시";
     println!("{HELP_LIVE}");
     loop {
@@ -1380,14 +1380,14 @@ pub(crate) fn chat_live(name: &str, port: u16, server: Option<&str>, identity_pa
                         return None;
                     }
                     // 64hex 지문 = 서버 랑데부(X-2c — 펀치→릴레이 사다리 · [32 §13-3]).
-                    if let Some(peer) = nbeep_relay::parse_peer_hex(t) {
+                    if let Some(peer) = landchat_relay::parse_peer_hex(t) {
                         let Some(client) = relay_client.as_ref() else {
                             println!("\r[연결] 지문 연결은 --server 로 서버에 붙었을 때만 가능");
                             return None;
                         };
                         stop_passive(&passives, peer);
                         println!("\r[연결] 서버 랑데부로 {} 시도(펀치→릴레이)…", peer.short());
-                        return match nbeep_relay::connect_via(
+                        return match landchat_relay::connect_via(
                             client,
                             &identity,
                             &peer,
@@ -1424,9 +1424,9 @@ pub(crate) fn chat_live(name: &str, port: u16, server: Option<&str>, identity_pa
                             }
                         };
                     }
-                    let Some(addr) = nbeep_core::endpoint::normalize_endpoint(
+                    let Some(addr) = landchat_core::endpoint::normalize_endpoint(
                         t,
-                        nbeep_net::DEFAULT_SESSION_PORT,
+                        landchat_net::DEFAULT_SESSION_PORT,
                     ) else {
                         println!("\r[연결] 주소 형식 오류: {t} (예: 10.0.0.5 · [fe80::1]:47200)");
                         return None;
@@ -1455,8 +1455,8 @@ pub(crate) fn chat_live(name: &str, port: u16, server: Option<&str>, identity_pa
                 // 경로 등급(M5-3b) — 성립 소켓 실주소 판정(수동 IP = 원격일 수 있다).
                 let path = link
                     .remote_ip()
-                    .map_or(nbeep_core::PathClass::Local, nbeep_core::class_of_ip);
-                match nbeep_crypto::NoiseSession::initiate(link, &identity) {
+                    .map_or(landchat_core::PathClass::Local, landchat_core::class_of_ip);
+                match landchat_crypto::NoiseSession::initiate(link, &identity) {
                     Ok(session) => {
                         // 주소 연결은 상대가 여기서 확정된다 — 수신 전용 채널이 있었다면
                         // 지금 내린다(번호 연결은 위에서 선처리 · 멱등).
@@ -1486,32 +1486,32 @@ pub(crate) fn chat_live(name: &str, port: u16, server: Option<&str>, identity_pa
 }
 
 /// 사다리 단 표시 라벨.
-fn taken_label(t: nbeep_relay::PathTaken) -> &'static str {
+fn taken_label(t: landchat_relay::PathTaken) -> &'static str {
     match t {
-        nbeep_relay::PathTaken::Udp => "UDP 직결(홀펀칭 — 서버는 경로에서 빠짐)",
-        nbeep_relay::PathTaken::Relay => "릴레이 경유(서버가 암호문만 나름)",
+        landchat_relay::PathTaken::Udp => "UDP 직결(홀펀칭 — 서버는 경로에서 빠짐)",
+        landchat_relay::PathTaken::Relay => "릴레이 경유(서버가 암호문만 나름)",
     }
 }
 
 /// 사다리 실패 사유 — 사람이 읽는 한 줄.
-fn via_msg(e: nbeep_relay::ViaError) -> &'static str {
+fn via_msg(e: landchat_relay::ViaError) -> &'static str {
     match e {
-        nbeep_relay::ViaError::NotFound => "상대가 이 서버에 없다(지문 오타·상대 미접속·다른 서버)",
-        nbeep_relay::ViaError::Limit => "서버가 거절했다(채널 상한·상대가 닫음)",
-        nbeep_relay::ViaError::Dead => "서버 응답 없음(세션 끊김·시간 초과)",
-        nbeep_relay::ViaError::Handshake => "종단 핸드셰이크 실패",
-        nbeep_relay::ViaError::WrongPeer => {
+        landchat_relay::ViaError::NotFound => "상대가 이 서버에 없다(지문 오타·상대 미접속·다른 서버)",
+        landchat_relay::ViaError::Limit => "서버가 거절했다(채널 상한·상대가 닫음)",
+        landchat_relay::ViaError::Dead => "서버 응답 없음(세션 끊김·시간 초과)",
+        landchat_relay::ViaError::Handshake => "종단 핸드셰이크 실패",
+        landchat_relay::ViaError::WrongPeer => {
             "인증된 상대가 지정한 지문과 다르다 — 연결 폐기(fail-closed)"
         }
     }
 }
 
 /// 서버 주소 해석 — GUI 모달과 같은 정규화 우선, 실패 시 호스트명(DDNS) DNS 해석.
-/// 릴레이 서버 접속 — 정책은 [`nbeep_relay::attach`] **한 벌**(핀 TOFU·불일치 중단 ·
+/// 릴레이 서버 접속 — 정책은 [`landchat_relay::attach`] **한 벌**(핀 TOFU·불일치 중단 ·
 /// GUI와 공유), 여기는 CLI 출력만. 실패는 `None` — 호출자는 LAN만으로 계속한다(S-2).
-fn attach_server(raw: &str, identity: &nbeep_crypto::Identity) -> Option<nbeep_relay::RelayClient> {
+fn attach_server(raw: &str, identity: &landchat_crypto::Identity) -> Option<landchat_relay::RelayClient> {
     let pin_path = crate::app::data_dir().join("server.pin");
-    match nbeep_relay::attach(raw, identity, &pin_path, &[]) {
+    match landchat_relay::attach(raw, identity, &pin_path, &[]) {
         Ok(at) => {
             if at.pin_write_failed {
                 eprintln!("[서버] ⚠ 핀 저장 실패 — 다음 접속에서 다시 첫 접속으로 보인다");
@@ -1519,7 +1519,7 @@ fn attach_server(raw: &str, identity: &nbeep_crypto::Identity) -> Option<nbeep_r
             if at.first_pin {
                 println!(
                     "[서버] 첫 접속 — 서버 키를 핀했다: {}",
-                    nbeep_relay::peer_hex(&at.client.server_peer())
+                    landchat_relay::peer_hex(&at.client.server_peer())
                 );
             } else {
                 println!("[서버] 핀 일치({})", at.client.server_peer().short());
@@ -1535,11 +1535,11 @@ fn attach_server(raw: &str, identity: &nbeep_crypto::Identity) -> Option<nbeep_r
             );
             Some(at.client)
         }
-        Err(nbeep_relay::AttachError::Resolve) => {
+        Err(landchat_relay::AttachError::Resolve) => {
             eprintln!("[서버] 주소 해석 실패: {raw} (예: relay.example.com · 10.0.0.5:47300)");
             None
         }
-        Err(nbeep_relay::AttachError::Relay(nbeep_relay::RelayError::PinMismatch {
+        Err(landchat_relay::AttachError::Relay(landchat_relay::RelayError::PinMismatch {
             expected,
             got,
         })) => {
@@ -1548,13 +1548,13 @@ fn attach_server(raw: &str, identity: &nbeep_crypto::Identity) -> Option<nbeep_r
                 "[서버] ★★ 서버 키가 핀과 다르다 — 접속 중단(사칭·서버 재설치 가능성)\n\
                  [서버]   핀됨: {}\n[서버]   제시: {}\n\
                  [서버]   서버 교체가 맞다면 {} 에서 해당 줄을 지우고 다시 접속한다(재핀은 사람의 결정)",
-                nbeep_relay::peer_hex(&expected),
-                nbeep_relay::peer_hex(&got),
+                landchat_relay::peer_hex(&expected),
+                landchat_relay::peer_hex(&got),
                 pin_path.display()
             );
             None
         }
-        Err(nbeep_relay::AttachError::Relay(e)) => {
+        Err(landchat_relay::AttachError::Relay(e)) => {
             eprintln!("[서버] 접속 실패: {e:?} — LAN만으로 계속한다");
             None
         }
@@ -1564,8 +1564,8 @@ fn attach_server(raw: &str, identity: &nbeep_crypto::Identity) -> Option<nbeep_r
 /// `--chat-connect-via <지문> --server <주소>` — 서버 랑데부로 상대에게 직접 붙는 단말
 /// (X-2c P1 · [32 §13-3] 흐름 그대로: 핀 → 랑데부 → 사다리(펀치→릴레이) → 종단 Noise).
 pub(crate) fn chat_connect_via(peer_hex: &str, server: Option<&str>, identity_path: Option<&str>) {
-    let _ = nbeep_plat::launch::own_console_for_interactive();
-    let Some(peer) = nbeep_relay::parse_peer_hex(peer_hex) else {
+    let _ = landchat_plat::launch::own_console_for_interactive();
+    let Some(peer) = landchat_relay::parse_peer_hex(peer_hex) else {
         eprintln!(
             "지문 형식 오류: 64자리 hex가 필요하다 — 상대 단말이 `--server`로 시작할 때 찍는 \"내 지문\" 값"
         );
@@ -1580,13 +1580,13 @@ pub(crate) fn chat_connect_via(peer_hex: &str, server: Option<&str>, identity_pa
         || crate::app::data_dir().join("identity.key"),
         std::path::PathBuf::from,
     );
-    let identity = match nbeep_crypto::keyfile::load_or_generate(&path) {
+    let identity = match landchat_crypto::keyfile::load_or_generate(&path) {
         Ok((id, created)) => {
             println!(
                 "[신원] {}{} — 내 지문: {}",
                 path.display(),
                 if created { " (새로 생성)" } else { "" },
-                nbeep_relay::peer_hex(&id.peer_id())
+                landchat_relay::peer_hex(&id.peer_id())
             );
             id
         }
@@ -1599,7 +1599,7 @@ pub(crate) fn chat_connect_via(peer_hex: &str, server: Option<&str>, identity_pa
         return; // 사유는 attach_server가 이미 알렸다
     };
     println!("[연결] 서버 랑데부로 {} 시도(펀치→릴레이)…", peer.short());
-    match nbeep_relay::connect_via(
+    match landchat_relay::connect_via(
         &client,
         &identity,
         &peer,
@@ -1619,7 +1619,7 @@ pub(crate) fn chat_connect_via(peer_hex: &str, server: Option<&str>, identity_pa
 type PassiveMap = std::sync::Arc<
     std::sync::Mutex<
         std::collections::HashMap<
-            nbeep_core::PeerId,
+            landchat_core::PeerId,
             std::sync::Arc<std::sync::atomic::AtomicBool>,
         >,
     >,
@@ -1630,12 +1630,12 @@ type PassiveMap = std::sync::Arc<
 /// 대화에 묶여 있다) ③ 프로필 요청엔 이름만 응답. **입력은 절대 이쪽으로 가지
 /// 않는다**(상호 채팅 = 명시적 /connect 상대 1명 — 사용자 확정).
 fn spawn_passive(
-    mut session: nbeep_crypto::NoiseSession<Box<dyn nbeep_core::Link>>,
+    mut session: landchat_crypto::NoiseSession<Box<dyn landchat_core::Link>>,
     passives: &PassiveMap,
     my_name: &str,
 ) {
-    use nbeep_core::mux::{MuxSession, StreamId};
-    use nbeep_core::Session as _;
+    use landchat_core::mux::{MuxSession, StreamId};
+    use landchat_core::Session as _;
     let peer = session.peer();
     let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     // 같은 상대의 이전 채널은 교체(상대가 새로 걸어온 것 — 옛 것을 내린다).
@@ -1661,7 +1661,7 @@ fn spawn_passive(
             }
             let (stream, bytes) = match mux.recv_any() {
                 Ok(v) => v,
-                Err(nbeep_core::SessionError::TimedOut) => continue,
+                Err(landchat_core::SessionError::TimedOut) => continue,
                 Err(_) => {
                     println!("\r[끊김] {} (수신 전용)", peer.short());
                     break;
@@ -1669,34 +1669,34 @@ fn spawn_passive(
             };
             match stream {
                 StreamId::Chat => {
-                    if let Ok(m) = nbeep_core::ChatMessage::decode(&bytes, peer) {
+                    if let Ok(m) = landchat_core::ChatMessage::decode(&bytes, peer) {
                         // 수신확인(N-2) — 표시 즉시 전달/읽음(활성 대화와 같은 규약).
-                        for kind in [nbeep_core::AckKind::Delivered, nbeep_core::AckKind::Read] {
+                        for kind in [landchat_core::AckKind::Delivered, landchat_core::AckKind::Read] {
                             let _ = mux.send(
                                 StreamId::Control,
-                                &nbeep_core::ChatAck {
+                                &landchat_core::ChatAck {
                                     target_seq: m.seq,
                                     kind,
                                 }
                                 .encode(),
                             );
                         }
-                        if let nbeep_core::MessageBody::Text(t) = m.body {
-                            let safe = nbeep_core::sanitize_message(&t);
+                        if let landchat_core::MessageBody::Text(t) = m.body {
+                            let safe = landchat_core::sanitize_message(&t);
                             let tag = if m.broadcast { "[공지] " } else { "" };
                             println!("\r{}(수신 전용)> {tag}{}", peer.short(), safe.as_str());
                         }
                     }
                 }
                 StreamId::File => {
-                    if let Ok(nbeep_core::XferMsg::Offer { id, name, .. }) =
-                        nbeep_core::XferMsg::decode(&bytes)
+                    if let Ok(landchat_core::XferMsg::Offer { id, name, .. }) =
+                        landchat_core::XferMsg::decode(&bytes)
                     {
                         let _ = mux.send(
                             StreamId::File,
-                            &nbeep_core::XferMsg::Reject {
+                            &landchat_core::XferMsg::Reject {
                                 id,
-                                why: nbeep_core::RejectWhy::Declined,
+                                why: landchat_core::RejectWhy::Declined,
                                 limit: 0,
                             }
                             .encode(),
@@ -1710,12 +1710,12 @@ fn spawn_passive(
                 }
                 StreamId::Control => {
                     // 프로필 프리페치 — 이름만 응답(상대 목록 표기용 · 이미지 없음).
-                    if let Some(nbeep_core::ProfileMsg::Request) =
-                        nbeep_core::ProfileMsg::decode(&bytes)
+                    if let Some(landchat_core::ProfileMsg::Request) =
+                        landchat_core::ProfileMsg::decode(&bytes)
                     {
                         let _ = mux.send(
                             StreamId::Control,
-                            &nbeep_core::ProfileMsg::Info {
+                            &landchat_core::ProfileMsg::Info {
                                 name: Some(format!("★{my_name}")),
                                 email: None,
                                 phone: None,
@@ -1745,7 +1745,7 @@ fn spawn_passive(
 
 /// 수신 전용 채널을 내린다(명시 /connect 승격 전 — 같은 상대 이중 세션 방지).
 /// 액터의 100ms 폴 주기만큼 잠깐 기다려 세션이 실제로 닫히게 한다.
-fn stop_passive(passives: &PassiveMap, peer: nbeep_core::PeerId) {
+fn stop_passive(passives: &PassiveMap, peer: landchat_core::PeerId) {
     let flag = passives.lock().expect("수신 채널 장부 잠금").remove(&peer);
     if let Some(flag) = flag {
         flag.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -1756,15 +1756,15 @@ fn stop_passive(passives: &PassiveMap, peer: nbeep_core::PeerId) {
 /// 발견 이벤트를 비워 목록을 갱신한다 — `announce`면 등장/이탈을 즉시 알리고
 /// (대기 중), 아니면 조용히 갱신만 한다(대화에서 돌아온 직후 일괄 표시용).
 fn drain_discovery(
-    rx: &std::sync::mpsc::Receiver<nbeep_net::DiscoveryEvent>,
+    rx: &std::sync::mpsc::Receiver<landchat_net::DiscoveryEvent>,
     peers: &std::cell::RefCell<Vec<(PeerId, String)>>,
     announce: bool,
 ) {
     while let Ok(ev) = rx.try_recv() {
         match ev {
-            nbeep_net::DiscoveryEvent::UserHint { .. } => {} // CLI 단말은 사용자 층 없음
-            nbeep_net::DiscoveryEvent::Withdrawn { .. } => {} // LocalDirect만 — 랑데부 경로 이탈은 GUI 사다리 전송 몫(X-2f)
-            nbeep_net::DiscoveryEvent::Appeared(h) => {
+            landchat_net::DiscoveryEvent::UserHint { .. } => {} // CLI 단말은 사용자 층 없음
+            landchat_net::DiscoveryEvent::Withdrawn { .. } => {} // LocalDirect만 — 랑데부 경로 이탈은 GUI 사다리 전송 몫(X-2f)
+            landchat_net::DiscoveryEvent::Appeared(h) => {
                 let mut p = peers.borrow_mut();
                 if !p.iter().any(|(id, _)| *id == h.peer) {
                     p.push((h.peer, h.name.as_str().to_string()));
@@ -1779,7 +1779,7 @@ fn drain_discovery(
                     }
                 }
             }
-            nbeep_net::DiscoveryEvent::Vanished(id) => {
+            landchat_net::DiscoveryEvent::Vanished(id) => {
                 let mut p = peers.borrow_mut();
                 if let Some(i) = p.iter().position(|(pid, _)| *pid == id) {
                     let (_, name) = p.remove(i);

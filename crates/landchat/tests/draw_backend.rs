@@ -1,6 +1,6 @@
 //! RasterCtx(DrawCtx 백엔드) 통합 — 위젯 어휘가 실제 픽셀로 닫히는지(M3-1 슬라이스 1).
 
-use nbeep_ui::{Color, DrawCtx, RasterCtx, Rect};
+use landchat_ui::{Color, DrawCtx, RasterCtx, Rect};
 use gfx::{Font, Surface};
 
 fn font() -> Font {

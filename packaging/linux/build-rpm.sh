@@ -50,6 +50,6 @@ note "$(basename "$FINAL") $(du -h "$FINAL" | cut -f1) · sha256 $(sha256_of "$F
 
 step "검증(설치 없이)"
 rpm -qpi "$FINAL" 2>/dev/null | grep -E '^(Name|Version|Release|Architecture)' | sed 's/^/    /'
-rpm -qpl "$FINAL" 2>/dev/null | grep -E 'bin/(landchat|nbeep-imgdec)$|landchat.desktop$|256x256/apps/landchat.png$' | sed 's/^/    /'
+rpm -qpl "$FINAL" 2>/dev/null | grep -E 'bin/(landchat|landchat-imgdec)$|landchat.desktop$|256x256/apps/landchat.png$' | sed 's/^/    /'
 rpm -K --nosignature "$FINAL" | sed 's/^/    /'
 echo "RPM=$FINAL"

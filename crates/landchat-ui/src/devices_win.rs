@@ -5,7 +5,7 @@
 //! 바꾸되 **지목한 기기만 `revoked`** 에 넣고 나머지는 `devices`로 남긴다 — 남은 기기는 새 키 봉인본을 받아
 //! "후계가 이긴다"로 따라온다(S2). 안전장치도 같다: 호스트가 **5초 무장 뒤 두 번째 클릭**에서 실행하고,
 //! 그 사이 이 창의 노트가 뜻을 알려 준다. 데이터의 단일 원천은 호스트(`DevView`를 넘긴다 · 위젯은 표시·클릭만).
-use nbeep_core::{t, Msg, PeerId};
+use landchat_core::{t, Msg, PeerId};
 
 use crate::controls::{Button, Control as _};
 use crate::draw::{DrawCtx, FontSlot};

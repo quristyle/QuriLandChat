@@ -2,9 +2,9 @@
 //!
 //! Wi-Fi 전환·케이블 분리·절전 복귀 같은 링크 변화를 OS에서 직접 구독한다 — 폴링
 //! 금지. 채널로 오는 신호는 **raw**("무언가 변했다" · 폭주 가능)이고, 접기(디바운스)는
-//! `nbeep_core::linkwatch::Debouncer`가 맡는다(순수 로직 — 시각 주입 테스트).
+//! `landchat_core::linkwatch::Debouncer`가 맡는다(순수 로직 — 시각 주입 테스트).
 //!
-//! ⚠️ 위를 **intra-doc 링크로 걸지 않는다** — `nbeep-core`는 이 크레이트에서
+//! ⚠️ 위를 **intra-doc 링크로 걸지 않는다** — `landchat-core`는 이 크레이트에서
 //! `[target.'cfg(unix)'.dependencies]`라 **Windows 빌드에는 링크되지 않고**, 그러면
 //! rustdoc이 "unresolved link"로 실패한다(`-D warnings` = CI red · 08-15 실측).
 //! 이 저장소가 반복해 밟는 *"조건부 컴파일은 반대편을 의심한다"* 의 문서판이다.

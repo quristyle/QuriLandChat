@@ -17,8 +17,8 @@ M=${LANDCHAT_MULTI:-$HOME/.landchat-multi}
 export NO_AUTOSTART=1 HEADLESS=1 ACK_TRACE=1
 trap 'LANDCHAT_MULTI="$M" ./tools/autostart-clean.sh -q' EXIT
 EXE=""; case "${OSTYPE:-}" in msys* | cygwin*) EXE=".exe" ;; esac
-[ -x "$BINDIR/landchat$EXE" ] || { echo "❌ $BINDIR/landchat 없음 — cargo build -p landchat -p nbeep-imgdec"; exit 1; }
-seed() { rm -rf "$M/$1"; mkdir -p "$M/$1/data"; cp -f "$BINDIR/landchat$EXE" "$BINDIR/nbeep-imgdec$EXE" "$M/$1/"; nb_warm "$M/$1/landchat$EXE" "$M/$1/nbeep-imgdec$EXE"
+[ -x "$BINDIR/landchat$EXE" ] || { echo "❌ $BINDIR/landchat 없음 — cargo build -p landchat -p landchat-imgdec"; exit 1; }
+seed() { rm -rf "$M/$1"; mkdir -p "$M/$1/data"; cp -f "$BINDIR/landchat$EXE" "$BINDIR/landchat-imgdec$EXE" "$M/$1/"; nb_warm "$M/$1/landchat$EXE" "$M/$1/landchat-imgdec$EXE"
   # block.msg_burst=0 — 벤치는 100ms 간격 100줄(10건/초 · 10초 창 100건)이라 M5-3 자동 임시 차단(기본 50/10초 · 61d331c)에 걸린다(11-05 n=50 ✗).
   #   지연 측정이 목적이지 폭주 방어 시험이 아니다 → 벤치 신원만 끈다(실사용 기본값 유지).
   printf '_schema=1\nprofile.display_name=%s\nchat.window_mode=single\napp.autostart=off\nui.language=ko\nchat.send_delivered=on\nblock.msg_burst=0\n' "$2" > "$M/$1/data/settings.cfg"; }

@@ -535,7 +535,7 @@ mod wl {
         }
         let _ = conn.flush();
         std::thread::Builder::new()
-            .name("nbeep-wlclip".into())
+            .name("landchat-wlclip".into())
             .spawn(move || {
                 // 상주 디스패치 — 다른 스레드(winit)의 읽기와는 libwayland 큐 규약(prepare_read)으로 공존.
                 while q.blocking_dispatch(&mut st).is_ok() {}
@@ -624,7 +624,7 @@ mod x11 {
             clipboard: atom(c, "CLIPBOARD")?,
             targets: atom(c, "TARGETS")?,
             incr: atom(c, "INCR")?,
-            prop: atom(c, "NBEEP_CLIP")?,
+            prop: atom(c, "LANDCHAT_CLIP")?,
         })
     }
 
@@ -780,7 +780,7 @@ mod x11 {
             .filter_map(|(m, b)| Some((atom(&c, &m)?, b)))
             .collect();
         std::thread::Builder::new()
-            .name("nbeep-x11clip".into())
+            .name("landchat-x11clip".into())
             .spawn(move || {
                 while let Ok(ev) = c.wait_for_event() {
                     match ev {

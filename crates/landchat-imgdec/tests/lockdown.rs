@@ -1,6 +1,6 @@
 //! M4-5ⓒ 통합 실측 — **강등이 적용된 실제 바이너리**로 디코드가 되는지(3-OS CI).
 //!
-//! 단위 테스트가 아니라 빌드된 `nbeep-imgdec`를 실제로 스폰한다(`CARGO_BIN_EXE_`).
+//! 단위 테스트가 아니라 빌드된 `landchat-imgdec`를 실제로 스폰한다(`CARGO_BIN_EXE_`).
 //! 이 테스트가 green이면 "강등 후에도 정상 경로가 산다"가 그 OS에서 실측된 것이고,
 //! red면 허용 목록이 부족한 것이다(추정 금지 — CI가 3-OS에서 돌려 준다).
 #![allow(clippy::unwrap_used)] // 테스트 코드 — docs/13 §9
@@ -25,7 +25,7 @@ fn sample_png() -> Vec<u8> {
 }
 
 fn run_imgdec(input: &[u8]) -> (std::process::ExitStatus, Vec<u8>, String) {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_nbeep-imgdec"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_landchat-imgdec"))
         .arg("--max-side")
         .arg("64")
         .stdin(Stdio::piped())

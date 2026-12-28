@@ -216,7 +216,7 @@ mod tests {
     /// (Linux 실기 전용 · `--ignored`) gsettings로 색 구성을 뒤집으면 포털 신호가 콜백으로
     /// 도달한다 — 08-29 실측용. 끝나면 원래 값으로 되돌린다.
     #[test]
-    #[ignore = "실 GNOME 세션 필요 — cargo test -p nbeep-plat -- --ignored theme_watch"]
+    #[ignore = "실 GNOME 세션 필요 — cargo test -p landchat-plat -- --ignored theme_watch"]
     #[cfg(target_os = "linux")]
     fn theme_watch_receives_portal_signal() {
         use std::process::Command;

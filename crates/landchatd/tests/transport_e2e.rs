@@ -7,11 +7,11 @@
 //! - **수명**: 호스트가 `Arc<RelayClient>`를 놓으면 전송은 `Lost`(Weak) · `set_relay(None)` = Unreachable + 명부 일괄 `Withdrawn`.
 #![allow(clippy::unwrap_used)] // 테스트 — docs/13 §9 예외
 
-use nbeep_core::session::Session as _;
-use nbeep_core::{DisplayName, HintOrigin, Liveness, PeerId};
-use nbeep_crypto::{Identity, NoiseSession};
-use nbeep_net::{Caps, ConnectError, DiscoveryEvent, Transport as _};
-use nbeep_relay::{encode_card, rids_around, LadderTransport, RelayClient, RelayTransport};
+use landchat_core::session::Session as _;
+use landchat_core::{DisplayName, HintOrigin, Liveness, PeerId};
+use landchat_crypto::{Identity, NoiseSession};
+use landchat_net::{Caps, ConnectError, DiscoveryEvent, Transport as _};
+use landchat_relay::{encode_card, rids_around, LadderTransport, RelayClient, RelayTransport};
 use landchatd::{spawn, Config};
 use std::net::IpAddr;
 use std::sync::mpsc::Receiver;
@@ -119,7 +119,7 @@ fn ladder_transport_falls_through_to_rendezvous() {
     let ca = attach(&server, &ida);
     let cb = attach(&server, &idb);
 
-    let bus = nbeep_net::inmem::InMemoryBus::new();
+    let bus = landchat_net::inmem::InMemoryBus::new();
     let local_a = bus.join(peer_a, DisplayName::parse("a").unwrap(), Caps::default());
     let ladder = LadderTransport::new(Arc::new(local_a), peer_a);
     assert_eq!(
@@ -164,7 +164,7 @@ fn ladder_transport_prefers_local_over_rendezvous() {
     let server = test_server();
     let ida = Identity::generate();
     let ca = attach(&server, &ida);
-    let bus = nbeep_net::inmem::InMemoryBus::new();
+    let bus = landchat_net::inmem::InMemoryBus::new();
     let local_a = bus.join(
         ida.peer_id(),
         DisplayName::parse("a").unwrap(),
@@ -260,7 +260,7 @@ fn ladder_transport_merges_local_and_rendezvous_discovery() {
     let (peer_a, peer_b) = (ida.peer_id(), idb.peer_id());
     let ca = attach(&server, &ida);
     let cb = attach(&server, &idb);
-    let bus = nbeep_net::inmem::InMemoryBus::new();
+    let bus = landchat_net::inmem::InMemoryBus::new();
     let local_a = bus.join(peer_a, DisplayName::parse("a").unwrap(), Caps::default());
     let ladder = LadderTransport::new(Arc::new(local_a), peer_a);
     let disc = ladder.discovery();

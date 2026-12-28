@@ -15,7 +15,7 @@ hl_on() { [ "${HEADLESS:-0}" != 0 ]; }
 hl_wins_read() { grep -o 'wins=[0-9]*' "$1" 2>/dev/null | head -1 | cut -d= -f2; }
 # 예열(11-21 mac 실측) — 새로 복사한 실행 파일의 첫 exec는 macOS 검사로 0.7~1.1s 걸리고(2회차 0.01s) 인스턴스마다 직렬로 쌓여
 #   "동시 시작" 시각표를 인스턴스당 ≈1.1s씩 밀었다(group-scenario V 거절 판정 실패). seed 직후 한 번씩 띄워 그 비용을 시각표 밖으로 뺀다.
-#   여러 개를 받는다(landchat · nbeep-imgdec) · stdin을 막는다(imgdec는 stdin을 읽는다) · 실패는 무시.
+#   여러 개를 받는다(landchat · landchat-imgdec) · stdin을 막는다(imgdec는 stdin을 읽는다) · 실패는 무시.
 nb_warm() {
   local e
   for e in "$@"; do [ -x "$e" ] && "$e" --version </dev/null >/dev/null 2>&1; done

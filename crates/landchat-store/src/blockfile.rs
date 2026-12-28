@@ -7,7 +7,7 @@
 //! 규약은 trust.seg와 같다: **변경 즉시 저장**(write-through · 원자적 교체) · 못 읽으면 **잠김**(fail-closed · 메모리
 //! 전용 · 파일 보존 — 조용히 빈 목록으로 시작해 덮어쓰면 차단이 증발한다).
 
-use nbeep_core::{BlockAxis, BlockEntry, BlockList};
+use landchat_core::{BlockAxis, BlockEntry, BlockList};
 use std::io;
 use std::path::PathBuf;
 
@@ -147,10 +147,10 @@ impl Drop for FileBlockList {
 mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
-    use nbeep_core::PeerId;
+    use landchat_core::PeerId;
 
     fn tmp(tag: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("nbeep-blockfile-{}-{tag}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("landchat-blockfile-{}-{tag}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         d.join("blocks.seg")
     }

@@ -1,4 +1,4 @@
-//! 한글 2벌식 **직접 조합기** — 목록 타입어헤드용(landchat `nbeep-ui/src/hangul.rs` 이식 · sql 사용자 09-19).
+//! 한글 2벌식 **직접 조합기** — 목록 타입어헤드용(landchat `landchat-ui/src/hangul.rs` 이식 · sql 사용자 09-19).
 //!
 //! 왜 IME를 안 쓰나(landchat docs/27): macOS IME는 조합 세션(marked text)의 시작·유지·확정이 전부 OS 소관이라
 //! 한영 전환 직후 첫 키 유실·타임아웃 뒤 묵은 조합 유입("김최") 같은 경합을 앱이 제어할 수 없었다. 그래서

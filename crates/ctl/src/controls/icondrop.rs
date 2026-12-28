@@ -28,7 +28,7 @@ pub struct IconDropItem {
     pub value: &'static str,
     /// 라벨(팝업 행에 아이콘 옆 표기).
     pub label: String,
-    /// 알파 마스크(1채널 `size×size` — `tools/mkicons.sh` 산출물).
+    /// 알파 마스크(1채널 `size×size` — `tools/mkicons.py` 산출물).
     pub alpha: &'static [u8],
     /// 마스크 변 크기(px).
     pub size: u32,

@@ -4,34 +4,34 @@
 //! ③ 문 열쇠  handle + passphrase ──PBKDF2──► KP ──► PSK · RID_pair · LAN_tag · K_wrap_user
 //!                                                    (바꿔도 신원은 불변 — 만남·형제 인증·봉인 재료일 뿐)
 //! ② 신원     UserKey(Ed25519 · 무작위 · 첫 기기가 1회 생성 · 형제에 봉인 복제)
-//!            UserId = SHA-256("nbeep-user-id-v2" ‖ pub)                ← 남이 나를 가리키는 값
+//!            UserId = SHA-256("landchat-user-id-v2" ‖ pub)                ← 남이 나를 가리키는 값
 //! ① 앵커     PeerId(기기 정적 키 · 현행)                                ← 핀·세션·후계 판정 근거
 //! ```
 //!
 //! - **KDF는 sha2로 직접**(HMAC RFC 2104 · PBKDF2 RFC 8018) — clip `nclip-sync/src/rid.rs`와
 //!   같은 구현(자매 프로젝트 · 같은 저자 · 09-06 이식). `hmac`/`pbkdf2` 크레이트를 끌지 않는다(DR-5).
-//! - **도메인 문자열 `nbeep-user-*`** 는 앱 식별자다([docs/44 §1]) — clip(`nclip-*`)과 다르므로
+//! - **도메인 문자열 `landchat-user-*`** 는 앱 식별자다([docs/44 §1]) — clip(`nclip-*`)과 다르므로
 //!   같은 핸들·암호를 두 앱에 넣어도 서로 만나지 않는다. 바꾸면 기존 사용자 기기끼리 못 만난다.
 //! - 서명은 `ed25519-dalek 2`(BSD-3 · `curve25519-dalek 4`를 snow와 공유 — 트리 증가 크레이트 1개 ·
 //!   [docs/10 §3]). 암호 원시는 직접 구현하지 않는다(NFR-S-3).
 //! - `KP`·개인키는 **디스크에 평문으로 두지 않는다** — 봉인·저장은 앱 계층([docs/46 §3-6]).
 
 use ed25519_dalek::{Signature, Signer as _, SigningKey, Verifier as _, VerifyingKey};
-use nbeep_core::UserId;
+use landchat_core::UserId;
 use sha2::{Digest as _, Sha256};
 
 /// PBKDF2 반복 수 — clip과 같은 값(추측 1회 비용 · 기기 1회 계산 수십 ms).
 pub const KDF_ITERS: u32 = 60_000;
 /// KDF 솔트 도메인(핸들이 뒤에 붙는다).
-const DOM_KDF: &[u8] = b"nbeep-user-kdf-v1";
-const DOM_PSK: &[u8] = b"nbeep-user-psk-v1";
-const DOM_RID: &[u8] = b"nbeep-user-rid-v1";
-const DOM_LAN: &[u8] = b"nbeep-user-lan-v1";
-const DOM_WRAP: &[u8] = b"nbeep-user-wrap-v1";
-const DOM_ID: &[u8] = b"nbeep-user-id-v2";
-const DOM_PROOF: &[u8] = b"nbeep-user-proof-v1";
+const DOM_KDF: &[u8] = b"landchat-user-kdf-v1";
+const DOM_PSK: &[u8] = b"landchat-user-psk-v1";
+const DOM_RID: &[u8] = b"landchat-user-rid-v1";
+const DOM_LAN: &[u8] = b"landchat-user-lan-v1";
+const DOM_WRAP: &[u8] = b"landchat-user-wrap-v1";
+const DOM_ID: &[u8] = b"landchat-user-id-v2";
+const DOM_PROOF: &[u8] = b"landchat-user-proof-v1";
 
-/// 16바이트 태그(랑데부 RID · LAN 힌트) — `nbeep_relay::Rid`와 같은 모양.
+/// 16바이트 태그(랑데부 RID · LAN 힌트) — `landchat_relay::Rid`와 같은 모양.
 pub type Tag16 = [u8; 16];
 
 // ---------------------------------------------------------------- KDF (sha2 직접)
@@ -117,7 +117,7 @@ impl Drop for KeyMaterial {
 }
 
 impl KeyMaterial {
-    /// `KP = PBKDF2-HMAC-SHA256(passphrase, "nbeep-user-kdf-v1" ‖ handle, 60k)`.
+    /// `KP = PBKDF2-HMAC-SHA256(passphrase, "landchat-user-kdf-v1" ‖ handle, 60k)`.
     /// 핸들은 **솔트에만** 들어간다 — 같은 핸들·다른 암호 = 다른 재료(충돌 소멸).
     /// ★ **빈 핸들·빈 암호는 `None`** — 값이 없는 기기들이 "빈 사용자"로 묶여 인증 없이
     /// 통하는 일을 구조적으로 막는다(사용자 우려 09-06). 호출자는 이 경우 어떤 재료도 만들지 않는다.
@@ -163,7 +163,7 @@ impl KeyMaterial {
         t
     }
 
-    /// 어제·오늘·내일 셋 — 시계 오차 흡수(`nbeep_relay::rids_around`와 같은 규칙).
+    /// 어제·오늘·내일 셋 — 시계 오차 흡수(`landchat_relay::rids_around`와 같은 규칙).
     #[must_use]
     pub fn rids_around(&self) -> [Tag16; 3] {
         let d = current_epoch_day();
@@ -198,7 +198,7 @@ impl KeyMaterial {
 // ---------------------------------------------------------------- 세션 내 증명
 
 /// 세션 내 형제 증명(ADR-0015 S1-e) — 이미 선 Noise 세션 안에서 PSK 소유를 증명한다:
-/// `HMAC(PSK, "nbeep-user-proof-v1" ‖ 핸드셰이크 해시 ‖ 역할)`. 해시가 세션마다 다르고
+/// `HMAC(PSK, "landchat-user-proof-v1" ‖ 핸드셰이크 해시 ‖ 역할)`. 해시가 세션마다 다르고
 /// 세션 암호문 안으로만 오가므로 재생·전달이 불가하고, 역할 바이트가 반사를 막는다.
 /// XX로 먼저 성립한 세션(부팅 경합·나중에 기능 켬)을 다시 걸지 않고 형제로 승격하는 통로.
 #[must_use]
@@ -275,7 +275,7 @@ impl UserKey {
         self.signing.verifying_key().to_bytes()
     }
 
-    /// `UserId = SHA-256("nbeep-user-id-v2" ‖ pub)`.
+    /// `UserId = SHA-256("landchat-user-id-v2" ‖ pub)`.
     #[must_use]
     pub fn user_id(&self) -> UserId {
         user_id_of(&self.public())

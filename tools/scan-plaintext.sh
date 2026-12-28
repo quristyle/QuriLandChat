@@ -2,7 +2,7 @@
 # scan-plaintext.sh — 데이터 폴더·로그 평문 스캐너(INS-7 · 11-04 · 49 J-3·J-4·J-5 · 17 §4-a 실증 3면 · W-11·W-12):
 #   ① 헤더 매직 — 비밀 파일은 전부 봉인 봉투여야 한다: `*.seg`(pending·keys = NBSE · history = **NBH2**(RL-7 2단 11-05 · 프레임마다 NBSE 봉투 ·
 #      첫 프레임 봉투까지 확인) 또는 v1 NBSE · trust.seg = NBTS · groups.seg = NBGS) ·
-#      `profile.sec` NBSE · `quarantine/**/*.beepq`·`.beepq.meta` NBSE · `identity.key` NBK1 · `user.key` NBSE. 평문 허용 = `settings.cfg`
+#      `profile.sec` NBSE · `quarantine/**/*.landchatq`·`.landchatq.meta` NBSE · `identity.key` NBK1 · `user.key` NBSE. 평문 허용 = `settings.cfg`
 #      (단 PII 키 `profile.email`·`profile.phone`·`user.passphrase`는 cfg에 없어야 — 사이드카 `profile.sec`가 맡는다) · `history/*.id`
 #      (공개 PeerId 32B) · `profiles/*.meta`(공개 아바타 키·보더) · `logs/*.log`(상태 문구만).
 #   ② 금칙 문자열 — 인자로 준 평문(메시지 본문·이메일·전화·파일명)이 **어느 파일에도**(로그 포함) 나오면 실패(grep -F · 바이너리 포함).
@@ -23,7 +23,7 @@ echo "▶ ① 헤더 매직: $D"
 [ -f "$D/identity.key" ] && expect "$D/identity.key" NBK1
 [ -f "$D/trust.seg" ] && expect "$D/trust.seg" NBTS
 [ -f "$D/groups.seg" ] && expect "$D/groups.seg" NBGS
-for f in "$D"/keys.seg "$D"/user.key "$D"/profile.sec "$D"/pending/*.seg "$D"/quarantine/*/*.beepq "$D"/quarantine/*/*.beepq.meta; do
+for f in "$D"/keys.seg "$D"/user.key "$D"/profile.sec "$D"/pending/*.seg "$D"/quarantine/*/*.landchatq "$D"/quarantine/*/*.landchatq.meta; do
   [ -f "$f" ] && expect "$f" NBSE
 done
 # 대화 기록(RL-7 2단 · f11561d): v2 = "NBH2" ‖ ver ‖ (len u32 ‖ NBSE 봉투)* — 머리 + **첫 프레임 봉투**(오프셋 9)까지 본다 · v1(단일 NBSE)은 관용.
@@ -42,7 +42,7 @@ done
 while IFS= read -r -d '' f; do
   rel=${f#$D/}
   case "$rel" in
-    identity.key|trust.seg|groups.seg|keys.seg|user.key|profile.sec|settings.cfg|history/*.seg|history/*.id|pending/*.seg|quarantine/*/*.beepq|quarantine/*/*.beepq.meta|profiles/*.meta|profiles/*.img|logs/*.log|*.tmp.*) ;;
+    identity.key|trust.seg|groups.seg|keys.seg|user.key|profile.sec|settings.cfg|history/*.seg|history/*.id|pending/*.seg|quarantine/*/*.landchatq|quarantine/*/*.landchatq.meta|profiles/*.meta|profiles/*.img|logs/*.log|*.tmp.*) ;;
     *) printf '  ⚠ %-48s 허용 목록 밖(봉인 여부 확인 필요)\n' "$rel" ;;
   esac
 done < <(find "$D" -type f -print0 2>/dev/null)
@@ -68,7 +68,7 @@ case "$(uname -s)" in
     while IFS= read -r -d '' f; do
       case "$(uname -s)" in Darwin) p=$(stat -f %Lp "$f") ;; *) p=$(stat -c %a "$f") ;; esac
       if [ "$p" = "600" ]; then printf '  ✓ %-48s %s\n' "${f#$D/}" "$p"; else printf '  ✗ %-48s %s(0600 아님)\n' "${f#$D/}" "$p"; bad=1; fi
-    done < <(find "$D" -type f \( -name '*.seg' -o -name '*.sec' -o -name '*.key' -o -name '*.beepq' -o -name '*.beepq.meta' \) -print0 2>/dev/null)
+    done < <(find "$D" -type f \( -name '*.seg' -o -name '*.sec' -o -name '*.key' -o -name '*.landchatq' -o -name '*.landchatq.meta' \) -print0 2>/dev/null)
     ;;
 esac
 [ "$bad" = 0 ] && echo "PASS scan-plaintext ($files 봉인 파일 · $D)" || { echo "FAIL scan-plaintext — $D"; exit 1; }

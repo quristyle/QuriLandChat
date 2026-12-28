@@ -3,11 +3,11 @@
 /// **M4-1 종단 실측 데모** — 봉인→격리 저장→상태 기계→실체화→OS 표식을 실파일로 관측.
 ///
 /// ⚠️ 데모 전용: 승인(Approve)을 자동 수행한다 — 제품 경로에는 자동 승인이 없다(FR-S-9 ·
-/// `nbeep-safe::state`가 타입으로 보장). 조립 지점 어댑터(DR-21): 해시 = `nbeep-crypto::sha256`,
-/// 표식 = `nbeep-plat::quarantine`(macOS 실물 · 그 외 미지원 명시).
+/// `landchat-safe::state`가 타입으로 보장). 조립 지점 어댑터(DR-21): 해시 = `landchat-crypto::sha256`,
+/// 표식 = `landchat-plat::quarantine`(macOS 실물 · 그 외 미지원 명시).
 pub(crate) fn quarantine_demo(src: &std::path::Path) {
-    use nbeep_safe::{
-        classify, friction_raised, step, Beepq, HashPort, MarkOutcome, MarkPort, Meta, QEvent,
+    use landchat_safe::{
+        classify, friction_raised, step, Landchatq, HashPort, MarkOutcome, MarkPort, Meta, QEvent,
         QState, QuarantineDir,
     };
 
@@ -15,14 +15,14 @@ pub(crate) fn quarantine_demo(src: &std::path::Path) {
     struct CryptoHash;
     impl HashPort for CryptoHash {
         fn sha256(&self, data: &[u8]) -> [u8; 32] {
-            nbeep_crypto::sha256(data)
+            landchat_crypto::sha256(data)
         }
     }
     /// OS 격리 표식 어댑터(macOS = com.apple.quarantine).
     struct OsMark;
     impl MarkPort for OsMark {
         fn apply(&self, path: &std::path::Path) -> std::io::Result<MarkOutcome> {
-            Ok(if nbeep_plat::quarantine::apply_quarantine_mark(path)? {
+            Ok(if landchat_plat::quarantine::apply_quarantine_mark(path)? {
                 MarkOutcome::Applied
             } else {
                 MarkOutcome::Unsupported
@@ -53,7 +53,7 @@ pub(crate) fn quarantine_demo(src: &std::path::Path) {
         v.mismatch
     );
 
-    // ② 봉인(.beepq) + 격리 저장.
+    // ② 봉인(.landchatq) + 격리 저장.
     let sha = CryptoHash.sha256(&original);
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -61,23 +61,23 @@ pub(crate) fn quarantine_demo(src: &std::path::Path) {
         .unwrap_or(0);
     let meta = Meta {
         orig_name: name.clone().into_bytes(),
-        declared_ext: nbeep_safe::risk::extension_of(&name),
+        declared_ext: landchat_safe::risk::extension_of(&name),
         declared_mime: String::new(),
         detected_kind: v.detected.name().into(),
         risk: v.risk,
-        sender: nbeep_core::PeerId::from_bytes([0u8; 32]), // 데모 — 실전은 세션 상대
+        sender: landchat_core::PeerId::from_bytes([0u8; 32]), // 데모 — 실전은 세션 상대
         received_at: now,
         expires_at: now + 7 * 24 * 3600,
-        scan: nbeep_core::ScanOutcome::Unavailable,
+        scan: landchat_core::ScanOutcome::Unavailable,
         xfer: String::new(),
     };
-    let sealed = Beepq::seal(&original, sha, &meta);
+    let sealed = Landchatq::seal(&original, sha, &meta);
     // 디스크 봉인(08-17 — GUI 게이트와 같은 문법 · 영속 신원 키).
     let (id, _) =
-        nbeep_crypto::keyfile::load_or_generate(&crate::app::data_dir().join("identity.key"))
+        landchat_crypto::keyfile::load_or_generate(&crate::app::data_dir().join("identity.key"))
             .expect("신원 키");
     let sealed =
-        nbeep_store::sealed::seal(crate::gate::SEAL_QUARANTINE, &id.wrap_secret(), &sealed)
+        landchat_store::sealed::seal(crate::gate::SEAL_QUARANTINE, &id.wrap_secret(), &sealed)
             .expect("봉인");
     let qdir = QuarantineDir::open(crate::gate::quarantine_root(crate::gate::CH_CLI)).unwrap();
     let qpath = qdir.save(&sha, &sealed).unwrap();
@@ -87,7 +87,7 @@ pub(crate) fn quarantine_demo(src: &std::path::Path) {
     let mut st = QState::Receiving;
     for ev in [
         QEvent::ReceiveComplete { hash_ok: true },
-        QEvent::Inspect(nbeep_core::ScanOutcome::Unavailable),
+        QEvent::Inspect(landchat_core::ScanOutcome::Unavailable),
     ] {
         st = step(st, ev).unwrap();
     }
@@ -98,8 +98,8 @@ pub(crate) fn quarantine_demo(src: &std::path::Path) {
     st = step(st, QEvent::Approve).unwrap(); // ⚠️ 데모 한정 자동 — 제품은 사용자 버튼만
 
     // ④ 실체화 + OS 표식(rename 직후).
-    let opened_bytes = crate::gate::read_beepq_bytes(&qpath, &id.wrap_secret()).expect("봉인 개봉");
-    let opened = Beepq::open(&opened_bytes).unwrap();
+    let opened_bytes = crate::gate::read_landchatq_bytes(&qpath, &id.wrap_secret()).expect("봉인 개봉");
+    let opened = Landchatq::open(&opened_bytes).unwrap();
     let dest = std::env::temp_dir().join("landchat-materialized");
     match QuarantineDir::materialize(&opened, &dest, &CryptoHash, &OsMark) {
         Ok(m) => {
@@ -109,7 +109,7 @@ pub(crate) fn quarantine_demo(src: &std::path::Path) {
                 m.path.display(),
                 m.mark
             );
-            println!("   (.beepq는 보존 — 재실체화·감사: {})", qpath.display());
+            println!("   (.landchatq는 보존 — 재실체화·감사: {})", qpath.display());
         }
         Err(e) => {
             st = step(st, QEvent::MaterializeFailed).unwrap();

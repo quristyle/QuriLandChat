@@ -35,7 +35,7 @@ Write-Host "설치 자리 = $dst (win · $profile)"
 
 # ── ① 종료 — 개발 인스턴스·imgdec 워커까지(exe 잠금 해제 · 자동 실행 슬롯 줄다리기 회피)
 Say "① 실행 중인 landchat 종료"
-$running = Get-Process landchat, nbeep-imgdec -ErrorAction SilentlyContinue
+$running = Get-Process landchat, landchat-imgdec -ErrorAction SilentlyContinue
 if ($running) {
     $running | Stop-Process -Force
     Start-Sleep -Milliseconds 800
@@ -44,15 +44,15 @@ if ($running) {
 
 # ── ② 빌드
 if (-not $NoBuild) {
-    Say "② $profile 빌드 (landchat + nbeep-imgdec)"
+    Say "② $profile 빌드 (landchat + landchat-imgdec)"
     Push-Location $root
     try {
-        if ($Debug) { cargo build -p landchat -p nbeep-imgdec } else { cargo build --release -p landchat -p nbeep-imgdec }
+        if ($Debug) { cargo build -p landchat -p landchat-imgdec } else { cargo build --release -p landchat -p landchat-imgdec }
         if ($LASTEXITCODE -ne 0) { throw "빌드 실패(exit $LASTEXITCODE)" }
     } finally { Pop-Location }
 } else { Say "② 빌드 건너뜀 (-NoBuild)" }
 $src = Join-Path $root "target\$profile"
-foreach ($f in "landchat.exe", "nbeep-imgdec.exe") {
+foreach ($f in "landchat.exe", "landchat-imgdec.exe") {
     if (-not (Test-Path (Join-Path $src $f))) { throw "산출물이 없다: $src\$f" }
 }
 
@@ -60,7 +60,7 @@ foreach ($f in "landchat.exe", "nbeep-imgdec.exe") {
 Say "③ 설치 자리 덮어쓰기 → $dst"
 function Sum($p) { (Get-FileHash -Algorithm MD5 $p).Hash.Substring(0, 12).ToLower() }
 $before = Sum (Join-Path $dst "landchat.exe")
-foreach ($f in "landchat.exe", "nbeep-imgdec.exe") {
+foreach ($f in "landchat.exe", "landchat-imgdec.exe") {
     Copy-Item (Join-Path $src $f) (Join-Path $dst $f) -Force
     Write-Host ("   복사: {0,-18} {1,12:N0} B" -f $f, (Get-Item (Join-Path $src $f)).Length)
 }

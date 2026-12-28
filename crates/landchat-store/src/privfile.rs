@@ -149,7 +149,7 @@ mod tests {
     use std::path::PathBuf;
 
     fn tmpdir(tag: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("nbeep-privfile-{}-{tag}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("landchat-privfile-{}-{tag}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         d

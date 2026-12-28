@@ -11,7 +11,7 @@ ReleaseDate: "@DATE@"
 Installers:
   - Architecture: x64
     InstallerUrl: https://github.com/SosomLab/landchat/releases/download/landchatd-v@VERSION@/landchatd-@VERSION@-windows-x64.zip
-    InstallerSha256: @SHA_BEEPD_WIN_X64@
+    InstallerSha256: @SHA_LANDCHATD_WIN_X64@
     NestedInstallerFiles:
       - RelativeFilePath: landchatd-@VERSION@-windows-x64\landchatd.exe
         PortableCommandAlias: landchatd

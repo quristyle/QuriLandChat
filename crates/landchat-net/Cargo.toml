@@ -1,5 +1,5 @@
 [package]
-name = "nbeep-net"
+name = "landchat-net"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -14,7 +14,7 @@ workspace = true
 testkit = []
 
 [dependencies]
-nbeep-core.workspace = true
+landchat-core.workspace = true
 socket2 = { version = "0.5", features = ["all"] }
 
 # 인터페이스 열거(M1-9 · netif) — getifaddrs. 이미 링크되는 시스템 라이브러리의

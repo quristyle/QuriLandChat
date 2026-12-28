@@ -9,8 +9,8 @@
 #![allow(clippy::unwrap_used)]
 
 use crate::transport::{Caps, ConnectError, DiscoveryEvent, PeerHint, Transport};
-use nbeep_core::link::{Link, LinkError};
-use nbeep_core::{DisplayName, PeerId};
+use landchat_core::link::{Link, LinkError};
+use landchat_core::{DisplayName, PeerId};
 use std::collections::HashMap;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
@@ -55,9 +55,9 @@ impl InMemoryBus {
             peer,
             name,
             caps,
-            gen: nbeep_core::SESSION_GEN,
-            origin: nbeep_core::HintOrigin::Local,
-            liveness: nbeep_core::Liveness::Advertised,
+            gen: landchat_core::SESSION_GEN,
+            origin: landchat_core::HintOrigin::Local,
+            liveness: landchat_core::Liveness::Advertised,
             source: 0,
             profile: None,
             instance: [0u8; 16],

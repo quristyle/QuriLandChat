@@ -8,8 +8,8 @@
 //! user relay store ui | decide detail trace | FAIL만`. 층 칩은 **끄고 켜는 집합**(상태 = `dev ` 접두가 없는 상태바 줄 ·
 //! `[전체]` = 전부 켬) · 수준 칩은 `dev` 줄에만 적용(`층/수준` 토큰 — 라벨은 번역하지 않는다 · 파일·grep과 같은 글자) ·
 //! `FAIL만` = `| FAIL ` 결과 줄만. 검색 토큰과 AND. 칩은 창 너비에 맞춰 줄바꿈(최소 너비 480에서 3줄).
-use nbeep_core::devlog::{Layer, Level, Rec};
-use nbeep_core::{t, Msg};
+use landchat_core::devlog::{Layer, Level, Rec};
+use landchat_core::{t, Msg};
 
 use crate::controls::{Button, Control as _, TextBox};
 use crate::draw::{DrawCtx, FontSlot};

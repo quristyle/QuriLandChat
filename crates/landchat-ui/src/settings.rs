@@ -25,7 +25,7 @@ use crate::event::{InputEvent, Key};
 use crate::geom::{Point, Rect};
 use crate::theme::Theme;
 use crate::widget::{Invalidations, Widget};
-use nbeep_core::{current_lang, tr, Lang, Msg};
+use landchat_core::{current_lang, tr, Lang, Msg};
 use std::collections::HashMap;
 
 /// 크기 콤보 후보(전 글꼴 영역 공용) — (값, 라벨 Msg). 작은 것→큰 것 순(사용자 확정 08-09).
@@ -432,11 +432,10 @@ fn draw_pw_icon(
 }
 
 /// 기본 off 토글 — 프로필 공개(DR-22 **기본 전부 비노출** · 옵트인). 미등록 토글은 on.
-// ★ M3-2d ① 확정(08-15 **사용자 확정 = 3-OS 공통 off**): `ui.close_to_tray`
-// 기본 꺼짐 — X = 종료(예측 가능성 우선). mac 관례 차등(빨간 버튼 = 유지)을
-// 권고했으나 사용자가 공통 off로 확정했다. 켜는 것은 설정 고급에서 옵트인.
+// ★ M3-2d ① 재확정(12-28 **사용자 확정 = 3-OS 공통 on**): `ui.close_to_tray`
+// 기본 켜짐 — X = 트레이로 내려감(상주 메신저 관례). 종전 기본 off(08-15 확정)를
+// 뒤집은 것이며, 끄는 것은 설정 일반-시스템에서 옵트아웃.
 const TOGGLE_DEFAULT_OFF: &[&str] = &[
-    "ui.close_to_tray",      // 닫기 = 트레이(M3-2d — 기본 off · 사용자 확정)
     "log.enabled",           // 상태 로그(M3-22 — 기본 off · 사용자 확정 08-18)
     "log.dev_mode",          // 개발자 상세 로그(docs/52 · 10-19 — 기본 off · 켜야 비용)
     "netmon.enabled",        // 네트워크 점검 기록(08-21 — 기본 off · 의도적으로 켤 때만)
@@ -454,7 +453,6 @@ const TOGGLE_DEFAULT_OFF: &[&str] = &[
 /// Radio 기본값 예외 — 표시 순서(오름차순 등)와 기본값이 다른 키만 등록.
 /// 미등록 키의 기본은 첫 옵션(기존 규약).
 const RADIO_DEFAULTS: &[(&str, &str)] = &[
-    ("ui.toolbar_size", "32"),
     ("xfer.send_max_mb", "unlimited"), // 발신 = 무제한 기본(08-18 — 스트리밍이라 안전)
     ("xfer.batch_max", "5"),           // 요청당 최대 파일 수 = 5 기본(08-20 확정)
     ("user.sync_lines", "200"),        // 따라잡기 스레드당 줄 = 종전 상수 D-32-4(10-19 설정화)
@@ -476,8 +474,6 @@ const RADIO_DEFAULTS: &[(&str, &str)] = &[
     ("ime.pre_clear_ms", "300"),
     ("ime.swallow_ms", "2000"),
     ("ime.selfcommit_ms", "1000"),
-    // 컨트롤 글리프 크기 — 기본 "크게"(사용자 확정 08-11 · 설정 Switch가 크게 보이도록).
-    ("ui.control_size", "l"),
     // 순간 메시지 HUD(11-02 · sql zoom.hud_* 이식 — 복사됨 캡슐): 우상단 · 유지 500 · 페이드 600 · 바탕 80% · 글자 100%.
     ("hud.pos", "tr"),
     ("hud.hold_ms", "500"),
@@ -1116,7 +1112,7 @@ pub fn registry() -> &'static [Entry] {
             ]),
             key: "ui.language",
         },
-        // 컨트롤 글리프 크기(체크·스위치·옵션박스 — 08-11 사용자 요청 · 기본 "크게").
+        // 컨트롤 글리프 크기(체크·스위치·옵션박스 — 기본 "작게" · 12-28 사용자 확정).
         Entry {
             cat: Msg::CatSystem,
             sub: None,
@@ -1961,7 +1957,7 @@ pub fn registry() -> &'static [Entry] {
         // ── 고급 — **가장 밑 배치**(08-15 사용자 확정 · 첫 등장 순서 = 사이드바 순서라
         //    close_to_tray를 여기로 내렸다) · 스위치 먼저, 행위(백업·복원·초기화) 마지막 ──
         // 시스템 시작 시 자동 실행(08-20 사용자 확정 — **기본 on** · 끄기는 옵트아웃).
-        // OS별 사용자 수준 등록(T0 무권한)은 nbeep-plat::autostart, 부팅 재동기화는
+        // OS별 사용자 수준 등록(T0 무권한)은 landchat-plat::autostart, 부팅 재동기화는
         // apply_boot_settings(포터블 경로 이동 대응 · DR-4).
         // 내 상태(10-19 사용자 요청) — 오프라인 = 상대가 네트워크에 없는 것처럼(광고 중단·세션 종료·
         // 연결 거절·서버 해제 · 발신은 대기 큐). 메뉴 ▸ 내 상태와 같은 키 · 소비처 = app apply_presence.
@@ -3224,7 +3220,7 @@ impl SettingsWidget {
             .find(|e| e.key == parent)
             .map_or(parent, |e| tr(lang, e.label));
         let text = match dep {
-            Dep::On => nbeep_core::tf(Msg::PrefsLockedBy, &[plabel]),
+            Dep::On => landchat_core::tf(Msg::PrefsLockedBy, &[plabel]),
             Dep::Eq(v) => {
                 // 부모 옵션의 표시 라벨(없으면 값 그대로).
                 let vlabel = registry()
@@ -3238,7 +3234,7 @@ impl SettingsWidget {
                         _ => None,
                     })
                     .unwrap_or(v);
-                nbeep_core::tf(Msg::PrefsLockedByValue, &[plabel, vlabel])
+                landchat_core::tf(Msg::PrefsLockedByValue, &[plabel, vlabel])
             }
         };
         Some((text, NoteTone::Plain))
@@ -3311,7 +3307,7 @@ impl SettingsWidget {
                 .then(|| tr(current_lang(), Msg::PrefsNoChanged).to_string());
         }
         (self.adv_hidden > 0)
-            .then(|| nbeep_core::tf(Msg::PrefsAdvancedHidden, &[&self.adv_hidden.to_string()]))
+            .then(|| landchat_core::tf(Msg::PrefsAdvancedHidden, &[&self.adv_hidden.to_string()]))
     }
 
     /// 사이드바·우측 행(컨트롤 포함)을 현재 상태(검색·선택·값)로 다시 만든다.
@@ -4479,7 +4475,7 @@ impl Widget for SettingsWidget {
             }
             InputEvent::MouseUp { .. } => {
                 // ctl 컨트롤은 **전부 "안에서 떼야" 확정**이다(Button·Switch·Combo·Carousel —
-                // 10-09 이관 · 종전 nbeep-ctl은 Button만 MouseUp이고 나머지는 MouseDown 완결이었다).
+                // 10-09 이관 · 종전 landchat-ctl은 Button만 MouseUp이고 나머지는 MouseDown 완결이었다).
                 // 잠긴 행은 MouseDown과 같은 기준으로 건너뛴다(누름이 없었으니 뗌도 무효).
                 let locked: Vec<bool> = self.rows.iter().map(|r| self.is_locked(r.idx)).collect();
                 for (row, lock) in self.rows.iter_mut().zip(locked) {
@@ -4843,7 +4839,7 @@ impl Widget for SettingsWidget {
                 .find(|d| !d.is_empty())
             {
                 ctx.select_font(FontSlot::Status, false);
-                let txt = nbeep_core::tf(Msg::LblDefaultValue, &[&def]);
+                let txt = landchat_core::tf(Msg::LblDefaultValue, &[&def]);
                 let tw = ctx.text_width(&txt);
                 let th = ctx.text_height();
                 // [초기화]/컨트롤과 겹치면 생략(좁은 카드).
@@ -5150,7 +5146,7 @@ mod tests {
     fn ch(c: char) -> InputEvent {
         InputEvent::Char { c, now_ms: 0 }
     }
-    /// 클릭 = 누름+뗌 한 쌍(ctl 컨트롤은 **MouseUp에서 확정** · 10-09 이관 — 종전 nbeep-ctl은 MouseDown).
+    /// 클릭 = 누름+뗌 한 쌍(ctl 컨트롤은 **MouseUp에서 확정** · 10-09 이관 — 종전 landchat-ctl은 MouseDown).
     fn click(x: i32, y: i32) -> [InputEvent; 2] {
         [
             InputEvent::MouseDown {

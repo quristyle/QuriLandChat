@@ -1,6 +1,6 @@
-//! `nbeep-relay` — 릴레이 **클라이언트 어댑터**(X-1·X-2b · [docs/32 §12-6·§13]). 와이어 v2(ADR-0016 · [docs/56]).
+//! `landchat-relay` — 릴레이 **클라이언트 어댑터**(X-1·X-2b · [docs/32 §12-6·§13]). 와이어 v2(ADR-0016 · [docs/56]).
 //!
-//! **와이어 정의는 [`nbeep_relay_proto`] 한 곳**이다 — 서버(`landchatd`)·이 어댑터·자매 프로젝트 `clip`
+//! **와이어 정의는 [`landchat_relay_proto`] 한 곳**이다 — 서버(`landchatd`)·이 어댑터·자매 프로젝트 `clip`
 //! (사본 · [docs/44 §7])이 같은 봉투+TLV 바이트를 쓴다. 이 크레이트는 **연결·핸드셰이크·세션 액터·채널·사다리**만 남긴다.
 //!
 //! ## 핸드셰이크(v2)
@@ -24,19 +24,19 @@
 //!
 //! ## 회전 RID (R-18 확대 방지 — [docs/32 §2-3])
 //!
-//! `RID = SHA-256("nbeep-rid-v1" ‖ 공개키 ‖ epoch_day)[..16]` — 서버에 `PeerId` 원본을
+//! `RID = SHA-256("landchat-rid-v1" ‖ 공개키 ‖ epoch_day)[..16]` — 서버에 `PeerId` 원본을
 //! 주지 않는다. 에폭은 UTC 일 단위이고, 시계 오차 흡수를 위해 **어제·오늘·내일 셋**을
 //! 등록한다([`rids_around`]) — 상대가 자기 시계의 "오늘"로 계산해도 반드시 겹친다.
 #![forbid(unsafe_code)]
 // 테스트 코드는 unwrap 허용(docs/13 §9 — 금지는 프로덕션 경로 한정).
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
-use nbeep_core::link::{Link, LinkError};
-use nbeep_core::session::{Session, SessionError};
-use nbeep_core::PeerId;
-use nbeep_crypto::{Identity, NoiseSession};
-use nbeep_net::TcpLink;
-pub use nbeep_relay_proto as proto;
+use landchat_core::link::{Link, LinkError};
+use landchat_core::session::{Session, SessionError};
+use landchat_core::PeerId;
+use landchat_crypto::{Identity, NoiseSession};
+use landchat_net::TcpLink;
+pub use landchat_relay_proto as proto;
 use proto::{Channel, Envelope, Kind, Presence, Problem};
 use sha2::{Digest as _, Sha256};
 use std::collections::HashMap;
@@ -63,7 +63,7 @@ pub const OBS_MAGIC: [u8; 4] = proto::udp_obs::MAGIC;
 pub const CLIENT_CAPS: u64 = proto::caps::ROSTER | proto::caps::UDP_OBSERVE;
 
 /// 링크 프레임 상한 — TCP·UDP 링크와 정합(Noise 상한).
-pub const MAX_FRAME: usize = nbeep_net::arq::MAX_FRAME;
+pub const MAX_FRAME: usize = landchat_net::arq::MAX_FRAME;
 
 /// 릴레이로 나르는 조각 상한 — 제어 세션 페이로드(Noise 상한 65519) − 헤더 여유.
 /// [`RelayLink`]는 이보다 큰 프레임을 투명하게 분할·조립한다(65535 프레임 수용).
@@ -72,7 +72,7 @@ pub const RELAY_CHUNK: usize = 32 * 1024;
 /// RID 유도 — 에폭은 UTC 일 번호. 내 공개키를 **이미 아는** 사람만 같은 값을 계산할 수
 /// 있다(릴레이는 새로운 만남을 주선하지 않는다 — [docs/32 §2-3]).
 ///
-/// ⚠️ **`"nbeep-rid-v1"` 은 앱 식별자다**([docs/44](../../../docs/44-clip-liaison.md)).
+/// ⚠️ **`"landchat-rid-v1"` 은 앱 식별자다**([docs/44](../../../docs/44-clip-liaison.md)).
 /// 자매 프로젝트 `clip`이 **같은 릴레이 서버를 쓰면서** `"nclip-rid-v1"` 을 쓴다 —
 /// 도메인 문자열이 다르기 때문에 두 앱 사용자가 **서로를 찾지 않는다**(앱 격리).
 /// 이 값을 바꾸면 격리가 깨지거나 앱 내부에서 서로를 못 찾게 되므로, 변경이 필요하면
@@ -81,7 +81,7 @@ pub const RELAY_CHUNK: usize = 32 * 1024;
 #[must_use]
 pub fn rid_for(peer: &PeerId, epoch_day: u64) -> Rid {
     let mut h = Sha256::new();
-    h.update(b"nbeep-rid-v1");
+    h.update(b"landchat-rid-v1");
     h.update(peer.as_bytes());
     h.update(epoch_day.to_be_bytes());
     let out = h.finalize();
@@ -132,7 +132,7 @@ pub fn rids_around(peer: &PeerId) -> [Rid; 3] {
     ]
 }
 
-// ── 와이어 = `nbeep-relay-proto`(v2) ───────────────────────────
+// ── 와이어 = `landchat-relay-proto`(v2) ───────────────────────────
 //
 // 제어 세션 프레임 = Envelope(kind u16 ‖ flags ‖ TLV). 모르는 핵심 kind는 Error{UnknownKind}로 **응답**하고
 // 확장 kind는 무시한다(ADR-0016 §2-1). v1 `C2s`/`S2c`(kind u8 + 고정 오프셋)는 삭제 — 호환 포기(사용자 11-07).
@@ -1135,7 +1135,7 @@ const HS_TIMEOUT_UDP: Duration = Duration::from_secs(5);
 /// 종단 핸드셰이크 대기(릴레이 단 — 마지막 단이라 넉넉히).
 const HS_TIMEOUT_RELAY: Duration = Duration::from_secs(10);
 
-/// 사다리의 어느 단으로 성립했나(표시·계측용 — 정책은 [`nbeep_core::PathClass`]가 담당).
+/// 사다리의 어느 단으로 성립했나(표시·계측용 — 정책은 [`landchat_core::PathClass`]가 담당).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PathTaken {
     /// 홀펀칭 UDP 직결(서버는 경로에서 빠졌다).
@@ -1151,7 +1151,7 @@ pub struct ViaSession {
     /// 탄 사다리 단.
     pub taken: PathTaken,
     /// 경로 등급 재료(성립 소켓 실주소 판정 — ADR-0006 §5-1-5).
-    pub path: nbeep_core::PathClass,
+    pub path: landchat_core::PathClass,
     /// ★ XXpsk3로 성립했는가(ADR-0015 · 상대가 같은 KP를 안다 = 같은 사용자).
     pub via_psk: bool,
 }
@@ -1247,8 +1247,8 @@ impl Link for PrefixedLink {
     }
 }
 
-fn class_of_link(link: &dyn Link, fallback: nbeep_core::PathClass) -> nbeep_core::PathClass {
-    link.remote_ip().map_or(fallback, nbeep_core::class_of_ip)
+fn class_of_link(link: &dyn Link, fallback: landchat_core::PathClass) -> landchat_core::PathClass {
+    link.remote_ip().map_or(fallback, landchat_core::class_of_ip)
 }
 
 /// **여는 쪽 사다리** — `dst`(상대 공개키)로 서버 랑데부 → 홀펀칭 시도 → 릴레이 폴백.
@@ -1297,7 +1297,7 @@ fn hs_initiate(
     boxed: Box<dyn Link>,
     id: &Identity,
     psk: Option<&[u8; 32]>,
-) -> Result<NoiseSession<Box<dyn Link>>, nbeep_core::session::SessionError> {
+) -> Result<NoiseSession<Box<dyn Link>>, landchat_core::session::SessionError> {
     match psk {
         Some(k) => NoiseSession::initiate_psk(boxed, id, k),
         None => NoiseSession::initiate(boxed, id),
@@ -1326,7 +1326,7 @@ fn connect_via_rids(
         LADDER_UDP => (PathTaken::Udp, udp_ip),
         _ => (PathTaken::Relay, Some(server_ip)),
     };
-    let path = ip.map_or(nbeep_core::PathClass::Remote, nbeep_core::class_of_ip);
+    let path = ip.map_or(landchat_core::PathClass::Remote, landchat_core::class_of_ip);
     finish_via(session, taken, path, expect, psk.is_some())
 }
 
@@ -1369,7 +1369,7 @@ pub(crate) fn open_ladder(
             (Some(s), Some(ep)) => s
                 .try_clone()
                 .ok()
-                .and_then(|sc| nbeep_net::UdpLink::punch(sc, ep, PUNCH_WINDOW).ok()),
+                .and_then(|sc| landchat_net::UdpLink::punch(sc, ep, PUNCH_WINDOW).ok()),
             _ => None,
         };
         return Ok(LadderLink::new(udp, relay, client.server_addr().ip()));
@@ -1386,7 +1386,7 @@ pub(crate) fn open_ladder(
 /// 핸드셰이크 상한(`HS_TIMEOUT_UDP` 5s / `HS_TIMEOUT_RELAY` 10s)이고, 소비자가 건 타임아웃은 고정 뒤 그 단에 적용된다.
 pub struct LadderLink {
     /// 1단 후보(펀치 성립) — 확정 전 실패하거나 2단 고정 뒤 버린다.
-    udp: Option<nbeep_net::UdpLink>,
+    udp: Option<landchat_net::UdpLink>,
     /// 2단(릴레이 채널) — 1단 고정 뒤 버린다.
     relay: Option<RelayLink>,
     /// 고정된 단(`LADDER_*`) — 핸드셰이크 뒤 호출자가 읽을 수 있게 공유.
@@ -1410,7 +1410,7 @@ impl core::fmt::Debug for LadderLink {
 }
 
 impl LadderLink {
-    fn new(udp: Option<nbeep_net::UdpLink>, relay: RelayLink, server_ip: IpAddr) -> Self {
+    fn new(udp: Option<landchat_net::UdpLink>, relay: RelayLink, server_ip: IpAddr) -> Self {
         Self {
             udp,
             relay: Some(relay),
@@ -1546,11 +1546,11 @@ impl Link for LadderLink {
 fn finish_via(
     mut session: NoiseSession<Box<dyn Link>>,
     taken: PathTaken,
-    path: nbeep_core::PathClass,
+    path: landchat_core::PathClass,
     expect: Option<&PeerId>,
     via_psk: bool,
 ) -> Result<ViaSession, ViaError> {
-    use nbeep_core::Session as _;
+    use landchat_core::Session as _;
     if let Some(dst) = expect {
         if session.peer() != *dst {
             return Err(ViaError::WrongPeer); // RID 충돌·오지정 — 인증된 키가 근거다
@@ -1580,7 +1580,7 @@ pub fn accept_via(
     psk: Option<&[u8; 32]>,
 ) -> Result<ViaSession, ViaError> {
     let (link, taken) = accept_link_via(client, inc, punch, deadline)?;
-    let path = class_of_link(&*link, nbeep_core::PathClass::Remote);
+    let path = class_of_link(&*link, landchat_core::PathClass::Remote);
     accept_on(link, id, taken, path, psk)
 }
 
@@ -1605,7 +1605,7 @@ pub(crate) fn accept_link_via(
         (true, Some(ep)) => fresh_probed_sock(client).ok().map(|sock| {
             let (tx, rx) = std::sync::mpsc::channel();
             std::thread::spawn(move || {
-                let _ = tx.send(nbeep_net::UdpLink::punch(sock, ep, PUNCH_WINDOW));
+                let _ = tx.send(landchat_net::UdpLink::punch(sock, ep, PUNCH_WINDOW));
             });
             rx
         }),
@@ -1614,7 +1614,7 @@ pub(crate) fn accept_link_via(
     inc_accept(&link);
     let _ = link.set_recv_timeout(Some(Duration::from_millis(100)));
     let start = std::time::Instant::now();
-    let mut udp: Option<nbeep_net::UdpLink> = None;
+    let mut udp: Option<landchat_net::UdpLink> = None;
     let mut punch_pending = punch_rx.is_some();
     let mut relay_alive = true;
     loop {
@@ -1679,10 +1679,10 @@ fn accept_on(
     mut link: Box<dyn Link>,
     id: &Identity,
     taken: PathTaken,
-    path: nbeep_core::PathClass,
+    path: landchat_core::PathClass,
     psk: Option<&[u8; 32]>,
 ) -> Result<ViaSession, ViaError> {
-    use nbeep_core::Session as _;
+    use landchat_core::Session as _;
     let _ = link.set_recv_timeout(Some(HS_TIMEOUT_UDP));
     // XX/XXpsk3는 첫 메시지로 가른다(ADR-0015 §3-3 · 왕복 0).
     match NoiseSession::accept_any(link, id, psk) {
@@ -1816,7 +1816,7 @@ pub mod pinfile {
 /// 호스트명은 DNS로 해석한다(DR-19의 DDNS 경로).
 #[must_use]
 pub fn resolve_server(raw: &str) -> Option<(String, SocketAddr)> {
-    if let Some(n) = nbeep_core::endpoint::normalize_endpoint(raw, DEFAULT_RELAY_PORT) {
+    if let Some(n) = landchat_core::endpoint::normalize_endpoint(raw, DEFAULT_RELAY_PORT) {
         if let Ok(sa) = n.parse::<SocketAddr>() {
             return Some((n, sa));
         }

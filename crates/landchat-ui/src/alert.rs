@@ -53,7 +53,7 @@ impl AlertWidget {
             scale: 1.0,
             title: title.into(),
             message: message.into(),
-            ok: Button::new(nbeep_core::t(nbeep_core::Msg::ActOk)),
+            ok: Button::new(landchat_core::t(landchat_core::Msg::ActOk)),
             no: None,
             third: None,
             check: None,

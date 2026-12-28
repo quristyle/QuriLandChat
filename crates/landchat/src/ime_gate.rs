@@ -18,8 +18,8 @@
 // unreachable_pub: 바이너리 크레이트 내부 모듈이라 pub이 밖에 안 닿는다(문서 의도용).
 #![allow(dead_code, unreachable_pub)]
 
-use nbeep_ui::event::Key;
-use nbeep_ui::hangul::{self, Composer};
+use landchat_ui::event::Key;
+use landchat_ui::hangul::{self, Composer};
 
 /// IME 중재 기준값 일습(08-15 사용자 요청 — **전부 설정에서 조정 가능**).
 /// 기본값은 08-13~15 실측으로 굳힌 값들이다. 타이밍 상수는 기계·IME 버전에 따라

@@ -10,11 +10,11 @@
 //! NTFS 전용 — FAT/exFAT 볼륨(USB 등)에선 쓰기가 실패하고 **오류를 그대로 보고**한다
 //! (macOS xattr 미지원 볼륨과 같은 정책 — 조용히 삼키지 않는다).
 //! Linux(L-2 · 11-06): **`user.xdg.origin.url` 확장 속성**(freedesktop 다운로드 관례) — 값은 앱 식별 URI
-//! `LINUX_ORIGIN_URL` 하나(발신자·경로 없음 — 봉투 원리 · cfg(linux) 상수라 링크 아님). 1차 방어는 실행 비트 미부여(nbeep-safe 실체화)이고
+//! `LINUX_ORIGIN_URL` 하나(발신자·경로 없음 — 봉투 원리 · cfg(linux) 상수라 링크 아님). 1차 방어는 실행 비트 미부여(landchat-safe 실체화)이고
 //! 표식은 "지원하면 부기"([docs/11 §5]) — `user.*` xattr을 거부하는 파일시스템(vfat · 6.6 이전 tmpfs 등)은
 //! `ENOTSUP`를 **미지원(false)** 으로 보고한다(그 외 오류는 그대로). 그 밖의 플랫폼은 미지원을 **명시**한다.
 //!
-//! 어댑터 함수만 노출한다 — 도메인 포트(`nbeep-safe::MarkPort`)에는 조립 지점(bin)이 꽂는다
+//! 어댑터 함수만 노출한다 — 도메인 포트(`landchat-safe::MarkPort`)에는 조립 지점(bin)이 꽂는다
 //! (DR-21 — 이 크레이트는 도메인을 모른다).
 
 use std::io;
@@ -143,7 +143,7 @@ mod linux_tests {
 
     #[test]
     fn mark_is_written_readable_and_idempotent_or_reported_unsupported() {
-        let dir = std::env::temp_dir().join(format!("nbeep-plat-q-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("landchat-plat-q-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let f = dir.join("marked.txt");
         std::fs::write(&f, b"payload").unwrap();
@@ -172,7 +172,7 @@ mod win_tests {
     /// ADS를 실제로 읽어 확인(실측 — 추정 금지). 파일 본문은 그대로여야 한다.
     #[test]
     fn motw_ads_is_written_and_readable() {
-        let dir = std::env::temp_dir().join(format!("nbeep-plat-motw-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("landchat-plat-motw-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let f = dir.join("marked.txt");
         std::fs::write(&f, b"payload").unwrap();
@@ -220,7 +220,7 @@ mod tests {
 
     #[test]
     fn mark_is_written_and_readable() {
-        let dir = std::env::temp_dir().join(format!("nbeep-plat-q-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("landchat-plat-q-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let f = dir.join("marked.txt");
         std::fs::write(&f, b"payload").unwrap();

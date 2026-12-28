@@ -13,8 +13,8 @@ Install-ChocolateyZipPackage `
   -Checksum64  '@SHA_WIN_X64_PORTABLE@' -ChecksumType64 'sha256' `
   -UnzipLocation $toolsDir
 
-# nbeep-imgdec (sandboxed image decoding, M4-5) is a helper executable the main
+# landchat-imgdec (sandboxed image decoding, M4-5) is a helper executable the main
 # program invokes from its sibling path — it is not a user command, so no shim.
-Get-ChildItem $toolsDir -Recurse -Filter 'nbeep-imgdec.exe' | ForEach-Object {
+Get-ChildItem $toolsDir -Recurse -Filter 'landchat-imgdec.exe' | ForEach-Object {
   New-Item -ItemType File -Path "$($_.FullName).ignore" -Force | Out-Null
 }

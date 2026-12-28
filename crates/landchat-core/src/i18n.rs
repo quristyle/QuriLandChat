@@ -1561,7 +1561,7 @@ pub enum Msg {
     ValTypeaheadRange,
     /// 상태줄: 주소를 클립보드에 복사했다(파일 선택기 · 연락처 복사).
     NoteAddrCopied,
-    // ── P3 file dialog(10-09 · docs/50 · dlg FilePicker 라벨·필터 · nbeep-ui picker_win) ──
+    // ── P3 file dialog(10-09 · docs/50 · dlg FilePicker 라벨·필터 · landchat-ui picker_win) ──
     /// 파일 이름 라벨.
     PkFileName,
     /// 파일 형식 라벨.

@@ -8,7 +8,7 @@ set "BIN_DIR=%~dp0target\debug"
 if /i "%~1"=="--stop" (
     echo Stopping LandChat multi-test instances...
     taskkill /F /IM landchat.exe >nul 2>&1
-    taskkill /F /IM nbeep-imgdec.exe >nul 2>&1
+    taskkill /F /IM landchat-imgdec.exe >nul 2>&1
     echo Done.
     exit /b 0
 )
@@ -23,13 +23,13 @@ if errorlevel 1 (
 if /i "%~1"=="--fresh" (
     echo Cleaning previous multi-test folders...
     taskkill /F /IM landchat.exe >nul 2>&1
-    taskkill /F /IM nbeep-imgdec.exe >nul 2>&1
+    taskkill /F /IM landchat-imgdec.exe >nul 2>&1
     if exist "%MULTI_DIR%" rmdir /s /q "%MULTI_DIR%"
 )
 
 if /i not "%~1"=="--no-build" (
-    echo Building landchat and nbeep-imgdec...
-    cargo build -p landchat -p nbeep-imgdec
+    echo Building landchat and landchat-imgdec...
+    cargo build -p landchat -p landchat-imgdec
     if errorlevel 1 (
         echo.
         echo [ERROR] Build failed with error code %errorlevel%.
@@ -49,8 +49,8 @@ set "NO_AUTOSTART=1"
 for %%U in (userA userB userC) do (
     if not exist "%MULTI_DIR%\%%U" mkdir "%MULTI_DIR%\%%U"
     copy /Y "%BIN_DIR%\landchat.exe" "%MULTI_DIR%\%%U\landchat.exe" >nul
-    if exist "%BIN_DIR%\nbeep-imgdec.exe" (
-        copy /Y "%BIN_DIR%\nbeep-imgdec.exe" "%MULTI_DIR%\%%U\nbeep-imgdec.exe" >nul
+    if exist "%BIN_DIR%\landchat-imgdec.exe" (
+        copy /Y "%BIN_DIR%\landchat-imgdec.exe" "%MULTI_DIR%\%%U\landchat-imgdec.exe" >nul
     )
 )
 

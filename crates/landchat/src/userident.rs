@@ -11,8 +11,8 @@
 //! - 성공 시 재료는 **노출되지 않게 보관** — 암호는 `profile.sec` 봉인 사이드카(PII_KEYS),
 //!   UserKey는 `user.key`(K_wrap_user 봉인 · 0600) · 로그·상태바에는 핸들과 UserId 지문만.
 
-use nbeep_core::{PeerId, UserId};
-use nbeep_crypto::userkey::{KeyMaterial, UserKey, USERKEY_LEN};
+use landchat_core::{PeerId, UserId};
+use landchat_crypto::userkey::{KeyMaterial, UserKey, USERKEY_LEN};
 use std::path::Path;
 
 /// 핸들 길이(문자 수) 범위.
@@ -255,8 +255,8 @@ pub(crate) fn seal_key(
     key: &UserKey,
     created_at: u64,
 ) -> Result<Vec<u8>, String> {
-    nbeep_store::sealed::seal(seal_domain, wrap, &key_payload(key, created_at))
-        .map_err(|e| nbeep_core::tf(nbeep_core::Msg::UserKeySealFailed, &[&e.to_string()]))
+    landchat_store::sealed::seal(seal_domain, wrap, &key_payload(key, created_at))
+        .map_err(|e| landchat_core::tf(landchat_core::Msg::UserKeySealFailed, &[&e.to_string()]))
 }
 
 /// 봉인본 열기(파일·와이어 공용).
@@ -265,7 +265,7 @@ pub(crate) fn open_key(
     wrap: &[u8; 32],
     sealed: &[u8],
 ) -> Option<(UserKey, Option<u64>)> {
-    let plain = nbeep_store::sealed::open(seal_domain, wrap, sealed)?;
+    let plain = landchat_store::sealed::open(seal_domain, wrap, sealed)?;
     parse_key_payload(&plain)
 }
 
@@ -338,9 +338,9 @@ impl ServerKind {
     #[must_use]
     pub(crate) fn resolve(
         setting: &str,
-        negotiated: Option<nbeep_relay::proto::ServerType>,
+        negotiated: Option<landchat_relay::proto::ServerType>,
     ) -> Self {
-        use nbeep_relay::proto::ServerType;
+        use landchat_relay::proto::ServerType;
         match (setting, negotiated) {
             ("auto" | "", Some(ServerType::Content)) => Self::Content,
             ("auto" | "", Some(ServerType::Relay | ServerType::Admin)) => Self::Relay,
@@ -561,13 +561,13 @@ pub(crate) fn derive_and_load(
     held: Option<(&UserKey, u64)>,
 ) -> Result<TestOk, String> {
     let material = KeyMaterial::derive(normalize_handle(handle), pass)
-        .ok_or_else(|| nbeep_core::t(nbeep_core::Msg::UserNeedHandlePass).to_string())?;
+        .ok_or_else(|| landchat_core::t(landchat_core::Msg::UserNeedHandlePass).to_string())?;
     let wrap = material.wrap_key();
     let seal_to_file = |key: &UserKey, created_at: u64| -> Result<(), String> {
         let env = seal_key(seal_domain, &wrap, key, created_at)?;
         debug_assert!(env.len() > USERKEY_LEN);
-        nbeep_store::privfile::write_atomic(key_path, &env)
-            .map_err(|e| nbeep_core::tf(nbeep_core::Msg::UserKeySaveFailed, &[&e.to_string()]))
+        landchat_store::privfile::write_atomic(key_path, &env)
+            .map_err(|e| landchat_core::tf(landchat_core::Msg::UserKeySaveFailed, &[&e.to_string()]))
     };
     let (held_key, held_at) = match held {
         Some((k, at)) => (Some(k), at),
@@ -575,9 +575,9 @@ pub(crate) fn derive_and_load(
     };
     match std::fs::read(key_path) {
         Ok(bytes) => {
-            if nbeep_store::sealed::open(seal_domain, &wrap, &bytes).is_some() {
+            if landchat_store::sealed::open(seal_domain, &wrap, &bytes).is_some() {
                 let (key, at) = open_key(seal_domain, &wrap, &bytes)
-                    .ok_or_else(|| nbeep_core::t(nbeep_core::Msg::UserKeyCorrupt).to_string())?;
+                    .ok_or_else(|| landchat_core::t(landchat_core::Msg::UserKeyCorrupt).to_string())?;
                 let created_at = match at {
                     Some(t) => t,
                     None => {
@@ -603,14 +603,14 @@ pub(crate) fn derive_and_load(
                     created_at: held_at,
                 });
             }
-            Err(nbeep_core::t(nbeep_core::Msg::UserKeyOtherPass).to_string())
+            Err(landchat_core::t(landchat_core::Msg::UserKeyOtherPass).to_string())
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             let (key, created, created_at) = match held_key {
                 Some(k) => (k.clone(), false, held_at),
                 None => (
                     UserKey::generate().map_err(|e| {
-                        nbeep_core::tf(nbeep_core::Msg::RngFailed, &[&e.to_string()])
+                        landchat_core::tf(landchat_core::Msg::RngFailed, &[&e.to_string()])
                     })?,
                     true,
                     now_ms(),
@@ -624,8 +624,8 @@ pub(crate) fn derive_and_load(
                 created_at,
             })
         }
-        Err(e) => Err(nbeep_core::tf(
-            nbeep_core::Msg::UserKeyReadFailed,
+        Err(e) => Err(landchat_core::tf(
+            landchat_core::Msg::UserKeyReadFailed,
             &[&e.to_string()],
         )),
     }
@@ -939,7 +939,7 @@ mod tests {
         let err = derive_and_load("kiros33", "other-pass-9999", &p, dom, None).unwrap_err();
         assert_eq!(
             err,
-            nbeep_core::t(nbeep_core::Msg::UserKeyOtherPass),
+            landchat_core::t(landchat_core::Msg::UserKeyOtherPass),
             "{err}"
         );
         // ★ 쥔 키가 있으면 새 암호로 재래핑 — UserId 불변(암호 변경 ≠ 신원 변경).

@@ -16,7 +16,7 @@ use crate::event::InputEvent;
 use crate::geom::{Point, Rect};
 use crate::theme::{IconImage, Theme};
 use crate::widget::{Invalidations, Widget};
-use nbeep_core::{t, Msg};
+use landchat_core::{t, Msg};
 use std::rc::Rc;
 
 /// 바 높이(논리 px) — 08-23 3차: 아이콘 20 확정에 맞춰 26→30(칩 정사각이

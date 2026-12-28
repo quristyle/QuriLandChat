@@ -15,9 +15,9 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 
-use nbeep_core::mux::StreamId;
-use nbeep_core::{ChatMessage, MessageBody, MuxSession, ProfileMsg, Session as _, XferMsg};
-use nbeep_net::TcpLink;
+use landchat_core::mux::StreamId;
+use landchat_core::{ChatMessage, MessageBody, MuxSession, ProfileMsg, Session as _, XferMsg};
+use landchat_net::TcpLink;
 
 /// 와이어에 실려서는 안 되는 평문 마커 — 우연 일치가 불가능한 무작위성 문자열.
 const MARK_CHAT: &str = "PLAINTEXT-CANARY-chat-7f3a9d";
@@ -73,10 +73,10 @@ fn session_wire_carries_no_plaintext() {
     let listener = TcpListener::bind("127.0.0.1:0").expect("B 바인드");
     let b_addr = listener.local_addr().expect("주소");
     let b = std::thread::spawn(move || {
-        let id_b = nbeep_crypto::Identity::generate();
+        let id_b = landchat_crypto::Identity::generate();
         let (s, _) = listener.accept().expect("accept");
         let link = TcpLink::new(s).expect("링크");
-        let session = nbeep_crypto::NoiseSession::accept(link, &id_b).expect("핸드셰이크");
+        let session = landchat_crypto::NoiseSession::accept(link, &id_b).expect("핸드셰이크");
         let peer_a = session.peer();
         let mut mux = MuxSession::new(session);
         // 도달 검증(빈 테스트 방지) — 3종을 받는다(도착 순서 무관 recv_any).
@@ -122,9 +122,9 @@ fn session_wire_carries_no_plaintext() {
 
     // ── 릴레이(캡처) + 종단 A(개시측) ──
     let (relay_addr, captured) = spawn_relay(b_addr);
-    let id_a = nbeep_crypto::Identity::generate();
+    let id_a = landchat_crypto::Identity::generate();
     let link = TcpLink::new(TcpStream::connect(relay_addr).expect("connect")).expect("링크");
-    let session = nbeep_crypto::NoiseSession::initiate(link, &id_a).expect("핸드셰이크");
+    let session = landchat_crypto::NoiseSession::initiate(link, &id_a).expect("핸드셰이크");
     let mut mux = MuxSession::new(session);
 
     // 실경로 인코딩 그대로 3종 송신(대화·프로필·파일 오퍼).
@@ -132,7 +132,7 @@ fn session_wire_carries_no_plaintext() {
         seq: 1,
         sender_device: id_a.peer_id(),
         body: MessageBody::Text(MARK_CHAT.to_string()),
-        importance: nbeep_core::Importance::Normal,
+        importance: landchat_core::Importance::Normal,
         broadcast: false,
     };
     mux.send(StreamId::Chat, &chat.encode()).expect("chat 송신");
@@ -184,5 +184,5 @@ fn session_wire_carries_no_plaintext() {
     }
 }
 
-// 발견 브로드캐스트의 프로필 부재는 타입이 보장한다 — `nbeep_net::Packet`에
+// 발견 브로드캐스트의 프로필 부재는 타입이 보장한다 — `landchat_net::Packet`에
 // 프로필 필드 자체가 없다(DR-22). 필드가 생기는 순간 이 주석이 회귀의 자리다.

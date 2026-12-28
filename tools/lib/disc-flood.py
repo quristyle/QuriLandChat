@@ -5,7 +5,7 @@
 그 바이트 그대로 발견 그룹(239.255.77.77:47100 · TTL 1)에 <pps>로 <초> 동안 다시 뿌린다.
 발견 패킷은 서명 없는 힌트라(docs/08 §2) 재전송이 곧 "같은 상대의 광고 폭주"다 — 패킷을 지어내지 않는다.
 
-와이어(crates/nbeep-net/src/wire.rs): magic "NXBP" · ver · type(2 = Announce) · … · name_len@70 · name@71.
+와이어(crates/landchat-net/src/wire.rs): magic "NXBP" · ver · type(2 = Announce) · … · name_len@70 · name@71.
 
 사용: disc-flood.py <표시 이름> <pps> <초> [대기 상한 초=20]
 출력: `captured len=<n>` · `sent=<n> secs=<s> pps=<실측>` · 실패 = 종료 코드 1.

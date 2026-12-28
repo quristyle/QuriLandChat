@@ -5,12 +5,12 @@
     python tools/check-arch.py --list     # 워크스페이스 크레이트별 normal 의존 전부
 
 ① 의존 방향(cargo metadata --locked · normal 의존 · 전이 포함):
-   - nbeep-core = 의존 **0**(순수 도메인 — 외부 크레이트 타입이 포트에 들어올 길 자체가 없다).
-   - nbeep-{net,store,crypto,plat,safe,relay} = 표현·앱 금지(nbeep-ui · landchat · winit · softbuffer · ctl · dlg) —
+   - landchat-core = 의존 **0**(순수 도메인 — 외부 크레이트 타입이 포트에 들어올 길 자체가 없다).
+   - landchat-{net,store,crypto,plat,safe,relay} = 표현·앱 금지(landchat-ui · landchat · winit · softbuffer · ctl · dlg) —
      래스터 원시 gfx·폰트 font는 재료라 플랫폼 층이 써도 된다.
-   - nbeep-ui(표현) = 전송·저장·암호·앱 금지(nbeep-net · nbeep-store · nbeep-crypto · nbeep-relay · landchat · winit).
-   - ctl(공용 컨트롤 · 형제) = 앱 도메인 금지(nbeep-* · landchat).
-② 포트 파일(nbeep-core의 trait 정의: ports.rs · link.rs · session.rs · pipeline.rs · trust.rs)에 외부 크레이트 경로 0 —
+   - landchat-ui(표현) = 전송·저장·암호·앱 금지(landchat-net · landchat-store · landchat-crypto · landchat-relay · landchat · winit).
+   - ctl(공용 컨트롤 · 형제) = 앱 도메인 금지(landchat-* · landchat).
+② 포트 파일(landchat-core의 trait 정의: ports.rs · link.rs · session.rs · pipeline.rs · trust.rs)에 외부 크레이트 경로 0 —
    `use`는 std/core/alloc/crate/super/self만 · 본문에 `<외부크레이트>::` 0(외부 = 워크스페이스 비멤버 패키지 이름 전부).
 """
 import json
@@ -21,17 +21,17 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FORBID = {
-    "nbeep-core": None,  # None = 의존 0
-    # 표현 = 위젯(nbeep-ui)·컨트롤(ctl)·대화상자(dlg)·창(winit·softbuffer)·앱. 래스터 원시(gfx)·폰트(font)는
-    # 표현이 아니라 재료라 플랫폼 층(nbeep-plat → font → gfx)이 써도 된다(11-04 첫 실행에서 가른 경계).
-    "nbeep-net": {"nbeep-ui", "landchat", "winit", "softbuffer", "ctl", "dlg"},
-    "nbeep-store": {"nbeep-ui", "landchat", "winit", "softbuffer", "ctl", "dlg"},
-    "nbeep-crypto": {"nbeep-ui", "landchat", "winit", "softbuffer", "ctl", "dlg"},
-    "nbeep-plat": {"nbeep-ui", "landchat", "winit", "softbuffer", "ctl", "dlg"},
-    "nbeep-safe": {"nbeep-ui", "landchat", "winit", "softbuffer", "ctl", "dlg"},
-    "nbeep-relay": {"nbeep-ui", "landchat", "winit", "softbuffer", "ctl", "dlg"},
-    "nbeep-ui": {"nbeep-net", "nbeep-store", "nbeep-crypto", "nbeep-relay", "landchat", "winit", "softbuffer"},
-    "ctl": {"landchat", "nbeep-core", "nbeep-ui", "nbeep-net", "nbeep-store", "nbeep-crypto", "nbeep-plat"},
+    "landchat-core": None,  # None = 의존 0
+    # 표현 = 위젯(landchat-ui)·컨트롤(ctl)·대화상자(dlg)·창(winit·softbuffer)·앱. 래스터 원시(gfx)·폰트(font)는
+    # 표현이 아니라 재료라 플랫폼 층(landchat-plat → font → gfx)이 써도 된다(11-04 첫 실행에서 가른 경계).
+    "landchat-net": {"landchat-ui", "landchat", "winit", "softbuffer", "ctl", "dlg"},
+    "landchat-store": {"landchat-ui", "landchat", "winit", "softbuffer", "ctl", "dlg"},
+    "landchat-crypto": {"landchat-ui", "landchat", "winit", "softbuffer", "ctl", "dlg"},
+    "landchat-plat": {"landchat-ui", "landchat", "winit", "softbuffer", "ctl", "dlg"},
+    "landchat-safe": {"landchat-ui", "landchat", "winit", "softbuffer", "ctl", "dlg"},
+    "landchat-relay": {"landchat-ui", "landchat", "winit", "softbuffer", "ctl", "dlg"},
+    "landchat-ui": {"landchat-net", "landchat-store", "landchat-crypto", "landchat-relay", "landchat", "winit", "softbuffer"},
+    "ctl": {"landchat", "landchat-core", "landchat-ui", "landchat-net", "landchat-store", "landchat-crypto", "landchat-plat"},
 }
 PORT_FILES = ["ports.rs", "link.rs", "session.rs", "pipeline.rs", "trust.rs"]
 STD_ROOTS = ("std", "core", "alloc", "crate", "super", "self")
@@ -97,7 +97,7 @@ def main() -> int:
                 print(f"  ✓ {name}: 금지 의존 없음({len(deps)}개 검사)")
     # ② 포트 파일 외부 타입 0.
     external = {p["name"].replace("-", "_") for p in meta["packages"] if p["id"] not in members}
-    port_dir = os.path.join(ROOT, "crates", "nbeep-core", "src")
+    port_dir = os.path.join(ROOT, "crates", "landchat-core", "src")
     for f in PORT_FILES:
         path = os.path.join(port_dir, f)
         if not os.path.exists(path):

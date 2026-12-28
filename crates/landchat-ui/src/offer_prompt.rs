@@ -16,7 +16,7 @@ use crate::event::InputEvent;
 use crate::geom::Rect;
 use crate::theme::Theme;
 use crate::widget::{Invalidations, Widget};
-use nbeep_core::{t, tf, Msg};
+use landchat_core::{t, tf, Msg};
 
 /// 화면에 띄울 제안 정보(호스트가 채운다).
 #[derive(Clone, Debug)]

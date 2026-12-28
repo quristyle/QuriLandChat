@@ -6,7 +6,7 @@
 //! 팬아웃하고 **첫 Accept**가 채널을 잡는다 — 나머지 후보에는 `ChClosed`. 후보 전원이 거절(CloseCh)하면 여는 쪽에 `Busy`.
 
 use crate::{ConnId, Shared};
-use nbeep_relay_proto::{BindMode, Channel, ErrorCode, Kind, Rid, STATUS_OK};
+use landchat_relay_proto::{BindMode, Channel, ErrorCode, Kind, Rid, STATUS_OK};
 use std::net::SocketAddr;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;

@@ -1,7 +1,7 @@
-//! `nbeep-net` — 전송·발견 (Transport 어댑터).
+//! `landchat-net` — 전송·발견 (Transport 어댑터).
 //!
 //! L1~L4 직접 제어([docs/06]) · 발견 폴백 S1~S6 · TCP `Link` 생성 · 재연결.
-//! [`nbeep_core`]가 쓰는 전송을 구현하는 **어댑터**다.
+//! [`landchat_core`]가 쓰는 전송을 구현하는 **어댑터**다.
 //!
 //! **경계 규칙([docs/09] ADR-0003)** — 이 크레이트가 지키는 불변식:
 //! 1. `Locator`(IP·포트)는 이 크레이트 **밖으로 나가지 않는다**(`pub(crate)`).
@@ -32,7 +32,7 @@ pub mod inmem;
 
 // `Link`/`LinkError`는 core 소유(Session이 net을 몰라도 되게 — [docs/09]). 편의 재수출.
 pub use local::{LocalDirect, DEFAULT_SESSION_PORT};
-pub use nbeep_core::link::{Link, LinkError};
+pub use landchat_core::link::{Link, LinkError};
 pub use tcp::TcpLink;
 pub use transport::{
     AddError, Caps, ConnectError, DiscoveryEvent, InboundFilter, InboundKind, PeerHint, Transport,

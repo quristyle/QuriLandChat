@@ -5,7 +5,7 @@
 //! 남이 준 목록만으로 다른 기기를 편입하지 않는다 — 접는 것은 그 기기와의 세션이 있을 때뿐.
 //!
 //! 와이어: `tag ‖ user_pub(32) ‖ list_ver(u32) ‖ name_len(u8) ‖ name ‖ n(u8) ‖ PeerId×n ‖ sig(64)`.
-//! 서명 대상 = [`UserHello::signing_bytes`](도메인 분리 `nbeep-user-hello-v1`).
+//! 서명 대상 = [`UserHello::signing_bytes`](도메인 분리 `landchat-user-hello-v1`).
 
 use crate::identity::PeerId;
 
@@ -15,7 +15,7 @@ pub const USER_HELLO_TAG: u8 = 4;
 pub const USER_HELLO_MAX_DEVICES: usize = 16;
 /// 핸들 상한(설정과 동일).
 pub const USER_HELLO_MAX_NAME: usize = 32;
-const DOM: &[u8] = b"nbeep-user-hello-v1";
+const DOM: &[u8] = b"landchat-user-hello-v1";
 
 /// 서명 기기 목록.
 #[derive(Clone, Debug, PartialEq, Eq)]

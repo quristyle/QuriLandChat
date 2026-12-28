@@ -1,9 +1,9 @@
-//! UDP 관측 프로브(STUN-lite · 능력 `UDP_OBSERVE`) — 형식 = [`nbeep_relay_proto::udp_obs`](v1과 동일 바이트).
+//! UDP 관측 프로브(STUN-lite · 능력 `UDP_OBSERVE`) — 형식 = [`landchat_relay_proto::udp_obs`](v1과 동일 바이트).
 //!
 //! 등록된 토큰에만 답한다(스캔·증폭에 침묵). 관측값은 그 연결의 `udp_obs`에 남아 `Incoming`/`OpenResult`의 `ep`로 상대에게 간다.
 
 use crate::{ConnId, Shared};
-use nbeep_relay_proto::{udp_obs, Ep};
+use landchat_relay_proto::{udp_obs, Ep};
 use std::net::{SocketAddr, UdpSocket};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;

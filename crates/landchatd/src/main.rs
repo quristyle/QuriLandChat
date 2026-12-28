@@ -33,9 +33,9 @@ fn usage() {
 
 fn parse_rate(v: &str) -> u64 {
     // 클라이언트 설정과 같은 코드 체계(auto = 기본 예산).
-    match nbeep_core::rate::RateLimit::from_code(v) {
-        nbeep_core::rate::RateLimit::PerSec(n) => n,
-        nbeep_core::rate::RateLimit::Auto => landchatd::DEFAULT_RATE_BPS,
+    match landchat_core::rate::RateLimit::from_code(v) {
+        landchat_core::rate::RateLimit::PerSec(n) => n,
+        landchat_core::rate::RateLimit::Auto => landchatd::DEFAULT_RATE_BPS,
     }
 }
 
@@ -122,8 +122,8 @@ fn main() {
         .collect();
     println!(
         "landchatd v{VERSION} 가동(와이어 v{major}.{minor})\n  TCP 제어/중계 : {tcp}\n  UDP 관측      : {udp}\n  서버 신원(핀) : {key_hex}\n  릴레이 예산   : {rate} B/s/연결{unlimited}",
-        major = nbeep_relay_proto::PROTO_MAJOR,
-        minor = nbeep_relay_proto::PROTO_MINOR,
+        major = landchat_relay_proto::PROTO_MAJOR,
+        minor = landchat_relay_proto::PROTO_MINOR,
         tcp = handle.tcp_addr,
         udp = handle.udp_port,
         rate = cfg.rate_bps,

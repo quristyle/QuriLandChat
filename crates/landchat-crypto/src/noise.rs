@@ -8,9 +8,9 @@
 //! **암호학적으로 인증된** 값이다. 단 **TOFU 핀·SAS 대조는 M2-2** 소관이라, 여기서 `trust()`는
 //! 기본 [`TrustLevel::Unverified`]다(핸드셰이크 성립 ≠ 신뢰 확정).
 
-use nbeep_core::link::Link;
-use nbeep_core::session::{Halves, RecvHalf, SendHalf, Session, SessionError, Splittable};
-use nbeep_core::{PeerId, TrustLevel};
+use landchat_core::link::Link;
+use landchat_core::session::{Halves, RecvHalf, SendHalf, Session, SessionError, Splittable};
+use landchat_core::{PeerId, TrustLevel};
 use snow::{Builder, HandshakeState, StatelessTransportState};
 use std::sync::{Arc, Mutex};
 
@@ -31,7 +31,7 @@ const TAG_LEN: usize = 16;
 
 /// 기기 장기 신원 — X25519 정적 키쌍. **공개키가 곧 [`PeerId`]**(DR-8).
 ///
-/// 개인키는 **로컬에만**(NFR-S-1). 저장·로딩은 `nbeep-store`(M2-5) 소관이며 여기서는 메모리 표현만 든다.
+/// 개인키는 **로컬에만**(NFR-S-1). 저장·로딩은 `landchat-store`(M2-5) 소관이며 여기서는 메모리 표현만 든다.
 pub struct Identity {
     private: Vec<u8>,
     public: [u8; PeerId::LEN],
@@ -134,7 +134,7 @@ fn builder(id: &Identity) -> Result<Builder<'_>, SessionError> {
     builder_with(id, None)
 }
 
-/// XX 빌더 + 선택 prologue(릴레이 서버 와이어 major 결속 — ADR-0016 `nbeep_relay_proto::PROLOGUE`).
+/// XX 빌더 + 선택 prologue(릴레이 서버 와이어 major 결속 — ADR-0016 `landchat_relay_proto::PROLOGUE`).
 /// prologue가 다르면 msg2 복호가 실패한다(= 세대가 다르면 핸드셰이크가 명시적으로 끊김 · 다운그레이드 불가).
 fn builder_with<'a>(
     id: &'a Identity,
@@ -534,7 +534,7 @@ impl<L: Link> Session for NoiseSession<L> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nbeep_core::testkit::duplex;
+    use landchat_core::testkit::duplex;
     use std::thread;
 
     /// 분리 가능한 채널 링크(테스트 전용) — `split_send`는 송신 `Sender`를 복제한다.
@@ -547,15 +547,15 @@ mod tests {
         fn peer(&self) -> PeerId {
             self.peer
         }
-        fn send(&mut self, f: &[u8]) -> Result<(), nbeep_core::link::LinkError> {
+        fn send(&mut self, f: &[u8]) -> Result<(), landchat_core::link::LinkError> {
             self.tx
                 .send(f.to_vec())
-                .map_err(|_| nbeep_core::link::LinkError::Closed)
+                .map_err(|_| landchat_core::link::LinkError::Closed)
         }
-        fn recv(&mut self) -> Result<Vec<u8>, nbeep_core::link::LinkError> {
+        fn recv(&mut self) -> Result<Vec<u8>, landchat_core::link::LinkError> {
             self.rx
                 .recv()
-                .map_err(|_| nbeep_core::link::LinkError::Closed)
+                .map_err(|_| landchat_core::link::LinkError::Closed)
         }
         fn split_send(&mut self) -> Option<Box<dyn Link>> {
             let (_dead, rx) = std::sync::mpsc::channel();
@@ -711,7 +711,7 @@ mod tests {
     #[test]
     fn ciphertext_on_the_wire_is_not_plaintext() {
         // 링크에 실제로 흐르는 바이트가 평문이 아님을 확인 — 별도 fake 링크로 가로채기.
-        use nbeep_core::link::{Link, LinkError};
+        use landchat_core::link::{Link, LinkError};
         use std::sync::mpsc::{channel, Receiver, Sender};
 
         // a→b 프레임을 가로채는 링크(테스트 전용).
@@ -790,7 +790,7 @@ mod tests {
     /// 민감 문자열도 링크 바이트에 그대로 나타나면 안 된다(FR-S-51).
     #[test]
     fn wire_never_carries_forbidden_plaintext() {
-        use nbeep_core::link::{Link, LinkError};
+        use landchat_core::link::{Link, LinkError};
         use std::sync::mpsc::{channel, Receiver, Sender};
         struct Tap {
             peer: PeerId,
@@ -908,9 +908,9 @@ mod trust_integration {
     //! **소켓 없이**(duplex fake) 암호·신뢰 배선을 끝까지 검증한다.
 
     use super::*;
-    use nbeep_core::testkit::duplex;
-    use nbeep_core::trust::{MemoryTrustStore, TrustDecision, TrustStore};
-    use nbeep_core::trusted::TrustedSession;
+    use landchat_core::testkit::duplex;
+    use landchat_core::trust::{MemoryTrustStore, TrustDecision, TrustStore};
+    use landchat_core::trusted::TrustedSession;
     use std::thread;
 
     /// 두 신원 사이에 실물 Noise 세션을 수립한다(개시자 측을 돌려줌).
@@ -961,8 +961,8 @@ mod mux_integration {
     //! 실물 Noise 세션 위 다중화(M2-3) — 암호화 세션 하나로 제어/대화 스트림이 독립 동작.
 
     use super::*;
-    use nbeep_core::mux::{MuxSession, StreamId};
-    use nbeep_core::testkit::duplex;
+    use landchat_core::mux::{MuxSession, StreamId};
+    use landchat_core::testkit::duplex;
     use std::thread;
 
     #[test]
@@ -994,10 +994,10 @@ mod chat_integration {
     //! M2-4 종단 검증 — 실물 Noise 세션 위에서 시퀀서→팬아웃→수신→중복 제거가 한 줄로 돈다.
 
     use super::*;
-    use nbeep_core::chat::{fanout, ChatMessage, DedupIndex, MessageBody, Sequencer};
-    use nbeep_core::mux::{MuxSession, StreamId};
-    use nbeep_core::testkit::duplex;
-    use nbeep_core::Recipients;
+    use landchat_core::chat::{fanout, ChatMessage, DedupIndex, MessageBody, Sequencer};
+    use landchat_core::mux::{MuxSession, StreamId};
+    use landchat_core::testkit::duplex;
+    use landchat_core::Recipients;
     use std::thread;
 
     #[test]
@@ -1017,7 +1017,7 @@ mod chat_integration {
             sender_device: a_id,
             seq: seq.issue(),
             body: MessageBody::Text("첫 암호화 메시지".into()),
-            importance: nbeep_core::Importance::Normal,
+            importance: landchat_core::Importance::Normal,
             broadcast: false,
         };
         let report = fanout(&mut sessions, &Recipients::one(b_id), &m);
@@ -1044,7 +1044,7 @@ mod clone_guard {
     //! D-22 U-P2 — 자기 신원(복제 키)과의 세션은 수립 자체가 거부된다.
 
     use super::*;
-    use nbeep_core::testkit::duplex;
+    use landchat_core::testkit::duplex;
     use std::thread;
 
     #[test]
@@ -1068,11 +1068,11 @@ mod group_fanout {
     //! FR-G-2/G-6 — 그룹이 fanout으로 전 구성원에게 암호화 전송됨을 실물 세션으로 검증.
 
     use super::*;
-    use nbeep_core::chat::{fanout, ChatMessage, MessageBody, Sequencer};
-    use nbeep_core::group::GroupStore;
-    use nbeep_core::mux::{MuxSession, StreamId};
-    use nbeep_core::testkit::duplex;
-    use nbeep_core::DisplayName;
+    use landchat_core::chat::{fanout, ChatMessage, MessageBody, Sequencer};
+    use landchat_core::group::GroupStore;
+    use landchat_core::mux::{MuxSession, StreamId};
+    use landchat_core::testkit::duplex;
+    use landchat_core::DisplayName;
     use std::thread;
 
     #[test]
@@ -1111,7 +1111,7 @@ mod group_fanout {
             sender_device: me.peer_id(),
             seq: seq.issue(),
             body: MessageBody::Text("팀 전체 공지".into()),
-            importance: nbeep_core::Importance::Normal,
+            importance: landchat_core::Importance::Normal,
             broadcast: false,
         };
         let report = fanout(&mut sessions, &groups.get(g).unwrap().recipients(), &msg);
@@ -1133,7 +1133,7 @@ mod psk_tests {
     //! ADR-0015 §3-3 · docs/48 T-1 — XX/XXpsk3 판별·불일치·폴백(소켓 없이 duplex fake).
     #![allow(clippy::unwrap_used)]
     use super::*;
-    use nbeep_core::testkit::duplex;
+    use landchat_core::testkit::duplex;
 
     fn ids() -> (Identity, Identity) {
         (Identity::generate(), Identity::generate())

@@ -14,8 +14,8 @@
 //! - `name`은 decode에서 무해화([`DisplayName::parse`]) — 실패하면 키 지문 라벨로 폴백
 //!   (이름이 깨졌다고 존재를 숨기지 않는다).
 
-use nbeep_core::ports::MonoInstant;
-use nbeep_core::{DisplayName, PeerId};
+use landchat_core::ports::MonoInstant;
+use landchat_core::{DisplayName, PeerId};
 
 /// 프로토콜 매직.
 pub const MAGIC: [u8; 4] = *b"NXBP";
@@ -27,7 +27,7 @@ pub const TX_VERS: &[u8] = &[WIRE_VER];
 /// ★ 헌법 접두(M1-13 ⓐ · 영구 동결) — `[magic 4][ver 1][type 1][flags 2][static_pubkey 32]` = 40B. 어떤 버전이든 이 배치는
 /// 바꾸지 않는다(포트 47100·매직과 함께) — 그래야 미래 버전 패킷에서도 **누구인지**(키)는 읽어 "버전 불일치"로 보여 줄 수 있다.
 pub const CONST_PREFIX: usize = 4 + 1 + 1 + 2 + 32;
-/// `flags` 하위 4비트 = 세션 세대([`nbeep_core::SESSION_GEN`] · M1-13 ⓒ). 상위 비트는 능력(미배정).
+/// `flags` 하위 4비트 = 세션 세대([`landchat_core::SESSION_GEN`] · M1-13 ⓒ). 상위 비트는 능력(미배정).
 pub const FLAG_GEN_MASK: u16 = 0x000F;
 /// 패킷 상한(바이트) — 초과 인코딩은 불가능하게 만든다.
 pub const MAX_PACKET: usize = 512;
@@ -418,7 +418,7 @@ mod tests {
 
     #[test]
     fn clone_watch_flags_concurrent_instances_only() {
-        use nbeep_core::ports::MonoInstant;
+        use landchat_core::ports::MonoInstant;
         let at = |ms: u64| MonoInstant(ms * 1_000_000);
         let mut w = CloneWatch::new(10_000);
         let (a, b) = ([1u8; 16], [2u8; 16]);
@@ -459,11 +459,11 @@ mod tests {
         }
         assert_eq!(packet().encode_all().len(), TX_VERS.len());
         let mut p = packet();
-        p.flags = 0xFFF0 | u16::from(nbeep_core::SESSION_GEN);
-        assert_eq!(p.gen(), nbeep_core::SESSION_GEN);
+        p.flags = 0xFFF0 | u16::from(landchat_core::SESSION_GEN);
+        assert_eq!(p.gen(), landchat_core::SESSION_GEN);
         let Decoded::Packet(back) = Packet::decode(&p.encode()) else {
             panic!("decode");
         };
-        assert_eq!(back.gen(), nbeep_core::SESSION_GEN);
+        assert_eq!(back.gen(), landchat_core::SESSION_GEN);
     }
 }

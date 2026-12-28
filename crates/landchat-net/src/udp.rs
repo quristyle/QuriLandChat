@@ -15,7 +15,7 @@
 //! - 종료 시 **GOODBYE 2회**(FR-D-8 명시적 이탈 — 유실 대비 중복. 수신 측 중복은 무해).
 
 use crate::wire::{Decoded, Packet, PacketKind};
-use nbeep_core::{DisplayName, PeerId};
+use landchat_core::{DisplayName, PeerId};
 use socket2::{Domain, Protocol, Socket, Type};
 use std::collections::{HashMap, HashSet};
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6, UdpSocket};
@@ -198,7 +198,7 @@ pub struct Observation {
     pub packet: Packet,
     /// 발신 소켓 주소(세션 연결의 주소 힌트 — 신원 아님).
     pub from: SocketAddr,
-    /// 세션 세대(M1-13 ⓒ) — 패킷 `flags` 하위 4비트 · 미래 와이어 = [`nbeep_core::FOREIGN_GEN`].
+    /// 세션 세대(M1-13 ⓒ) — 패킷 `flags` 하위 4비트 · 미래 와이어 = [`landchat_core::FOREIGN_GEN`].
     pub gen: u8,
 }
 
@@ -293,7 +293,7 @@ impl UdpDiscovery {
 
         let template = Arc::new(std::sync::Mutex::new(Packet {
             kind: PacketKind::Announce,
-            flags: u16::from(nbeep_core::SESSION_GEN), // 세대 비트(M1-13 ⓒ)
+            flags: u16::from(landchat_core::SESSION_GEN), // 세대 비트(M1-13 ⓒ)
             peer: me,
             tcp_port,
             epoch,
@@ -741,7 +741,7 @@ impl UdpDiscovery {
                                     instance: [0u8; 16],
                                     name: foreign_label(peer, ver),
                                 },
-                                nbeep_core::FOREIGN_GEN,
+                                landchat_core::FOREIGN_GEN,
                             ),
                             Decoded::Ignore | Decoded::Invalid => continue,
                         };
@@ -1012,7 +1012,7 @@ mod tests {
         let peer = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let p = Packet {
             kind: PacketKind::Announce,
-            flags: u16::from(nbeep_core::SESSION_GEN),
+            flags: u16::from(landchat_core::SESSION_GEN),
             peer: pid(4),
             tcp_port: 4000,
             epoch: 1,

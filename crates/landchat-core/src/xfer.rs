@@ -16,7 +16,7 @@
 //! 원칙: **수락 전에는 데이터가 오지 않는다**(협상 — 게이트 1단계 · [docs/04]). 수신 조립기는
 //! 크기 상한·순서(연속 오프셋)·선언 크기 초과를 전부 거부하고(fail-closed), 완료 시 **선언
 //! SHA-256과 실측 해시 대조는 호출자(조립 지점)의 해시 포트** 몫이다 — core는 크립토를 모른다
-//! (DR-21). 통과한 원본은 `.beepq` 봉인(`nbeep-safe`)으로 넘어간다 — **실행 파일이 평문으로
+//! (DR-21). 통과한 원본은 `.landchatq` 봉인(`landchat-safe`)으로 넘어간다 — **실행 파일이 평문으로
 //! 디스크에 닿는 경로가 없다.**
 //!
 //! 미지 `ver`·`kind`·잘림은 전부 [`XferError`] — 조용히 넘어가지 않는다.
@@ -743,7 +743,7 @@ fn mem_factory() -> SinkFactory {
 /// 선언 크기 + 봉인 헤드룸만큼 버퍼를 한 번에 예약(M4-12 0단계) — 이미 그만큼이면 no-op · usize 변환 실패(32비트 상한)는
 /// 예약 없이 종전 성장.
 ///
-/// ★ 헤드룸(11-07 실측 보완): 정확히 S만 예약하면 봉인 단계의 머리 끼워 넣기(`Vec::splice` — `.beepq` 헤더+선두+메타 ·
+/// ★ 헤드룸(11-07 실측 보완): 정확히 S만 예약하면 봉인 단계의 머리 끼워 넣기(`Vec::splice` — `.landchatq` 헤더+선두+메타 ·
 /// sealed 머리) · AEAD 태그 append가 **용량 초과 → 배증 재할당(copy)** 을 일으켜 Done 순간 다시 ≈2S가 된다(peak-poll
 /// 521MB/256MiB). [`RESERVE_HEADROOM`]만큼 더 잡아 그 경로가 재할당 없이 끝나게 한다.
 fn reserve_declared(buf: &mut Vec<u8>, size: u64) {
@@ -756,11 +756,11 @@ fn reserve_declared(buf: &mut Vec<u8>, size: u64) {
     }
 }
 
-/// 수신 버퍼 봉인 헤드룸 — `.beepq` 헤더(≤ 2 KiB: 고정 50B + 선두 512B + 메타(이름·검사 결과)) + sealed 머리(≈ 40B) +
+/// 수신 버퍼 봉인 헤드룸 — `.landchatq` 헤더(≤ 2 KiB: 고정 50B + 선두 512B + 메타(이름·검사 결과)) + sealed 머리(≈ 40B) +
 /// AEAD 태그(16B) 모두를 덮고도 남는 64 KiB. 전송당 1회 · 파일 크기와 무관한 상수.
 pub const RESERVE_HEADROOM: usize = 64 * 1024;
 
-/// 완료된 수신물 — 해시 대조·`.beepq` 봉인은 조립 지점 몫(core는 크립토를 모른다).
+/// 완료된 수신물 — 해시 대조·`.landchatq` 봉인은 조립 지점 몫(core는 크립토를 모른다).
 #[derive(Debug)]
 pub struct Received {
     /// 전송 id.
@@ -1455,7 +1455,7 @@ mod tests {
         buf.resize(1_000_000, 7);
         let cap = buf.capacity();
         let ptr = buf.as_ptr();
-        buf.splice(0..512, vec![1u8; 2048]); // .beepq 헤더(선두 512B 자리에 ≈2KiB)
+        buf.splice(0..512, vec![1u8; 2048]); // .landchatq 헤더(선두 512B 자리에 ≈2KiB)
         buf.extend_from_slice(&[0u8; 16]); // AEAD 태그
         buf.splice(0..0, vec![2u8; 40]); // sealed 머리
         assert_eq!(

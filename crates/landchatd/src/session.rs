@@ -6,11 +6,11 @@
 use crate::{
     metrics, roster, router, udp_obs, ConnHandle, ConnId, Shared, HANDSHAKE_TIMEOUT, SERVER_CAPS,
 };
-use nbeep_core::session::{Session, SessionError};
-use nbeep_core::PeerId;
-use nbeep_crypto::{Identity, NoiseSession};
-use nbeep_net::TcpLink;
-use nbeep_relay_proto::{
+use landchat_core::session::{Session, SessionError};
+use landchat_core::PeerId;
+use landchat_crypto::{Identity, NoiseSession};
+use landchat_net::TcpLink;
+use landchat_relay_proto::{
     app, preamble, BindMode, Channel, DecodeError, Envelope, ErrorCode, Hello, Kind, Presence,
     Problem, Register, RegisterResult, ServerType, Welcome, PROLOGUE, PROTO_MAJOR, PROTO_MINOR,
 };
@@ -380,7 +380,7 @@ pub(crate) fn run_conn(
                     break;
                 };
                 let entries = if reg.bind == BindMode::Shared
-                    && caps & nbeep_relay_proto::caps::SHARED_BIND == 0
+                    && caps & landchat_relay_proto::caps::SHARED_BIND == 0
                 {
                     // 세션 능력에 없는 모드 — RID마다 Unsupported(등록되지 않음 · 클라 버그를 숨기지 않는다).
                     reg.rids
@@ -392,7 +392,7 @@ pub(crate) fn run_conn(
                 };
                 let ok = entries
                     .iter()
-                    .any(|(_, st)| *st == nbeep_relay_proto::STATUS_OK);
+                    .any(|(_, st)| *st == landchat_relay_proto::STATUS_OK);
                 let udp_token = if ok {
                     udp_obs::issue_token(shared, conn_id)
                 } else {
@@ -458,16 +458,16 @@ pub(crate) fn run_conn(
                 }
             }
             Kind::Ping => {
-                let nonce = nbeep_relay_proto::nonce(&env).unwrap_or(0);
+                let nonce = landchat_relay_proto::nonce(&env).unwrap_or(0);
                 if session
-                    .send(&nbeep_relay_proto::ping(Kind::Pong, nonce).encode())
+                    .send(&landchat_relay_proto::ping(Kind::Pong, nonce).encode())
                     .is_err()
                 {
                     break;
                 }
             }
             Kind::Announce => {
-                if caps & nbeep_relay_proto::caps::ROSTER == 0 {
+                if caps & landchat_relay_proto::caps::ROSTER == 0 {
                     let _ = session.send(&problem(
                         Kind::Error,
                         ErrorCode::Unsupported,

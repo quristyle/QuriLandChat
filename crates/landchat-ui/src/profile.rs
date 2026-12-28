@@ -11,8 +11,8 @@ use crate::event::{InputEvent, Key};
 use crate::geom::{Point, Rect};
 use crate::theme::Theme;
 use crate::widget::{Invalidations, Widget};
-use nbeep_core::avatar::AvatarChoice;
-use nbeep_core::i18n::{t, Msg};
+use landchat_core::avatar::AvatarChoice;
+use landchat_core::i18n::{t, Msg};
 
 /// 최근 프로필 이미지 보관 상한(08-14 사용자 확정 — 최대 10).
 const RECENT_MAX: usize = 10;
@@ -1080,7 +1080,7 @@ impl Widget for ProfileWidget {
         }
         self.regen_btn.paint(ctx, theme);
         // 아바타 보더(08-14 사용자 요청) — **큰 프리뷰는 3px**(소형 2px는 목록 몫).
-        if let Some((br, bg, bb)) = nbeep_core::avatar::parse_border(&self.border.value_hex()) {
+        if let Some((br, bg, bb)) = landchat_core::avatar::parse_border(&self.border.value_hex()) {
             let c =
                 crate::theme::Color((u32::from(br) << 16) | (u32::from(bg) << 8) | u32::from(bb));
             ctx.stroke_ellipse(av, c, self.s(3).max(3) as f32);

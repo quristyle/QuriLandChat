@@ -201,7 +201,7 @@ mod imp {
         unsafe impl ClassType for NotifyDelegate {
             type Super = NSObject;
             type Mutability = mutability::InteriorMutable;
-            const NAME: &'static str = "NbeepNotifyDelegate";
+            const NAME: &'static str = "LandchatNotifyDelegate";
         }
 
         impl DeclaredClass for NotifyDelegate {
