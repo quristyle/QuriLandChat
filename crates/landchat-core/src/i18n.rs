@@ -383,6 +383,38 @@ pub enum Msg {
     TrayHideTaskbar,
     /// 위 설명.
     TrayHideTaskbarDesc,
+    /// 새 버전 확인(12-29) — 설정 › 일반-시스템의 행위 단추.
+    UpdateCheck,
+    /// 위 설명.
+    UpdateCheckDesc,
+    /// 확인 단추 라벨.
+    UpdateCheckVerb,
+    /// 시작할 때 자동으로 새 버전을 확인할지(기본 끔 — 폐쇄망 기본값).
+    UpdateAuto,
+    /// 위 설명.
+    UpdateAutoDesc,
+    /// 새 버전으로 교체.
+    UpdateApply,
+    /// 위 설명.
+    UpdateApplyDesc,
+    /// 교체 단추 라벨.
+    UpdateApplyVerb,
+    /// 확인 중 노트.
+    StUpdateChecking,
+    /// 최신이다(인자: 지금 판).
+    StfUpdateLatest,
+    /// 새 판이 있다(인자: 새 판).
+    StfUpdateFound,
+    /// 새 판이 있으나 이 설치 방식은 손으로 받는다(인자: 새 판).
+    StfUpdateManual,
+    /// 확인 실패(인자: 까닭).
+    StfUpdateFailed,
+    /// 내려받는 중(인자: 파일 이름).
+    StfUpdateDownloading,
+    /// 설치 프로그램을 띄웠다 — 앱을 끈다.
+    StUpdateInstaller,
+    /// 교체했다 — 다시 시작한다.
+    StUpdateRestart,
     /// 트레이 메뉴 — 열기.
     TrayOpen,
     /// 트레이 메뉴 — 종료.
@@ -2375,6 +2407,62 @@ impl Msg {
             Msg::ServerTestVerb => ["Test", "테스트", "测试", "テスト"],
             Msg::StServerTestNeedManaged => ["Test needs Managed mode and a server address", "테스트하려면 Managed 모드와 서버 주소가 필요합니다", "测试需要 Managed 模式和服务器地址", "テストには Managed モードとサーバーアドレスが必要です"],
             Msg::StfServerTesting => ["Testing server {}…", "서버 테스트 중… {}", "正在测试服务器 {}…", "サーバーをテスト中… {}"],
+            Msg::UpdateCheck => ["Check for updates", "새 버전 확인", "检查更新", "更新を確認"],
+            Msg::UpdateCheckDesc => [
+                "Ask jsini.co.kr whether a newer version has been released.",
+                "jsini.co.kr 자료실에 새 판이 나왔는지 물어봅니다.",
+                "向 jsini.co.kr 资料室询问是否有新版本。",
+                "jsini.co.kr の配布ページに新しい版があるか問い合わせます。",
+            ],
+            Msg::UpdateCheckVerb => ["Check now", "지금 확인", "立即检查", "今すぐ確認"],
+            Msg::UpdateAuto => [
+                "Check at startup",
+                "시작할 때 확인",
+                "启动时检查",
+                "起動時に確認",
+            ],
+            Msg::UpdateAutoDesc => [
+                "Off by default: this app is built to run on closed networks, so it does not reach the internet unless you ask.",
+                "기본 꺼짐. 폐쇄망에서 쓰도록 만든 프로그램이라, 켜지 않으면 바깥으로 나가지 않습니다.",
+                "默认关闭。本程序面向封闭网络，未开启则不会联网。",
+                "既定はオフ。閉域網での利用を前提としているため、オンにしない限り外部に接続しません。",
+            ],
+            Msg::UpdateApply => ["Update now", "새 버전으로 교체", "立即更新", "新しい版に入れ替え"],
+            Msg::UpdateApplyDesc => [
+                "Download the new version and replace this installation. Available once a check finds a newer version.",
+                "새 판을 내려받아 이 설치를 교체합니다. 확인에서 새 판을 찾은 뒤에 쓸 수 있습니다.",
+                "下载新版本并替换当前安装。检查到新版本后可用。",
+                "新しい版を取得してこのインストールを入れ替えます。確認で新版が見つかると使えます。",
+            ],
+            Msg::UpdateApplyVerb => ["Update", "교체", "更新", "入れ替え"],
+            Msg::StUpdateChecking => ["Checking…", "확인 중…", "正在检查…", "確認中…"],
+            Msg::StfUpdateLatest => [
+                "Up to date (v{})", "최신입니다 (v{})", "已是最新 (v{})", "最新です (v{})",
+            ],
+            Msg::StfUpdateFound => [
+                "v{} is available", "v{} 이(가) 나왔습니다", "有新版本 v{}", "v{} が出ています",
+            ],
+            Msg::StfUpdateManual => [
+                "v{} is available — open the downloads page to get it",
+                "v{} 이(가) 나왔습니다 — 자료실에서 받으세요",
+                "有新版本 v{} — 请到资料室下载",
+                "v{} が出ています — 配布ページから入手してください",
+            ],
+            Msg::StfUpdateFailed => [
+                "Could not check: {}", "확인하지 못했습니다: {}", "无法检查：{}", "確認できませんでした: {}",
+            ],
+            Msg::StfUpdateDownloading => [
+                "Downloading {}…", "내려받는 중… {}", "正在下载 {}…", "ダウンロード中… {}",
+            ],
+            Msg::StUpdateInstaller => [
+                "Installer started — this app will close.",
+                "설치 프로그램을 띄웠습니다 — 앱을 끕니다.",
+                "已启动安装程序 — 本程序将退出。",
+                "インストーラを起動しました — アプリを終了します。",
+            ],
+            Msg::StUpdateRestart => [
+                "Replaced — restarting.", "교체했습니다 — 다시 시작합니다.", "已替换 — 正在重启。", "入れ替えました — 再起動します。",
+            ],
             Msg::StfServerTestOk => ["✓ Server verified — {} (key {}) · saved", "✓ 서버 검증 완료 — {} (키 {}) · 저장됨", "✓ 服务器验证完成 — {}（密钥 {}）· 已保存", "✓ サーバー検証完了 — {}（キー {}）· 保存済み"],
             Msg::StfServerTestFail => ["Server test failed: {}", "서버 테스트 실패: {}", "服务器测试失败：{}", "サーバーテスト失敗: {}"],
             Msg::StNoteSrvOff => ["Server not in use (unmanaged — LAN only)", "서버 미사용(Unmanaged — LAN만)", "未使用服务器（unmanaged — 仅局域网）", "サーバー未使用（unmanaged — LAN のみ）"],

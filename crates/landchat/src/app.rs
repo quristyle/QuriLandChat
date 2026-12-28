@@ -710,6 +710,11 @@ enum AppEvent {
     /// 이 저장소가 반복해 밟는 함정 — **조건부 컴파일은 항상 반대편을 의심한다.**
     #[cfg(target_os = "macos")]
     RawKey(char),
+    /// 새 버전 확인이 끝났다(워커 → 메인 · 12-29). 네트워크를 메인에서 돌리면
+    /// 조각 한 번 받는 동안 창이 통째로 언다 — 이미지 디코드와 같은 이유다.
+    UpdateChecked(Result<landchat_core::update::Plan, String>),
+    /// 내려받기·교체가 끝났다(워커 → 메인).
+    UpdateApplied(Result<landchat_plat::update::Applied, String>),
 }
 
 impl AppEvent {
@@ -789,6 +794,8 @@ impl AppEvent {
             AppEvent::Tray(_) => "Tray",
             AppEvent::SystemTheme(_) => "SystemTheme",
             AppEvent::WireAvatar { .. } => "WireAvatar",
+            AppEvent::UpdateChecked(_) => "UpdateChecked",
+            AppEvent::UpdateApplied(_) => "UpdateApplied",
             #[cfg(target_os = "macos")]
             AppEvent::RawKey(_) => "RawKey",
         }
@@ -4533,6 +4540,12 @@ struct App {
     active_send: HashMap<PeerId, landchat_core::XferId>,
     /// 트레이 배지 마지막 적용값(M3-2e) — 바뀔 때만 `TrayHandle::update`(clip `refresh_sync_indicator` 비교 방식).
     tray_badges_last: Option<crate::userident::TrayBadges>,
+    /// 마지막 새 버전 확인 결과(12-29) — 설정 노트와 「교체」 단추의 잠금이 이것만 본다.
+    update_plan: Option<landchat_core::update::Plan>,
+    /// 확인·교체가 도는 중 — 단추를 겹쳐 누르지 못하게 막는다.
+    update_busy: bool,
+    /// 설정 노트에 보일 글과 톤(빈 글 = 노트 없음).
+    update_note: Option<(String, landchat_ui::NoteTone)>,
     /// 진행 중(수락 후) 수신 — 위와 대칭.
     active_recv: HashMap<PeerId, landchat_core::XferId>,
     /// 상대에게서 받은 마지막 메시지 seq(N-2 읽음 up-to · 읽음 ack 대상).
@@ -7333,6 +7346,22 @@ impl App {
             }
         }
         locked.extend(usr_locks);
+        // 새 버전(12-29) — 노트는 마지막 확인 결과, 「교체」는 교체할 것이 있을 때만.
+        match &self.update_note {
+            Some((text, tone)) => sv.set_row_note_toned("app.update.check", text, *tone, &mut inv),
+            None => sv.set_row_note("app.update.check", "", &mut inv),
+        }
+        if self.update_busy
+            || !matches!(
+                self.update_plan,
+                Some(landchat_core::update::Plan::Upgrade { .. })
+            )
+        {
+            locked.push("app.update.apply");
+        }
+        if self.update_busy {
+            locked.push("app.update.check");
+        }
         sv.set_disabled(&locked, &mut inv);
         !inv.is_empty()
     }
@@ -12268,6 +12297,73 @@ impl App {
         self.relay_test = true; // ★ settings_changed 뒤에 — 게이트 통과권은 테스트만 갖는다
         self.set_status(landchat_core::tf(landchat_core::Msg::StfServerTesting, &[&raw]));
         self.refresh_approval_ui(); // 설정 창 노트 = "접속 중…" 즉시(무반응처럼 안 보이게)
+    }
+
+    /// 새 버전 확인(12-29 사용자 요청) — 자료실 조각을 **워커에서** 읽는다.
+    ///
+    /// 메인에서 받으면 조각 한 번 받는 동안 창이 통째로 언다(이미지 디코드를
+    /// 별도 프로세스로 뺀 것과 같은 까닭 — 08-13 실기). 결과는 `UpdateChecked` 로
+    /// 돌아오고, 그때까지 두 단추는 잠긴다.
+    fn update_check(&mut self) {
+        if self.update_busy {
+            return;
+        }
+        self.update_busy = true;
+        self.update_note = Some((
+            landchat_core::t(landchat_core::Msg::StUpdateChecking).to_string(),
+            landchat_ui::NoteTone::Info,
+        ));
+        self.refresh_approval_ui(); // 무반응처럼 보이지 않게 즉시
+        let proxy = self.proxy.clone();
+        let current = env!("CARGO_PKG_VERSION").to_string();
+        std::thread::spawn(move || {
+            let r = landchat_plat::update::fetch_text(landchat_core::update::MANIFEST_URL)
+                .and_then(|text| landchat_core::update::parse_manifest(&text))
+                .map(|assets| {
+                    landchat_core::update::plan_opt(
+                        &assets,
+                        &current,
+                        landchat_plat::update::detect_target(),
+                    )
+                });
+            let _ = proxy.send_event(AppEvent::UpdateChecked(r));
+        });
+    }
+
+    /// 새 버전으로 교체 — 확인에서 [`Plan::Upgrade`] 가 섰을 때만 돈다.
+    ///
+    /// 내려받기와 교체를 워커에서 하고 결과만 돌려받는다. 교체가 실제로 무엇을
+    /// 하는지는 설치 방식마다 다르다(`landchat_plat::update::apply`).
+    ///
+    /// [`Plan::Upgrade`]: landchat_core::update::Plan::Upgrade
+    fn update_apply(&mut self) {
+        use landchat_core::update::Plan;
+        if self.update_busy {
+            return;
+        }
+        let Some(Plan::Upgrade { asset, .. }) = self.update_plan.clone() else {
+            // 교체할 것이 없으면 자료실을 연다 — 단추가 잠겨 있어 보통은 오지 않는다.
+            let _ = landchat_plat::update::open_url(landchat_core::update::DOWNLOADS_URL);
+            return;
+        };
+        self.update_busy = true;
+        self.update_note = Some((
+            landchat_core::tf(
+                landchat_core::Msg::StfUpdateDownloading,
+                &[&asset.file_name],
+            ),
+            landchat_ui::NoteTone::Info,
+        ));
+        self.refresh_approval_ui();
+        let proxy = self.proxy.clone();
+        std::thread::spawn(move || {
+            let r = landchat_plat::update::stage_dir().and_then(|dir| {
+                let file = dir.join(&asset.file_name);
+                landchat_plat::update::download(&asset.url, &file, asset.size)?;
+                landchat_plat::update::apply(&asset, &file)
+            });
+            let _ = proxy.send_event(AppEvent::UpdateApplied(r));
+        });
     }
 
     /// 설정 › 서버 상태 노트 3종(08-22 사용자 요청) — (접속 상태, 상태 톤, 포트, 타입).
@@ -17525,6 +17621,11 @@ impl App {
         // 폴백 표시 — 사진이 실제로 바뀐 경우라 정당한 전환이다).
         let hit = self.load_me_avatar_cache();
         self.refresh_toolbar_avatar();
+        // 시작할 때 새 버전 확인(12-29) — **켠 사람만**. 기본 꺼짐이라 폐쇄망
+        // 설치는 바깥으로 한 번도 나가지 않는다(설정 `app.update.auto`).
+        if self.settings.get("app.update.auto") == "on" {
+            self.update_check();
+        }
         // 목록 필터 복원(08-22 — "" = 전체).
         {
             let (fp, fs, ft) = (
@@ -18141,6 +18242,14 @@ impl App {
                 // 연결 테스트(08-22) — 행위 항목: 값 저장 없이 즉시 검증 절차.
                 "net.server.test" => {
                     self.server_test();
+                    continue;
+                }
+                "app.update.check" => {
+                    self.update_check();
+                    continue;
+                }
+                "app.update.apply" => {
+                    self.update_apply();
                     continue;
                 }
                 // 서버 모드(08-18) — Unmanaged면 주소·포트·타입을 잠근다(계산은
@@ -23315,6 +23424,69 @@ impl ApplicationHandler<AppEvent> for App {
         }
         // 세션 액터 → GUI(M2-7). 수신 메시지를 해당 대화 스레드에 실시간 반영한다.
         match event {
+            // 새 버전 확인 결과(12-29) — 노트와 「교체」 단추 잠금이 이것으로 갈린다.
+            AppEvent::UpdateChecked(r) => {
+                use landchat_core::{tf, Msg};
+                use landchat_core::update::Plan;
+                self.update_busy = false;
+                match r {
+                    Ok(plan) => {
+                        self.update_note = Some(match &plan {
+                            Plan::UpToDate { latest, .. } => (
+                                tf(Msg::StfUpdateLatest, &[latest]),
+                                landchat_ui::NoteTone::Ok,
+                            ),
+                            Plan::Upgrade { asset, .. } => (
+                                tf(Msg::StfUpdateFound, &[&asset.version]),
+                                landchat_ui::NoteTone::Warn,
+                            ),
+                            Plan::Manual { latest, .. } => (
+                                tf(Msg::StfUpdateManual, &[latest]),
+                                landchat_ui::NoteTone::Warn,
+                            ),
+                        });
+                        // 손으로 받아야 하면 자료실을 바로 띄운다 — 단추가 잠겨 있어
+                        // 「새 판이 있다」만 보이면 다음에 할 일이 없다.
+                        if matches!(plan, Plan::Manual { .. }) {
+                            let _ = landchat_plat::update::open_url(
+                                landchat_core::update::DOWNLOADS_URL,
+                            );
+                        }
+                        self.update_plan = Some(plan);
+                    }
+                    Err(e) => {
+                        // 조용히 삼키지 않는다 — 까닭을 그대로 보인다.
+                        self.update_plan = None;
+                        self.update_note =
+                            Some((tf(Msg::StfUpdateFailed, &[&e]), landchat_ui::NoteTone::Warn));
+                    }
+                }
+                self.refresh_approval_ui();
+            }
+            AppEvent::UpdateApplied(r) => {
+                use landchat_core::{t, tf, Msg};
+                use landchat_plat::update::Applied;
+                self.update_busy = false;
+                match r {
+                    Ok(Applied::InstallerLaunched) => {
+                        self.set_status(t(Msg::StUpdateInstaller));
+                        // 설치 프로그램이 파일을 바꾸려면 우리가 쥐고 있으면 안 된다.
+                        el.exit();
+                        return;
+                    }
+                    Ok(Applied::ReplacedNeedsRestart) => {
+                        self.set_status(t(Msg::StUpdateRestart));
+                        let _ = landchat_plat::update::relaunch();
+                        el.exit();
+                        return;
+                    }
+                    Err(e) => {
+                        self.update_note =
+                            Some((tf(Msg::StfUpdateFailed, &[&e]), landchat_ui::NoteTone::Warn));
+                    }
+                }
+                self.refresh_approval_ui();
+            }
             #[cfg(target_os = "macos")]
             AppEvent::RawKey(c) => {
                 // keytap 관측(G1) — 정산은 게이트가(다음 keydown 대조 · 틱 폴백).
@@ -28009,6 +28181,9 @@ pub(crate) fn run(mode: WindowMode, live: bool, port_flag: Option<u16>) {
         wire_pending: false,
         wire_pending_ms: 0,
         builtin_avatars: std::cell::RefCell::new(HashMap::new()),
+        update_plan: None,
+        update_busy: false,
+        update_note: None,
         my_avatar: None,
         tray: None,
         peer_info_view: None,

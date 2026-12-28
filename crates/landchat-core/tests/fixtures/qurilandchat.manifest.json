@@ -1,0 +1,44 @@
+[
+  {
+    "key": "qurilandchat-win",
+    "version": "0.10.4",
+    "url": "https://github.com/quristyle/QuriLandChat/releases/download/v0.10.4/QuriLandChat-0.10.4-windows-x64.exe",
+    "fileName": "QuriLandChat-0.10.4-windows-x64.exe",
+    "size": 1664594,
+    "date": "2026-12-25T15:57:57Z",
+    "category": "로컬 메신저",
+    "categoryEn": "LAN messenger",
+    "title": "QuriLandChat (Windows 설치본)",
+    "titleEn": "QuriLandChat for Windows (installer)",
+    "desc": "Windows 10/11 x64. 내려받아 실행하면 설치됩니다.",
+    "descEn": "Windows 10/11 x64. Download and run it to install."
+  },
+  {
+    "key": "qurilandchat-win-zip",
+    "version": "0.10.4",
+    "url": "https://github.com/quristyle/QuriLandChat/releases/download/v0.10.4/QuriLandChat-0.10.4-windows-x64.zip",
+    "fileName": "QuriLandChat-0.10.4-windows-x64.zip",
+    "size": 2119655,
+    "date": "2026-12-25T15:57:57Z",
+    "category": "로컬 메신저",
+    "categoryEn": "LAN messenger",
+    "title": "QuriLandChat (Windows 무설치)",
+    "titleEn": "QuriLandChat for Windows (portable)",
+    "desc": "압축을 풀고 landchat.exe 를 실행합니다. 설치가 막힌 PC 에서 씁니다.",
+    "descEn": "Unzip and run landchat.exe. For PCs where installing is blocked."
+  },
+  {
+    "key": "qurilandchat-linux",
+    "version": "0.10.4",
+    "url": "https://github.com/quristyle/QuriLandChat/releases/download/v0.10.4/QuriLandChat-0.10.4-linux-x64.tar.gz",
+    "fileName": "QuriLandChat-0.10.4-linux-x64.tar.gz",
+    "size": 3241027,
+    "date": "2026-12-25T15:57:57Z",
+    "category": "로컬 메신저",
+    "categoryEn": "LAN messenger",
+    "title": "QuriLandChat (Linux x64)",
+    "titleEn": "QuriLandChat for Linux (x64)",
+    "desc": "Ubuntu 등 x64. 압축을 풀고 landchat 을 실행합니다.",
+    "descEn": "Ubuntu and other x64 Linux. Extract and run landchat."
+  }
+]

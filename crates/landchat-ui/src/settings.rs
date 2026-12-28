@@ -436,6 +436,10 @@ fn draw_pw_icon(
 // 기본 켜짐 — X = 트레이로 내려감(상주 메신저 관례). 종전 기본 off(08-15 확정)를
 // 뒤집은 것이며, 끄는 것은 설정 일반-시스템에서 옵트아웃.
 const TOGGLE_DEFAULT_OFF: &[&str] = &[
+    // 시작할 때 새 버전 확인(12-29) — **기본 꺼짐**. 폐쇄망에서 쓰도록 만든
+    // 프로그램이라(README·DR-1) 켜지 않으면 바깥으로 나가지 않는다. 손으로 누르는
+    // 「지금 확인」은 언제나 쓸 수 있다.
+    "app.update.auto",
     "log.enabled",           // 상태 로그(M3-22 — 기본 off · 사용자 확정 08-18)
     "log.dev_mode",          // 개발자 상세 로그(docs/52 · 10-19 — 기본 off · 켜야 비용)
     "netmon.enabled",        // 네트워크 점검 기록(08-21 — 기본 off · 의도적으로 켤 때만)
@@ -1997,6 +2001,37 @@ pub fn registry() -> &'static [Entry] {
             desc: Msg::TrayHideTaskbarDesc,
             kind: SettingKind::Toggle,
             key: "ui.tray_hide_taskbar",
+        },
+        // 새 버전(12-29 사용자 요청) — 확인은 자료실 조각 한 번 읽기,
+        // 교체는 설치 방식에 따라 설치 프로그램 실행 또는 파일 갈아 끼우기다
+        // (판정 landchat_core::update · OS 경계 landchat_plat::update).
+        Entry {
+            cat: Msg::CatSystem,
+            sub: None,
+            label: Msg::UpdateCheck,
+            desc: Msg::UpdateCheckDesc,
+            kind: SettingKind::Action {
+                verb: Msg::UpdateCheckVerb,
+            },
+            key: "app.update.check",
+        },
+        Entry {
+            cat: Msg::CatSystem,
+            sub: None,
+            label: Msg::UpdateAuto,
+            desc: Msg::UpdateAutoDesc,
+            kind: SettingKind::Toggle,
+            key: "app.update.auto",
+        },
+        Entry {
+            cat: Msg::CatSystem,
+            sub: None,
+            label: Msg::UpdateApply,
+            desc: Msg::UpdateApplyDesc,
+            kind: SettingKind::Action {
+                verb: Msg::UpdateApplyVerb,
+            },
+            key: "app.update.apply",
         },
         Entry {
             cat: Msg::CatAdvanced,
@@ -5464,6 +5499,37 @@ mod tests {
         );
     }
 
+    /// 새 버전 항목 셋(12-29)이 **화면에 실제로 선다** — 레지스트리에만 있고
+    /// 행이 만들어지지 않으면 사용자에게는 없는 기능이다. 검색으로 찾아 행 종류까지 본다.
+    #[test]
+    fn 새_버전_항목_셋이_행으로_만들어진다() {
+        let (mut w, mut inv) = widget();
+        for c in "app.update".chars() {
+            w.on_event(&ch(c), &mut inv);
+        }
+        let keys: Vec<&str> = w
+            .visible_indices()
+            .iter()
+            .map(|&i| registry()[i].key)
+            .collect();
+        assert_eq!(keys.len(), 3, "확인·자동확인·교체 셋: {keys:?}");
+        for k in ["app.update.check", "app.update.auto", "app.update.apply"] {
+            assert!(keys.contains(&k), "{k} 행이 없다: {keys:?}");
+        }
+
+        // 행 컨트롤이 제 종류로 만들어졌는지 — 단추 둘, 스위치 하나.
+        let (acts, toggles) = w.rows.iter().fold((0, 0), |(a, t), r| {
+            if !registry()[r.idx].key.starts_with("app.update") {
+                return (a, t);
+            }
+            match &r.ctl {
+                RowCtl::Act(_) => (a + 1, t),
+                RowCtl::Check(_) => (a, t + 1),
+                _ => (a, t),
+            }
+        });
+        assert_eq!((acts, toggles), (2, 1), "단추 2 · 스위치 1");
+    }
     #[test]
     fn search_filters_across_languages_and_sidebar_counts() {
         let (mut w, mut inv) = widget();

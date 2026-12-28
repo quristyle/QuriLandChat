@@ -62,3 +62,26 @@ fn confirmed_defaults_hold() {
     assert_eq!(d.get("window.dialog_keeps_active"), "on");
     assert_eq!(d.get("window.blur_grace_ms"), "150");
 }
+
+/// 새 버전 항목 셋(12-29) — 화면은 레지스트리로 그려지므로 **여기 있으면 뜬다**.
+#[test]
+fn 새_버전_항목이_레지스트리에_있고_자동확인은_기본_꺼짐이다() {
+    let keys: Vec<&str> = registry().iter().map(|e| e.key).collect();
+    for k in ["app.update.check", "app.update.auto", "app.update.apply"] {
+        assert!(keys.contains(&k), "{k} 가 설정 레지스트리에 없다");
+    }
+
+    // 확인·교체는 값이 아니라 행위다 — 초기화가 값으로 돌리면 안 된다.
+    for k in ["app.update.check", "app.update.apply"] {
+        let e = registry().iter().find(|e| e.key == k).expect(k);
+        assert!(
+            matches!(e.kind, SettingKind::Action { .. }),
+            "{k} 는 Action 이어야 한다"
+        );
+        assert!(e.default_values().is_empty(), "{k} 는 값을 갖지 않는다");
+    }
+
+    // 폐쇄망 기본값(README·DR-1) — 켜지 않으면 바깥으로 나가지 않는다.
+    let d = SettingsState::with_defaults();
+    assert_eq!(d.get("app.update.auto"), "off");
+}

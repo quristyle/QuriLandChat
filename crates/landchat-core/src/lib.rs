@@ -43,6 +43,7 @@ pub mod sendercopy;
 pub mod session;
 pub mod sgroup;
 pub mod trust;
+pub mod update;
 pub mod trusted;
 pub mod userhello;
 pub mod userproof;
