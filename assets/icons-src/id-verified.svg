@@ -1,2 +1,7 @@
-<!-- Material Symbols "verified" (Google · Apache-2.0 · https://fonts.google.com/icons) — M3-14b 신뢰 배지(08-15 사용자 확정: Material Symbols · 컬러). 색은 여기 고정(테마 무관 판독 — 다크·라이트 실측). 원장 docs/10 §4. -->
-<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 24 24"><path fill="#3D8BFF" d="m8.6 22.5l-1.9-3.2l-3.6-.8l.35-3.7L1 12l2.45-2.8l-.35-3.7l3.6-.8l1.9-3.2L12 2.95l3.4-1.45l1.9 3.2l3.6.8l-.35 3.7L23 12l-2.45 2.8l.35 3.7l-3.6.8l-1.9 3.2l-3.4-1.45zm2.35-6.95L16.6 9.9l-1.4-1.45l-4.25 4.25l-2.15-2.1L7.4 12z"/></svg>
+<!-- id-verified — 기하학적 채움 문법(12-28 전면 재작도): 각진 도형 · 곡선 없음 · 기호는
+     data-knockout(투명 컷아웃 — 흰색이 아니다: 내 기기 표시가 유채색 화소만 보라로
+     바꾸므로 흰 화소는 남는다). 색은 테마 무관 고정. 굽는 절차 = tools/mkicons.py -->
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="none">
+  <polygon points="8,2 16,2 22,8 22,16 16,22 8,22 2,16 2,8" fill="#3D8BFF"/>
+  <polyline points="7,12 11,16 17,8" stroke="#000000" stroke-width="3" data-knockout="1"/>
+</svg>

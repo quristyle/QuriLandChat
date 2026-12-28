@@ -1,16 +1,7 @@
-<svg
-  xmlns="http://www.w3.org/2000/svg"
-  width="24"
-  height="24"
-  viewBox="0 0 24 24"
-  fill="none"
-  stroke="currentColor"
-  stroke-width="2"
-  stroke-linecap="round"
-  stroke-linejoin="round"
->
-  <path d="M12 22v-5" />
-  <path d="M15 8V2" />
-  <path d="M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z" />
-  <path d="M9 8V2" />
+<!-- plug — 기하학적 선 문법(12-28 전면 재작도): 2px 균일 스트로크 · 0°/45°/90°만 · 곡선·둥근 모서리 없음. 굽는 절차 = tools/mkicons.py -->
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#000000" stroke-width="2">
+  <line x1="9" y1="2" x2="9" y2="7"/>
+  <line x1="15" y1="2" x2="15" y2="7"/>
+  <rect x="6" y="7" width="12" height="7"/>
+  <line x1="12" y1="14" x2="12" y2="21"/>
 </svg>

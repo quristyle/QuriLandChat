@@ -1,0 +1,5 @@
+<!-- person — 기하학적 선 문법(12-28 전면 재작도): 2px 균일 스트로크 · 0°/45°/90°만 · 곡선·둥근 모서리 없음. 굽는 절차 = tools/mkicons.py -->
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#000000" stroke-width="2">
+  <rect x="8" y="3" width="8" height="8"/>
+  <polyline points="4,21 7,15 17,15 20,21"/>
+</svg>

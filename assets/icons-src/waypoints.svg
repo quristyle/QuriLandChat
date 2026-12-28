@@ -1,19 +1,8 @@
-<svg
-  xmlns="http://www.w3.org/2000/svg"
-  width="24"
-  height="24"
-  viewBox="0 0 24 24"
-  fill="none"
-  stroke="currentColor"
-  stroke-width="2"
-  stroke-linecap="round"
-  stroke-linejoin="round"
->
-  <path d="m10.586 5.414-5.172 5.172" />
-  <path d="m18.586 13.414-5.172 5.172" />
-  <path d="M6 12h12" />
-  <circle cx="12" cy="20" r="2" />
-  <circle cx="12" cy="4" r="2" />
-  <circle cx="20" cy="12" r="2" />
-  <circle cx="4" cy="12" r="2" />
+<!-- waypoints — 기하학적 선 문법(12-28 전면 재작도): 2px 균일 스트로크 · 0°/45°/90°만 · 곡선·둥근 모서리 없음. 굽는 절차 = tools/mkicons.py -->
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#000000" stroke-width="2">
+  <rect x="9" y="2" width="6" height="6"/>
+  <rect x="2" y="9" width="6" height="6"/>
+  <rect x="16" y="9" width="6" height="6"/>
+  <line x1="12" y1="8" x2="12" y2="12"/>
+  <line x1="8" y1="12" x2="16" y2="12"/>
 </svg>

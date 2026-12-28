@@ -1,4 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
-  <rect x="6" y="4.5" width="4" height="15" rx="1.2" fill="#000000"/>
-  <rect x="14" y="4.5" width="4" height="15" rx="1.2" fill="#000000"/>
+<!-- xfer-pause — 기하학적 선 문법(12-28 전면 재작도): 2px 균일 스트로크 · 0°/45°/90°만 · 곡선·둥근 모서리 없음. 굽는 절차 = tools/mkicons.py -->
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#000000" stroke-width="2">
+  <rect x="6" y="4" width="4" height="16" fill="#000000" stroke="none"/>
+  <rect x="14" y="4" width="4" height="16" fill="#000000" stroke="none"/>
 </svg>
