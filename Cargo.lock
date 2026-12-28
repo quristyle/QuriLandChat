@@ -454,7 +454,7 @@ dependencies = [
 
 [[package]]
 name = "conf"
-version = "0.10.4"
+version = "0.10.5"
 
 [[package]]
 name = "const-oid"
@@ -567,7 +567,7 @@ dependencies = [
 
 [[package]]
 name = "ctl"
-version = "0.10.4"
+version = "0.10.5"
 dependencies = [
  "font",
  "gfx",
@@ -663,7 +663,7 @@ dependencies = [
 
 [[package]]
 name = "dlg"
-version = "0.10.4"
+version = "0.10.5"
 dependencies = [
  "ctl",
  "fs",
@@ -868,7 +868,7 @@ dependencies = [
 
 [[package]]
 name = "font"
-version = "0.10.4"
+version = "0.10.5"
 dependencies = [
  "gfx",
  "memmap2",
@@ -903,7 +903,7 @@ checksum = "aa9a19cbb55df58761df49b23516a86d432839add4af60fc256da840f66ed35b"
 
 [[package]]
 name = "fs"
-version = "0.10.4"
+version = "0.10.5"
 
 [[package]]
 name = "futures-core"
@@ -1004,7 +1004,7 @@ dependencies = [
 
 [[package]]
 name = "gfx"
-version = "0.10.4"
+version = "0.10.5"
 dependencies = [
  "ab_glyph",
  "rustybuzz",
@@ -1147,7 +1147,7 @@ dependencies = [
 
 [[package]]
 name = "landchat"
-version = "0.10.4"
+version = "0.10.5"
 dependencies = [
  "conf",
  "font",
@@ -1169,11 +1169,11 @@ dependencies = [
 
 [[package]]
 name = "landchat-core"
-version = "0.10.4"
+version = "0.10.5"
 
 [[package]]
 name = "landchat-crypto"
-version = "0.10.4"
+version = "0.10.5"
 dependencies = [
  "ed25519-dalek",
  "getrandom 0.2.17",
@@ -1184,7 +1184,7 @@ dependencies = [
 
 [[package]]
 name = "landchat-imgdec"
-version = "0.10.4"
+version = "0.10.5"
 dependencies = [
  "jpeg-decoder",
  "libc",
@@ -1193,7 +1193,7 @@ dependencies = [
 
 [[package]]
 name = "landchat-net"
-version = "0.10.4"
+version = "0.10.5"
 dependencies = [
  "landchat-core",
  "libc",
@@ -1202,7 +1202,7 @@ dependencies = [
 
 [[package]]
 name = "landchat-plat"
-version = "0.10.4"
+version = "0.10.5"
 dependencies = [
  "block2",
  "font",
@@ -1221,7 +1221,7 @@ dependencies = [
 
 [[package]]
 name = "landchat-relay"
-version = "0.10.4"
+version = "0.10.5"
 dependencies = [
  "landchat-core",
  "landchat-crypto",
@@ -1232,18 +1232,18 @@ dependencies = [
 
 [[package]]
 name = "landchat-relay-proto"
-version = "0.10.4"
+version = "0.10.5"
 
 [[package]]
 name = "landchat-safe"
-version = "0.10.4"
+version = "0.10.5"
 dependencies = [
  "landchat-core",
 ]
 
 [[package]]
 name = "landchat-store"
-version = "0.10.4"
+version = "0.10.5"
 dependencies = [
  "chacha20poly1305",
  "getrandom 0.2.17",
@@ -1253,7 +1253,7 @@ dependencies = [
 
 [[package]]
 name = "landchat-ui"
-version = "0.10.4"
+version = "0.10.5"
 dependencies = [
  "ctl",
  "dlg",
@@ -2309,7 +2309,7 @@ dependencies = [
 
 [[package]]
 name = "sys"
-version = "0.10.4"
+version = "0.10.5"
 
 [[package]]
 name = "tempfile"
